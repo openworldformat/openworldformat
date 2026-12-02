@@ -1,5 +1,5 @@
 // Geometry parity: the reference renderer's meshes against
-// conformance/geometry.json (spec/world.md, "The geometry of the shapes").
+// conformance/geometry/shapes.json (spec/world.md, "The geometry of the shapes").
 // For every shape instance the fixture names, the mesh createGeometry builds
 // must have the exact bounds, fit inside the format's conservative box
 // (shapeHalfExtents, the mirror of Shape::local_aabb_half), and hold a
