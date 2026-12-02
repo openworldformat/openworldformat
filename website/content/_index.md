@@ -112,8 +112,14 @@ reader that predates it stays conforming by ignoring it:
 - **The geometry of every shape**, stated here rather than inherited
   from an engine, and pinned by landmark points any renderer can check
   ([the world document](spec/world/#the-geometry-of-the-shapes)).
-- **`Prism`**, a prism with a side count, 3 to 8 —
-  experimental ([see it](world.html?src=conformance/prism.json)).
+- **`Prism`**, a prism with a side count, 3 to 8 — a core shape since
+  two more renderers built it from the geometry table
+  ([see it](world.html?src=conformance/prism.json)).
+- **Pivots, phases and the swing.** `spin` and `pulse` act about a
+  pivot and start at a phase, and `swing` is a pendulum — a wheel about
+  its base, a block that breathes on the ground, a sign that hangs from
+  its top ([the world document](spec/world/#behavior-and-triggers);
+  [see it](world.html?src=conformance/behaviors.json)).
 - **Exports from other systems.** `author.source` says how each batch
   came to be — `hand`, `library` or `ai` — and a producer that keeps its
   own live truth can export a world with the history that built it
