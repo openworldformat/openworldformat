@@ -188,8 +188,12 @@ is vendored.
 ## Test
 
 ```bash
+npm ci
 npm test
 ```
+
+`npm ci` comes first: the renderer tests import `three`, a dev
+dependency.
 
 Tests fold the repository's own `examples/hello-world` package and pin
 the compatibility rules (old-format lines, history kinds, torn lines).

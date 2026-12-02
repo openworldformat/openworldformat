@@ -25,7 +25,7 @@ decide.
 - Conventional commits (`feat:`, `fix:`, `docs:`, `spec:`), no
   Co-Authored-By trailers.
 - `npm test` and `npm run build:types` (the strict JSDoc typecheck) in
-  `js/`, `python -m unittest discover -s tests -t .` in
+  `js/` after `npm ci`, `python -m unittest discover -s tests -t .` in
   `python/`, and `zola build` in `website/` must pass; CI runs all
   three.
 - Spec prose is English, second person, and states rules with

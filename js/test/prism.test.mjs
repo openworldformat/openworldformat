@@ -1,4 +1,4 @@
-// The Prism shape's geometry, as spec/world.md "The prism" states it:
+// The Prism shape's geometry (spec/world.md "The geometry of the shapes"):
 // the first cap vertex on +X, the ring counter-clockwise from above, flat
 // caps at ±height/2, every face wound outward, 4·sides − 4 triangles, and
 // `sides` clamped to the schema's 3..8. The renderer draws exactly these
