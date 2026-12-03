@@ -152,11 +152,12 @@ when the schema changes. (The entity-reference list,
   and `swing` about their pivot, a kind it doesn't know carried and
   never run. The spin, swing, pulse, bob and pivot tests mirror the
   reference renderer's (`js/test/behaviors.test.mjs`) number for
-  number. Where the spec leaves a motion to "as their fields say" —
-  orbit, look_at, path_follow, bounce — it follows that renderer, in
-  closed form where the renderer steps frame by frame, and the schema
-  where the two disagree (bounce's `damping` is energy); each case says
-  what it chose.
+  number. The motion behaviors — orbit, look_at, path_follow, bounce —
+  follow that renderer in closed form, and the schema where the two
+  disagree (bounce's `damping` is energy): the baseline of the
+  proposed spec/world.md "The motion behaviors"
+  (spec/rfcs/motion-behaviors.md), whose numeric outcomes
+  `MotionOutcomesTests` runs.
 - **The draw rules a renderer needs typed** — `drawnAlphaMode` (a
   colour below 1 with no `alpha_mode` draws blended; spec/world.md
   "Conventions"), `unlit`, `reflectance`, and a spot light's

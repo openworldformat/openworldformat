@@ -11,8 +11,10 @@
 // says, and two renderers agree.
 //
 // Where the spec states the motion — spin, swing, pulse, bob, the pivot —
-// this follows it. Where it leaves the motion to "as their fields say" —
-// orbit, look_at, path_follow, bounce — this follows the format's
+// this follows it. For orbit, look_at, path_follow and bounce — which
+// the spec long left to "as their fields say", and which the proposed
+// "The motion behaviors" (spec/rfcs/motion-behaviors.md) now states with
+// this file as its baseline — this follows the format's
 // reference renderer (js/src/render.js), in closed form where that
 // renderer steps frame by frame (path_follow, bounce): a behavior is a
 // function of time, not of the frames that happened to be drawn. Where the

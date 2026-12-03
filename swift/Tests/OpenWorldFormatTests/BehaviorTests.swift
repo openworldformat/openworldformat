@@ -221,7 +221,7 @@ final class BehaviorTests: XCTestCase {
         XCTAssertNotEqual(first[2], first[3])
     }
 
-    // MARK: - What the spec leaves to "as their fields say"
+    // MARK: - The motion behaviors (spec/world.md, proposed; MotionOutcomesTests runs their numbers)
 
     func testAnOrbitIsTheReferenceRenderersCircle() throws {
         let world = try behaviorsWorld()

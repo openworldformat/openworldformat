@@ -15,6 +15,7 @@ final class ConformanceTests: XCTestCase {
         "instances": 7,
         "lights": 8,
         "materials": 22,
+        "motion": 32,
         "physics": 5,
         "prism": 12,
         "shapes": 13,
