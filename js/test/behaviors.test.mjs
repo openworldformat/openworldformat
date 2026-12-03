@@ -166,3 +166,12 @@ test('a bob adds to what the behaviors before it left, so a wheel can bob on its
   near(frame(alone, 1).position, new THREE.Vector3(2, 3.5, 4));
   near(frame(alone, 3).position, new THREE.Vector3(2, 2.5, 4));
 });
+
+test('a behavior with a non-finite field does not run', () => {
+  // JSON.parse reads an out-of-range literal as Infinity (spec/world.md
+  // "The motion behaviors": the pose stays as the behaviors before it left it).
+  const rec = record([1, 2, 3]);
+  assert.equal(makeBehavior(JSON.parse('{"Bob": {"amplitude": 1e400}}'), rec, new Map(), new Map()), null);
+  assert.equal(makeBehavior(JSON.parse('{"Orbit": {"center_point": [0, -1e999, 0]}}'), rec, new Map(), new Map()), null);
+  assert.ok(makeBehavior({ Bob: { amplitude: 1 } }, rec, new Map(), new Map()));
+});

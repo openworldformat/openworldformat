@@ -624,6 +624,15 @@ export function bounceHeight(h, g, damping, surfaceY, t) {
   return surfaceY;
 }
 
+/** Whether every number in a behavior's fields is finite.
+ *  @param {any} v @returns {boolean} */
+function allFinite(v) {
+  if (typeof v === 'number') return Number.isFinite(v);
+  if (Array.isArray(v)) return v.every(allFinite);
+  if (v && typeof v === 'object') return Object.values(v).every(allFinite);
+  return true;
+}
+
 /** A unit vector along `v`, or `fallback` when `v` is not three numbers,
  *  is 1e-12 long or less, or is not finite.
  *  @param {any} v @param {THREE.Vector3} fallback @returns {THREE.Vector3} */
@@ -669,6 +678,9 @@ export function makeBehavior(def, rec, byName, byId) {
   // A bare name or a non-object body is no behavior: carried by the
   // references, never run — like a kind the switch below does not know.
   if (!p || typeof p !== 'object') return null;
+  // A non-finite field (JSON.parse reads 1e400 as Infinity) does not run:
+  // the pose stays as the behaviors before it left it.
+  if (!allFinite(p)) return null;
   const obj = rec.object;
   // An ext-cinematography camera looks down its local −Z, so a look-at and
   // an oriented path turn its −Z where they turn any other entity's +Z.
