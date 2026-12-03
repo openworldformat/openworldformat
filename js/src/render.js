@@ -670,6 +670,10 @@ export function makeBehavior(def, rec, byName, byId) {
   // references, never run — like a kind the switch below does not know.
   if (!p || typeof p !== 'object') return null;
   const obj = rec.object;
+  // An ext-cinematography camera looks down its local −Z, so a look-at and
+  // an oriented path turn its −Z where they turn any other entity's +Z.
+  const camera = /** @type {any} */ (rec.def)?.['ext-cinematography']?.camera;
+  const ahead = camera !== null && typeof camera === 'object' ? -1 : 1;
   switch (kind) {
     case 'Spin': {
       const axis = new THREE.Vector3(...(p.axis || [0, 1, 0])).normalize();
@@ -788,7 +792,8 @@ export function makeBehavior(def, rec, byName, byId) {
         pose.position.copy(at.position);
         if (orient && at.direction) {
           const parents = chainRotation(posedAncestors(rec, byId, t, ctx));
-          pose.quaternion.copy(parents.clone().invert().multiply(facing(at.direction.applyQuaternion(parents))));
+          const along = at.direction.applyQuaternion(parents).multiplyScalar(ahead);
+          pose.quaternion.copy(parents.clone().invert().multiply(facing(along)));
         }
       }, obj);
     }
@@ -813,7 +818,7 @@ export function makeBehavior(def, rec, byName, byId) {
         const without = { skipLookAt: true, memo: ctx.memo, depth: ctx.depth + 1 };
         const aim = throughChain(posedLocal(tgt, t, without).position, posedAncestors(tgt, byId, t, without));
         const parents = chainRotation(chain);
-        pose.quaternion.copy(parents.clone().invert().multiply(facing(aim.sub(eye))));
+        pose.quaternion.copy(parents.clone().invert().multiply(facing(aim.sub(eye).multiplyScalar(ahead))));
       }, obj, true);
     }
     default: return null;
