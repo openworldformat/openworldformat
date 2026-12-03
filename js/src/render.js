@@ -775,12 +775,26 @@ export function makeBehavior(def, rec, byName, byId) {
     }
     case 'LookAt': {
       // Same rule as Orbit's center: ids by id, names by name, resolved
-      // at tick time so entities spawned later are seen either way.
+      // at tick time so entities spawned later are seen either way. The
+      // target's origin is located at t with every look_at left out — the
+      // target and its whole ancestor chain posed as if no entity had one
+      // — so the aim cannot depend on the order entities are listed or
+      // posed in (it used to read wherever the frame loop had left the
+      // target). The facing is built against world +Y and carried back
+      // through the parents' posed rotation, from the rotation the
+      // behaviors before it left (it used to keep its last aim when the
+      // target was gone).
       const target = p.target;
-      return behavior((pose) => {
-        if (pose !== obj) return;
+      rec.resetRotation = true;
+      return behavior((pose, t, ctx) => {
         const tgt = typeof target === 'string' ? byName.get(target) : byId.get(String(target));
-        if (tgt) obj.lookAt(tgt.object.getWorldPosition(new THREE.Vector3()));
+        if (!tgt) return;
+        const chain = posedAncestors(rec, byId, t, ctx);
+        const eye = throughChain(pose.position, chain);
+        const without = { skipLookAt: true, memo: ctx.memo, depth: ctx.depth + 1 };
+        const aim = throughChain(posedLocal(tgt, t, without).position, posedAncestors(tgt, byId, t, without));
+        const parents = chainRotation(chain);
+        pose.quaternion.copy(parents.clone().invert().multiply(facing(aim.sub(eye))));
       }, obj, true);
     }
     default: return null;
