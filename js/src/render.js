@@ -613,7 +613,11 @@ export function pathPoint(waypoints, speed, mode, t) {
  *  `surfaceY`, each rebound keeping `damping` of the energy (its speed
  *  times √damping), relaunching at the first rebound's speed when the
  *  next would be slower than 0.1 m/s, so it never settles. In closed form:
- *  O(1) for any damping from 0 to 1, a damping of 1 being periodic.
+ *  O(1) for any damping from 0 to 1, a damping of 1 being periodic. The
+ *  rebound count's and the rebound's log estimates are nudged a few steps
+ *  at most (past 2^53 a step rounds away, and an unbounded nudge would
+ *  spin), and the sums go through expm1 and log1p so a damping near 1
+ *  loses nothing to cancellation.
  *  @param {number} h @param {number} g @param {number} damping @param {number} surfaceY @param {number} t */
 export function bounceHeight(h, g, damping, surfaceY, t) {
   if (!(h > 0)) return surfaceY;
@@ -627,17 +631,18 @@ export function bounceHeight(h, g, damping, surfaceY, t) {
   const unit = (2 * v0) / g;  // rebound k lasts unit·rᵏ
   if (r >= 1) return arc(v0, (t - fall) % unit);
   // K, the last rebound that runs: v0·r^K ≥ 0.1 > v0·r^(K+1).
-  let K = Math.max(1, Math.floor(Math.log(BOUNCE_MIN_REBOUND / v0) / Math.log(r)));
-  while (K > 1 && v0 * r ** K < BOUNCE_MIN_REBOUND) K--;
-  while (v0 * r ** (K + 1) >= BOUNCE_MIN_REBOUND) K++;
-  // The time rebounds 1…m take, and the cycle of all K.
-  const S = (/** @type {number} */ m) => (unit * r * (1 - r ** m)) / (1 - r);
+  const lr = Math.log(r);
+  let K = Math.max(1, Math.floor(Math.log(BOUNCE_MIN_REBOUND / v0) / lr));
+  for (let i = 0; i < 4 && K > 1 && v0 * r ** K < BOUNCE_MIN_REBOUND; i++) K--;
+  for (let i = 0; i < 4 && v0 * r ** (K + 1) >= BOUNCE_MIN_REBOUND; i++) K++;
+  // The time rebounds 1…m take, unit·r·(1 − rᵐ)/(1 − r), and the cycle of all K.
+  const S = (/** @type {number} */ m) => (unit * r * -Math.expm1(m * lr)) / (1 - r);
   const tau = (t - fall) % S(K);
   // The rebound holding tau: the smallest m with S(m) > tau.
-  let m = Math.ceil(Math.log(1 - (tau * (1 - r)) / (unit * r)) / Math.log(r));
+  let m = Math.ceil(Math.log1p(-(tau * (1 - r)) / (unit * r)) / lr);
   m = Number.isFinite(m) ? Math.min(Math.max(m, 1), K) : K;
-  while (m > 1 && S(m - 1) > tau) m--;
-  while (m < K && S(m) <= tau) m++;
+  for (let i = 0; i < 4 && m > 1 && S(m - 1) > tau; i++) m--;
+  for (let i = 0; i < 4 && m < K && S(m) <= tau; i++) m++;
   return arc(v0 * r ** m, tau - S(m - 1));
 }
 
@@ -706,11 +711,16 @@ export function makeBehavior(def, rec, byName, byId) {
   // an oriented path turn its −Z where they turn any other entity's +Z.
   const camera = /** @type {any} */ (rec.def)?.['ext-cinematography']?.camera;
   const ahead = camera !== null && typeof camera === 'object' && !Array.isArray(camera) ? -1 : 1;
+  // A numeric field that is not a number reads as absent and takes its
+  // default, as the Swift package reads it (a damping of "abc" used to
+  // carry NaN into the pose).
+  const num = (/** @type {string} */ key, /** @type {number} */ fallback) =>
+    typeof p[key] === 'number' ? p[key] : fallback;
   switch (kind) {
     case 'Spin': {
       const axis = new THREE.Vector3(...(p.axis || [0, 1, 0])).normalize();
-      const speed = THREE.MathUtils.degToRad(p.speed ?? 90);
-      const phase = THREE.MathUtils.degToRad(p.phase ?? 0);
+      const speed = THREE.MathUtils.degToRad(num('speed', 90));
+      const phase = THREE.MathUtils.degToRad(num('phase', 0));
       const pivot = pivotOf(p.pivot);
       const q = new THREE.Quaternion();
       // Absolute in folded time, composed onto the authored rotation (put
@@ -728,7 +738,7 @@ export function makeBehavior(def, rec, byName, byId) {
       // a direction and the amplitude the distance (the amplitude used to
       // scale with the axis's length).
       const axis = unitOr(p.axis, new THREE.Vector3(0, 1, 0));
-      const amp = p.amplitude ?? 0.5, freq = p.frequency ?? 0.5, phase = THREE.MathUtils.degToRad(p.phase ?? 0);
+      const amp = num('amplitude', 0.5), freq = num('frequency', 0.5), phase = THREE.MathUtils.degToRad(num('phase', 0));
       // From what the behaviors before it left: the authored position, put
       // back each frame, unless a spin about a pivot moved it first.
       rec.resetPosition = true;
@@ -754,10 +764,10 @@ export function makeBehavior(def, rec, byName, byId) {
         const rec = typeof center === 'string' ? byName.get(center) : byId.get(String(center));
         return rec ? rec.base.position : ORIGIN;
       };
-      const speed = THREE.MathUtils.degToRad(p.speed ?? 36);
-      const phase = THREE.MathUtils.degToRad(p.phase ?? 0);
-      const tilt = THREE.MathUtils.degToRad(p.tilt ?? 0);
-      const r = p.radius ?? 5;
+      const speed = THREE.MathUtils.degToRad(num('speed', 36));
+      const phase = THREE.MathUtils.degToRad(num('phase', 0));
+      const tilt = THREE.MathUtils.degToRad(num('tilt', 0));
+      const r = num('radius', 5);
       // An axis of no length falls back to +Y (the entity used to sit on
       // the centre).
       const ax = unitOr(p.axis, new THREE.Vector3(0, 1, 0));
@@ -777,8 +787,8 @@ export function makeBehavior(def, rec, byName, byId) {
     }
     case 'Pulse': {
       // The schema's defaults (0.9 and 1.1), where this once read 0.8 and 1.2.
-      const mn = p.min_scale ?? 0.9, mx = p.max_scale ?? 1.1, freq = p.frequency ?? 0.5;
-      const phase = THREE.MathUtils.degToRad(p.phase ?? 0);
+      const mn = num('min_scale', 0.9), mx = num('max_scale', 1.1), freq = num('frequency', 0.5);
+      const phase = THREE.MathUtils.degToRad(num('phase', 0));
       const pivot = pivotOf(p.pivot);
       rec.resetScale = true;
       if (pivot) rec.resetPosition = true;
@@ -791,8 +801,8 @@ export function makeBehavior(def, rec, byName, byId) {
     }
     case 'Swing': {
       const axis = new THREE.Vector3(...(p.axis || [1, 0, 0])).normalize();
-      const amp = THREE.MathUtils.degToRad(p.amplitude ?? 30), freq = p.frequency ?? 0.5;
-      const phase = THREE.MathUtils.degToRad(p.phase ?? 0);
+      const amp = THREE.MathUtils.degToRad(num('amplitude', 30)), freq = num('frequency', 0.5);
+      const phase = THREE.MathUtils.degToRad(num('phase', 0));
       const pivot = pivotOf(p.pivot);
       const q = new THREE.Quaternion();
       rec.resetRotation = true;
@@ -807,7 +817,7 @@ export function makeBehavior(def, rec, byName, byId) {
       // In closed form from t, the schema's defaults, `damping` the energy
       // a bounce keeps (spec/world.md "The motion behaviors"); it used to
       // step by frame time, read 2 and 0.8, and scale the speed by damping.
-      const h = p.height ?? 3, g = p.gravity ?? 9.8, d = p.damping ?? 0.7, sy = p.surface_y ?? 0;
+      const h = num('height', 3), g = num('gravity', 9.8), d = num('damping', 0.7), sy = num('surface_y', 0);
       rec.resetPosition = true;
       return behavior((pose, t) => { pose.position.y = bounceHeight(h, g, d, sy, t); }, obj);
     }
@@ -821,7 +831,7 @@ export function makeBehavior(def, rec, byName, byId) {
       if (wp.length < 2) return null;
       // A mode it does not know reads as absent: the default loop.
       const mode = ['loop', 'ping_pong', 'once'].includes(p.mode) ? p.mode : 'loop';
-      const spd = p.speed ?? 2, orient = !!p.orient_to_path;
+      const spd = num('speed', 2), orient = !!p.orient_to_path;
       rec.resetPosition = true;
       if (orient) rec.resetRotation = true;
       return behavior((pose, t, ctx) => {

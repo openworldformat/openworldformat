@@ -500,17 +500,22 @@ func bounceHeight(height h: Double, gravity g: Double, damping: Double, surfaceY
     }
 
     // Arcs 1…K rebound at v0·r^k ≥ the minimum; then the cycle repeats.
-    var arcs = max(1, Int(floor(log(BOUNCE_MIN_REBOUND / v0) / log(r))))
-    while v0 * pow(r, Double(arcs + 1)) >= BOUNCE_MIN_REBOUND { arcs += 1 }
-    while arcs > 1 && v0 * pow(r, Double(arcs)) < BOUNCE_MIN_REBOUND { arcs -= 1 }
-    // The time the first m arcs take: unit·r·(1 − r^m)/(1 − r).
-    func elapsed(_ m: Int) -> Double { unit * r * (1 - pow(r, Double(m))) / (1 - r) }
+    // The log estimates are nudged a few steps at most: past 2^53 a step
+    // rounds away, and an unbounded nudge would never end.
+    let lr = log(r)
+    let estimate = floor(log(BOUNCE_MIN_REBOUND / v0) / lr)
+    var arcs = estimate.isFinite ? max(1, Int(min(estimate, 0x1p62))) : 1
+    for _ in 0..<4 where v0 * pow(r, Double(arcs + 1)) >= BOUNCE_MIN_REBOUND { arcs += 1 }
+    for _ in 0..<4 where arcs > 1 && v0 * pow(r, Double(arcs)) < BOUNCE_MIN_REBOUND { arcs -= 1 }
+    // The time the first m arcs take, unit·r·(1 − r^m)/(1 − r), through
+    // expm1 so a damping near 1 loses nothing to cancellation.
+    func elapsed(_ m: Int) -> Double { unit * r * -expm1(Double(m) * lr) / (1 - r) }
     tau = tau.truncatingRemainder(dividingBy: elapsed(arcs))
     // The arc holding tau: the largest m < K with elapsed(m) ≤ tau.
-    var m = Int(floor(log(max(1e-300, 1 - tau * (1 - r) / (unit * r))) / log(r)))
-    m = min(max(m, 0), arcs - 1)
-    while m > 0 && elapsed(m) > tau { m -= 1 }
-    while m + 1 < arcs && elapsed(m + 1) <= tau { m += 1 }
+    let guess = floor(log1p(-(tau * (1 - r)) / (unit * r)) / lr)
+    var m = guess.isFinite ? Int(min(max(guess, 0), Double(arcs - 1))) : arcs - 1
+    for _ in 0..<4 where m > 0 && elapsed(m) > tau { m -= 1 }
+    for _ in 0..<4 where m + 1 < arcs && elapsed(m + 1) <= tau { m += 1 }
     return arc(v0 * pow(r, Double(m + 1)), tau - elapsed(m))
 }
 

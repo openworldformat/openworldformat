@@ -115,17 +115,21 @@ function bounceY(h, g, damping, surface, t) {
   if (k === 1) return arc(v0, r(r(t - fall) % unit));
   const pow = (m) => r(k ** m);
   // K, the last rebound that runs: v0·k^K ≥ V_MIN > v0·k^(K+1).
-  let K = Math.max(1, Math.floor(Math.log(V_MIN / v0) / Math.log(k)));
-  while (K > 1 && r(v0 * pow(K)) < V_MIN) K--;
-  while (r(v0 * pow(K + 1)) >= V_MIN) K++;
-  // The time rebounds 1…m take; the cycle is S(K).
-  const S = (m) => r(r(r(unit * k) * r(1 - pow(m))) / r(1 - k));
+  // The log estimates are nudged a few steps at most: past 2^53 a step
+  // rounds away, and an unbounded nudge would never end.
+  const lk = r(Math.log(k));
+  let K = Math.max(1, Math.floor(Math.log(V_MIN / v0) / lk));
+  for (let i = 0; i < 4 && K > 1 && r(v0 * pow(K)) < V_MIN; i++) K--;
+  for (let i = 0; i < 4 && r(v0 * pow(K + 1)) >= V_MIN; i++) K++;
+  // The time rebounds 1…m take, unit·k·(1 − k^m)/(1 − k), through expm1
+  // so a damping near 1 loses nothing to cancellation; the cycle is S(K).
+  const S = (m) => r(r(r(unit * k) * r(-Math.expm1(r(m * lk)))) / r(1 - k));
   const tau = r(r(t - fall) % S(K));
   // The rebound holding tau: the smallest m with S(m) > tau.
-  let m = Math.ceil(Math.log(1 - (tau * (1 - k)) / (unit * k)) / Math.log(k));
+  let m = Math.ceil(Math.log1p(-(tau * (1 - k)) / (unit * k)) / lk);
   m = Number.isFinite(m) ? Math.min(Math.max(m, 1), K) : K;
-  while (m > 1 && S(m - 1) > tau) m--;
-  while (m < K && S(m) <= tau) m++;
+  for (let i = 0; i < 4 && m > 1 && S(m - 1) > tau; i++) m--;
+  for (let i = 0; i < 4 && m < K && S(m) <= tau; i++) m++;
   return arc(r(v0 * pow(m)), r(tau - S(m - 1)));
 }
 

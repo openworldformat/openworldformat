@@ -178,7 +178,9 @@ test('a behavior with a non-finite field does not run', () => {
 
 test('a bounce that barely loses height is posed at once, however far into the loop', async () => {
   const { bounceHeight } = await import('../src/render.js');
-  for (const damping of [0.9999, 0.99999999]) {
+  // Within about 1e-15 of 1 the rebound count passes 2^53, where a step
+  // of one rounds away: the estimate's nudges are bounded, so it returns.
+  for (const damping of [0.9999, 0.99999999, 0.9999999999999999, 1 - 2 ** -51]) {
     const started = performance.now();
     for (const t of [0.5, 10, 1e3, 1e6]) {
       const y = bounceHeight(2, 9.81, damping, 0, t);
@@ -269,4 +271,40 @@ test('only an object counts as a camera: an array does not turn the entity\'s -Z
   };
   near(turned([]), new THREE.Vector3(0, 0, -1));
   near(turned({}), new THREE.Vector3(0, 0, 1));
+});
+
+/** The bounce rebound by rebound, its times summed with Neumaier
+ *  compensation: the text's definition, to hold the closed form to. */
+function bounceBySum(h, g, damping, t) {
+  const v0 = Math.sqrt(2 * g * h), fall = v0 / g, r = Math.sqrt(damping);
+  if (t < fall) return h - (g * t * t) / 2;
+  const tau = t - fall;
+  let sum = 0, c = 0;
+  for (let k = 1; ; k++) {
+    const v = v0 * r ** k, span = (2 * v) / g;
+    const total = sum + c;
+    if (total + span > tau) { const local = tau - total; return Math.max(0, v * local - (g * local * local) / 2); }
+    const y = sum + span;
+    c += Math.abs(sum) >= Math.abs(span) ? (sum - y) + span : (span - y) + sum;
+    sum = y;
+  }
+}
+
+test('a bounce a hair under damping 1 keeps to the rebound-by-rebound sum', async () => {
+  const { bounceHeight } = await import('../src/render.js');
+  const damping = 1 - 1e-11;
+  let worst = 0;
+  for (let t = 1; t < 6000; t += 37.3) worst = Math.max(worst, Math.abs(bounceHeight(3, 9.8, damping, 0, t) - bounceBySum(3, 9.8, damping, t)));
+  assert.ok(worst < 1e-6, `worst ${worst} m from the summed rebounds`);
+});
+
+test('a numeric field that is not a number reads as absent and takes its default', () => {
+  for (const damping of ['abc', {}, null, [0.5]]) {
+    const odd = attach(record([0, 0, 0]), { Bounce: { damping } });
+    const plain = attach(record([0, 0, 0]), { Bounce: {} });
+    for (const t of [0.5, 2, 5]) near(frame(odd, t).position, frame(plain, t).position.clone());
+  }
+  const odd = attach(record([0, 0, 0]), { Orbit: { radius: '3', speed: true } });
+  const plain = attach(record([0, 0, 0]), { Orbit: {} });
+  near(frame(odd, 1.5).position, frame(plain, 1.5).position.clone());
 });

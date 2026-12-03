@@ -355,6 +355,39 @@ final class BehaviorTests: XCTestCase {
         XCTAssertEqual(y(drop + 2 * v0 / 10 * 7 + v0 / 10, damping: 1), 1, accuracy: 1e-9)
     }
 
+    func testABounceAHairUnderDampingOneReturnsAndKeepsToTheSummedRebounds() {
+        // Within about 1e-15 of 1 the rebound count passes 2^53, where a
+        // step of one rounds away; the nudges are bounded, so it returns.
+        for damping in [0.9999999999999999, 1 - 0x1p-51, 1 - 0x1p-53] {
+            for t in [1.0, 5, 1000, 1e6] {
+                let y = bounceHeight(height: 2, gravity: 9.8, damping: damping, surfaceY: 0, t: t)
+                XCTAssertTrue(y >= 0 && y <= 2, "damping \(damping) at \(t): \(y)")
+            }
+        }
+        // Against the rebounds summed one by one with Neumaier compensation,
+        // at damping 1 − 1e-11, where 1 − r^m would cancel.
+        let damping = 1 - 1e-11, g = 9.8, h = 3.0
+        let v0 = (2 * g * h).squareRoot(), r = damping.squareRoot()
+        func summed(_ t: Double) -> Double {
+            let tau = t - v0 / g
+            var sum = 0.0, c = 0.0, k = 1.0
+            while true {
+                let v = v0 * pow(r, k), span = 2 * v / g
+                if sum + c + span > tau {
+                    let local = tau - (sum + c)
+                    return max(0, v * local - g * local * local / 2)
+                }
+                let next = sum + span
+                c += abs(sum) >= abs(span) ? (sum - next) + span : (span - next) + sum
+                sum = next
+                k += 1
+            }
+        }
+        for t in stride(from: 1.0, to: 6000, by: 37.3) {
+            XCTAssertEqual(bounceHeight(height: h, gravity: g, damping: damping, surfaceY: 0, t: t), summed(t), accuracy: 1e-6)
+        }
+    }
+
     // MARK: - The convention every pose rests on
 
     func testABehaviorWithANonFiniteFieldDoesNotRun() throws {
