@@ -6,10 +6,14 @@ schema's field descriptions winning where they speak. The proposed
 normative text is in [the world document](../world.md) ("The motion
 behaviors"); [`conformance/outcomes/behaviors.json`](../../conformance/outcomes/behaviors.json)
 and [`conformance/outcomes/motion.json`](../../conformance/outcomes/motion.json)
-pin it with poses at stated times. The maintainer decided all fourteen
-points under "The alternatives (decisions)" on 2026-12-03, each as
-recommended; the alternatives and their costs stay below as the
-record, and the text and the numbers follow the decisions. The status
+pin it with poses at stated times, and
+[`conformance/outcomes/cinematography-motion.json`](../../conformance/outcomes/cinematography-motion.json)
+pins the cameras' −Z, which it proposes for ext-cinematography 0.5.
+Of the fourteen points under "The alternatives (decisions)", decision 1
+was decided with the draft; the maintainer decided the other thirteen
+on 2026-12-03, each as recommended. The alternatives and their costs
+stay below as the record, and the text and the numbers follow the
+decisions. The status
 stays "proposed" until the two implementers sign off, as stated under
 "Landing condition".
 
@@ -172,7 +176,7 @@ does not turn to face its travel.
 | `radius` negative | The formula as written: the opposite point of the circle. |
 | `speed` 0 | Still, at the phase's point. |
 | `speed` negative | The same circle, run the other way. |
-| `axis` of length 1e-12 or less, or overflowing | `[0, 1, 0]` (the JS renderer today leaves the entity on the centre). |
+| `axis` of length 1e-12 or less, or overflowing | `[0, 1, 0]` (before this RFC's changes the JS renderer left the entity on the centre). |
 | `center` set but missing (deleted, never bound) | The origin (decision 5). |
 | `center` and `center_point` both set | `center` wins; `center_point` is not used. A writer MUST NOT set both (the schema calls them mutually exclusive); a reader accepts it. |
 | `center` that moves (has behaviors, a track, or a moving parent) | Its authored position still: the centre does not follow (decision 3). |
@@ -227,15 +231,18 @@ on time.
 | Target on top of the entity (`d` zero) | `z = [0, 0, 1]`: the entity faces world +Z, level (decision 12). |
 | `d` parallel or antiparallel to world up | The nudge above (decision 12). |
 | Target listed before or after the entity | The same pose. |
-| The entity is its own target, or the targets form a cycle | No cycle arises: every target is located with `look_at` left out. An entity aiming at itself has `d` zero. |
+| The entity is its own target, or the targets form a cycle | No cycle arises: every target is located with `look_at` left out. An entity aiming at itself aims from its pose before the `look_at` to its position with every `look_at` left out: `d` is zero unless a behavior after the `look_at` moves it. |
 
 **Cameras.** The camera of
 [`ext-cinematography`](../extensions/cinematography.md) looks down its
 entity's local **−Z** when it has no aim, so under this rule a camera
 entity with a `look_at`, or on a path with `orient_to_path`, turns its
 back to where it should look. The core text says +Z for every entity;
-the extension adds that a camera entity turns its −Z instead, for
-`look_at` and `orient_to_path` alike (decision 6).
+the extension, at version 0.5 as this RFC proposes, adds that a camera
+entity takes the rotation built the same way from the reversed
+direction, `−d` (or `−D`), the coincident case and the vertical nudge
+included, so it turns its −Z for `look_at` and `orient_to_path` alike
+(decision 6).
 
 **Lights.** The format does not define how a light's `direction`
 relates to its entity's rotation: the schema says only "Direction
@@ -364,7 +371,9 @@ over everything else):
 
 ## The alternatives (decisions)
 
-Each point the maintainer decided on 2026-12-03, JS and Swift against
+The renderers are described as they drew when the draft was written,
+before the changes under "What each implementation changes". Each point
+the maintainer decided on 2026-12-03, JS and Swift against
 the Bevy renderer where they differ, with the recommendation each was
 offered with. Every recommendation was taken. The alternatives and
 their costs are kept as the record of what was weighed.
@@ -631,8 +640,8 @@ schema's wording.
     precision as a SHOULD, with outcomes whose tolerance a float32
     pipeline meets (recommended), against the Bevy renderer's float32
     evaluation, whose time also coarsens after hours of uptime. A
-    behavior with a non-finite field SHOULD NOT run; no renderer checks
-    today.
+    behavior with a non-finite field SHOULD NOT run; no renderer
+    checked, before this RFC's changes.
 
     **Decided (2026-12-03):** double precision as a SHOULD, outcomes
     with a tolerance a float32 pipeline meets, and a behavior with a
@@ -666,16 +675,16 @@ schema's wording.
   - an ext-cinematography camera turns its −Z for `look_at` and
     `orient_to_path`;
   - a behavior with a non-finite field does not run.
-  `js/test/motion-outcomes.test.mjs` runs both outcome files against
-  the renderer's behavior code as the viewer's frame loop ticks it;
-  its `todo` is off.
+  `js/test/motion-outcomes.test.mjs` runs the three outcome files
+  against the renderer's behavior code as the viewer's frame loop ticks
+  it; its `todo` is off.
 - **The Swift package** (`swift/Sources/OpenWorldFormat/Behaviors.swift`),
-  in four places: a look-at target located with every `look_at` left
+  in five places: a look-at target located with every `look_at` left
   out (an ancestor's aim used to count, and a cycle depended on which
   member was posed first); `center_point` only without `center`; the
-  tilt's inclination; and a camera entity turning its −Z. It passes
-  every outcome, nothing skipped. A behavior with a non-finite field
-  does not run.
+  tilt's inclination; a camera entity turning its −Z; and a behavior
+  with a non-finite field, which no longer runs. It passes every
+  outcome, nothing skipped.
 - **The Bevy renderer** (raised with its maintainers), per the
   decisions: the start direction, the tilt, the facing axis and the
   camera's −Z, world origins for `look_at`, `orient_to_path` built
@@ -694,17 +703,19 @@ schema's wording.
   and never pose them. worldwalk on Android draws the world at rest.
 - **ext-cinematography:** step 4 of "Exact track evaluation" defers to
   the core's replace and compose, and says a look-at target is read
-  with its track sampled and an orbit centre without it; a camera
-  entity turns its −Z for `LookAt` and an oriented `PathFollow`.
+  with its track sampled and an orbit centre without it. Proposed for
+  its version 0.5: a camera entity turns its −Z for `LookAt` and an
+  oriented `PathFollow`, the rotation built from the reversed
+  direction.
 
 ## Field descriptions
 
 The schema is generated from the doc comments on `BehaviorDef` in
-`rust/src/behavior.rs`; four shipped copies follow it. The decisions
-are taken; these change, and the schema is regenerated, before the RFC
-is accepted (step 4 of "Landing condition"):
+`rust/src/behavior.rs`; four shipped copies follow it. With the
+decisions taken, these changed and the schema was regenerated, its
+copies refreshed (step 4 of "Landing condition"):
 
-| Field | Today | Should say |
+| Field | Said | Says |
 |---|---|---|
 | `Orbit.center` | "mutually exclusive with `center_point`" | that, and that the centre is its authored position, the origin when it does not resolve |
 | `Orbit.center_point` | "used if `center` is None" | used when `center` is absent (unchanged in meaning) |
@@ -748,9 +759,17 @@ ping-pong, forwards and at a negative speed; the look-at target rule —
 `lead` (orbiting, listed first) and `follower` aiming at each other;
 `tilted_bob`, a bob along `[2, 0, 0]` with a phase on an entity turned
 90°, which moves 0.5 m along the parent's X and not its own;
-`axisless_orbit`, an orbit about `[0, 0, 0]`, which falls back to +Y;
-and two ext-cinematography cameras that turn their −Z, `slate_cam`
-aiming at the moving runner and `dolly_cam` on an oriented loop.
+and `axisless_orbit`, an orbit about `[0, 0, 0]`, which falls back to
++Y.
+
+The cameras are ext-cinematography's, so they have a world and an
+outcome file of their own, which a renderer without the extension
+skips: [`conformance/cinematography-motion.json`](../../conformance/cinematography-motion.json)
+and [`conformance/outcomes/cinematography-motion.json`](../../conformance/outcomes/cinematography-motion.json),
+listed with the extension's cases for 0.5. `slate_cam` aims at a
+moving runner, `dolly_cam` rides an oriented loop, `crane_cam` aims
+straight down (the nudge on `−d` puts its up toward world −Z) and
+`blind_cam` at a target on its own origin (its −Z down world −Z).
 
 The assertions are two new kinds, defined in
 [`conformance/README.md`](../../conformance/README.md): `posed` and
@@ -761,21 +780,22 @@ triple naming the same rotation passes; positions and scales compare
 component by component. Their tolerance is 1e-4 m (and 1e-4 of scale)
 and 1e-3°: the generator's float32 mode, which rounds the fields, the
 time and every operation to float32, measures a worst error of
-3.0e-6 m and 1.3e-5° over all 103 assertions, so the tolerance leaves
+3.0e-6 m and 1.3e-5° over all 105 assertions, so the tolerance leaves
 a float32 renderer a margin of over thirty, while every defect the JS
 renderer had before its fix was at least 1.8 mm or 2.9° off. The expected numbers come from
 [`conformance/outcomes/generate-motion.mjs`](../../conformance/outcomes/generate-motion.mjs),
 an evaluator written from this RFC's formulas, sharing no code with any
-reference; it regenerates both files byte for byte.
+reference; it regenerates the three files byte for byte.
 
 The Swift package and the JS renderer, ticked at 60 frames a second as
-its frame loop ticks it, pass all 103. `lead` and `follower` passed in
+its frame loop ticks it, pass all 105. `lead` and `follower` passed in
 both references before their changes; they pin the rule against an
 order-dependent read. Before its changes the Swift package missed
 `spotter` at t = 1 and t = 2.5 (it read the barrel on the turned turret,
-18.7° and 16.5° off) and drew the tilt as a shear, and the JS renderer
+18.7° and 16.5° off), drew the tilt as a shear and turned a camera's
++Z, and the JS renderer
 failed 45 of the 91 assertions there were before the tilt and the
-cameras joined:
+cameras joined (it also turned a camera's +Z):
 
 - 20 `path_follow` poses: 8 off by the overshoot it drops at each
   waypoint (2 mm to 10 cm); 3 where `ping_pong` walks its first segment
@@ -811,14 +831,17 @@ with; the description changes to match what is drawn. A version-3 reader that dr
 field of the world and draws its motion differently, as two renderers
 already did; no data is dropped and nothing is misread as something
 else, which is what rule 2 guards against. The point closest to a
-change of meaning is the tilt, and whether it calls for a major
-version is part of decision 2.
+change of meaning is the tilt, and decision 2 settled that it does
+not call for a major version.
 
-The doc comments above change and the schema is regenerated with its
+The doc comments above changed and the schema was regenerated with its
 four copies, after the decisions. The JS renderer's bounces, `ping_pong`
-and `once` paths and look-ats at moving targets draw differently — a JS
-release, and the gallery's moving worlds change with it. The Swift
-package changes in the four places listed. The Bevy renderer's changes
+and `once` paths, look-ats at moving targets, tilted orbits (the
+gallery's eighteen tilted orbiters among them) and cameras' −Z draw
+differently — a JS release, and the gallery's moving worlds change with
+it. The Swift package changes in the five places listed.
+ext-cinematography takes a version step, 0.4 to 0.5, for the cameras'
+−Z and their cases. The Bevy renderer's changes
 are listed above, for its maintainers.
 
 ## Landing condition
@@ -828,15 +851,19 @@ Per [CONTRIBUTING](../../CONTRIBUTING.md), two implementers' sign-off:
 1. The maintainer decides the open points — done on 2026-12-03, every
    recommendation taken; the text and the outcomes follow, the tilt's
    and the camera's outcomes among them.
-2. The JS reference renderer passes both outcome files in CI: done, the
+2. The JS reference renderer passes the three outcome files in CI: done, the
    `todo` is off `js/test/motion-outcomes.test.mjs`. The JS
    implementer's sign-off is still to come.
 3. A second renderer draws it: the Swift package passes the outcomes
-   with its four changes; worldwalk on Apple, which draws with it, picks
+   with its five changes; worldwalk on Apple, which draws with it, picks
    them up in its own release, and that renderer's sign-off is still to
    come. The Bevy renderer follows through its maintainers.
 4. The field descriptions change and the schema is regenerated, its
-   shipped copies refreshed: still to do.
+   shipped copies refreshed: done.
+5. ext-cinematography takes the version step to 0.5 carrying the −Z
+   sentence and `conformance/outcomes/cinematography-motion.json`,
+   when this RFC lands; until then the sentence reads "proposed" on
+   the 0.4 page.
 
 Until then the status reads "proposed", as the pivots RFC read until
 a second renderer drew it.

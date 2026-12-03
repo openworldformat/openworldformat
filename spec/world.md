@@ -199,7 +199,9 @@ that does not resolve is missing. You SHOULD NOT run a behavior with a
 non-finite field (a reader may parse `1e400` as infinity): the pose
 stays as the behaviors before it left it. That comes first; the
 fallbacks below for an axis or a path of no length apply to finite
-fields.
+fields. A length is `√(x² + y² + z²)` computed in double precision, so
+a vector whose squares overflow, such as `[1e200, 0, 0]`, has an
+infinite length.
 
 Behaviors apply in array order, each from what the ones before it left:
 `orbit` and `path_follow` replace the position (`path_follow` with
@@ -209,7 +211,8 @@ what they are given. `spin` and `swing` multiply the rotation they are
 given, on its right, by their turn about their axis in the entity's
 local frame. `bob` adds `amplitude × sin(2π × frequency × t +
 radians(phase))` along its axis made unit length, in the parent frame,
-to the position.
+to the position; an axis whose length is 1e-12 or less, or overflows,
+bobs along `[0, 1, 0]`.
 
 - **`orbit`** places the entity on a circle. Its centre `c` is, while
   `center` is set, the `center` entity's authored `transform.position`,
@@ -241,8 +244,9 @@ to the position.
 - **`path_follow`** moves at `speed` metres a second along its
   waypoints, absolute points in the parent frame, joined by straight
   segments `wᵢ → wᵢ₊₁` — for `loop`, with a closing segment from the
-  last waypoint back to the first. With `L` the path's length and `s =
-  speed × t`, the distance `u` from the first waypoint and the direction
+  last waypoint back to the first; a `mode` other than `loop`,
+  `ping_pong` and `once` reads as `loop`. With `L` the path's length
+  and `s = speed × t`, the distance `u` from the first waypoint and the direction
   of travel `σ` are, for `loop`, `u = s mod L` (in `[0, L)`) and `σ =
   sign(speed)`; for `ping_pong`, with `v = s mod 2L` (in `[0, 2L)`), `u
   = v` and `σ = sign(speed)` while `v ≤ L`, and `u = 2L − v` and `σ =

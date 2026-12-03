@@ -71,11 +71,21 @@ entity's name is the shot's name ("12A") — names are already unique.
 | `shot.description` | text | none | free text |
 
 Defaults apply per absent field, so `"camera": {}` is a 35 mm lens on
-Super 35 looking down the entity's local −Z. Where the core turns an
-entity's local +Z toward a `LookAt` target or along an oriented
-`PathFollow`, an entity carrying `camera` turns its local −Z instead, so
-the camera looks where the behavior points it (proposed in
-[rfcs/motion-behaviors.md](../rfcs/motion-behaviors.md), decision 6).
+Super 35 looking down the entity's local −Z.
+
+*Proposed for version 0.5, carried by
+[rfcs/motion-behaviors.md](../rfcs/motion-behaviors.md) (decision 6);
+not part of 0.4:* where the core turns an entity's local +Z toward a
+`LookAt` target or along an oriented `PathFollow`, an entity carrying
+`camera` turns its local −Z instead, so the camera looks where the
+behavior points it. Exactly: the core builds a rotation from a direction
+— `d`, eye to target, for `LookAt`; `D`, the way of travel, for an
+oriented `PathFollow` — and an entity carrying `camera` takes the
+rotation built the same way from the reversed direction `−d` (or `−D`),
+the core's degenerate cases included: the vertical nudge is applied to
+`−d`, so a camera aimed straight down has its up toward world −Z, and a
+target on the camera's own origin gives the rotation the core gives
+any entity there, the camera's −Z down world −Z.
 
 ### The entity references
 
@@ -108,7 +118,9 @@ flag the stale reference may; the format does not.
 
 An entity MAY carry one `track` beside `camera` and `shot`. It animates that
 entity only; there is no `target` or `entity` field and no inline track
-version. A camera is animated exactly like any other entity. Parent,
+version. A camera's track is evaluated exactly like any other entity's
+(a core `LookAt` or oriented `PathFollow` turns its −Z, as proposed
+above for 0.5). Parent,
 `aim_entity` and `focus_entity` remain the extension's only entity
 references. Multiple clips, blending, per-axis streams, quaternion tracks,
 arbitrary Bézier tangents, skeletal/node addressing, events, lens keys and
@@ -288,6 +300,14 @@ alongside the renderable world
 (a renderer without the extension draws the set). Version 0.4 adds
 [`conformance/cinematography-tracks.json`](../../conformance/cinematography-tracks.json)
 and [`conformance/outcomes/cinematography-tracks.json`](../../conformance/outcomes/cinematography-tracks.json).
+Version 0.5, as proposed, adds
+[`conformance/cinematography-motion.json`](../../conformance/cinematography-motion.json)
+and [`conformance/outcomes/cinematography-motion.json`](../../conformance/outcomes/cinematography-motion.json):
+cameras under the core motion behaviors — aiming at a moving target,
+on an oriented loop, straight down, and at their own origin — checked
+with the core's `posed` assertion
+([`conformance/README.md`](../../conformance/README.md)); a renderer
+without the extension skips them.
 The original cases remain permanently required. An implementation claims
 each version by passing that version's outcomes; the assertion kinds are:
 

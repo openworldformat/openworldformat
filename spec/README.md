@@ -150,9 +150,11 @@ those shapes rather than more shapes, so the prism is not a one-off.
   Poses at stated times pin it, in
   [`conformance/outcomes/behaviors.json`](../conformance/outcomes/behaviors.json)
   and, for a new world of harder cases,
-  [`conformance/outcomes/motion.json`](../conformance/outcomes/motion.json);
+  [`conformance/outcomes/motion.json`](../conformance/outcomes/motion.json),
+  with the cameras' −Z, proposed for ext-cinematography 0.5, in
+  [`conformance/outcomes/cinematography-motion.json`](../conformance/outcomes/cinematography-motion.json);
   the JS reference renderer and the Swift package pass them all. The
-  maintainer decided its fourteen points on 2026-12-03, each as
+  maintainer decided its thirteen open points on 2026-12-03, each as
   recommended, the orbit's tilt tipping the plane among them; it stays
   proposed until its implementers sign off.
 - The state document is now pinned with its own
