@@ -86,7 +86,7 @@ const TAU = Math.PI * 2;
  * @property {{position: THREE.Vector3, quaternion: THREE.Quaternion, scale: THREE.Vector3,
  *             emissive: THREE.Color|null, emissiveIntensity: number,
  *             lightIntensity: number, opacity: number}} base
- * @property {((dt: number, t: number) => void)[]} behaviors
+ * @property {Behavior[]} behaviors
  * @property {{def: any, target: string, s: number}[]} mods
  * @property {boolean} resetPosition
  * @property {boolean} resetRotation
@@ -443,8 +443,189 @@ function createLight(def, position) {
 
 // ---------------------------------------------------------------------------
 // Behaviors (all eight, evaluated from the entity's authored transform as
-// functions of folded time; spec/world.md "Behavior and triggers")
+// functions of folded time; spec/world.md "Behavior and triggers" and
+// "The motion behaviors")
 // ---------------------------------------------------------------------------
+
+/**
+ * A pose a behavior writes: an entity's object, or a scratch copy when
+ * another entity's behavior needs this one posed at `t`.
+ * @typedef {{position: THREE.Vector3, quaternion: THREE.Quaternion, scale: THREE.Vector3}} Pose
+ */
+
+/**
+ * What a behavior is applied with: whether every `look_at` is left out
+ * (a look-at target is located that way), and the poses already worked
+ * out for this `t`.
+ * @typedef {{skipLookAt: boolean, memo: Map<string, Pose>, depth: number}} PoseContext
+ */
+
+/**
+ * One behavior: called each frame with the frame time and the folded
+ * time, it poses the entity's object; `at` poses any pose at `t`.
+ * @typedef {{(dt: number, t: number): void, at: (pose: Pose, t: number, ctx: PoseContext) => void, lookAt: boolean}} Behavior
+ */
+
+/** @param {(pose: Pose, t: number, ctx: PoseContext) => void} at
+ *  @param {THREE.Object3D} obj @param {boolean} [lookAt] @returns {Behavior} */
+function behavior(at, obj, lookAt = false) {
+  const fn = /** @type {Behavior} */ ((/** @type {number} */ _dt, /** @type {number} */ t) =>
+    at(obj, t, { skipLookAt: false, memo: new Map(), depth: 0 }));
+  fn.at = at;
+  fn.lookAt = lookAt;
+  return fn;
+}
+
+/** The pose an entity's behaviors start from: the authored transform for
+ *  what a behavior or modulation resets each frame, the object's own
+ *  value for what nothing does. @param {EntityRecord} rec @returns {Pose} */
+function startPose(rec) {
+  return {
+    position: (rec.resetPosition ? rec.base.position : rec.object.position).clone(),
+    quaternion: (rec.resetRotation ? rec.base.quaternion : rec.object.quaternion).clone(),
+    scale: (rec.resetScale ? rec.base.scale : rec.object.scale).clone(),
+  };
+}
+
+/** An entity's pose at `t`, relative to its parent, worked out without
+ *  touching its object: every behavior in array order, or every one but
+ *  `look_at` when the context leaves them out.
+ *  @param {EntityRecord} rec @param {number} t @param {PoseContext} ctx @returns {Pose} */
+export function posedLocal(rec, t, ctx) {
+  const key = `${rec.def.id}|${ctx.skipLookAt}`;
+  const known = ctx.memo.get(key);
+  if (known) return known;
+  const pose = startPose(rec);
+  // A parent chain that loops back on itself is bad data: stop posing.
+  if (ctx.depth < 64) {
+    const inner = { ...ctx, depth: ctx.depth + 1 };
+    for (const b of rec.behaviors) if (!(ctx.skipLookAt && b.lookAt)) b.at(pose, t, inner);
+  }
+  ctx.memo.set(key, pose);
+  return pose;
+}
+
+/** The posed ancestors of an entity, nearest first.
+ *  @param {EntityRecord} rec @param {Map<string, EntityRecord>} byId
+ *  @param {number} t @param {PoseContext} ctx @returns {Pose[]} */
+function posedAncestors(rec, byId, t, ctx) {
+  const out = [];
+  for (let p = rec.def.parent, n = 0; p != null && n < 64; n++) {
+    const parent = byId.get(String(p));
+    if (!parent) break;
+    out.push(posedLocal(parent, t, ctx));
+    p = parent.def.parent;
+  }
+  return out;
+}
+
+/** A point of an entity's parent frame, in world space through its posed
+ *  ancestors (nearest first). @param {THREE.Vector3} point @param {Pose[]} chain */
+function throughChain(point, chain) {
+  const p = point.clone();
+  for (const a of chain) p.multiply(a.scale).applyQuaternion(a.quaternion).add(a.position);
+  return p;
+}
+
+/** The world rotation of a chain of posed ancestors (nearest first).
+ *  @param {Pose[]} chain @returns {THREE.Quaternion} */
+function chainRotation(chain) {
+  const q = new THREE.Quaternion();
+  for (let i = chain.length - 1; i >= 0; i--) q.multiply(chain[i].quaternion);
+  return q;
+}
+
+/** Local +Z along `d`, local +Y as near world +Y as it can be: a zero `d`
+ *  faces +Z, and a unit `z` parallel to ±Y gets 0.0001 added to its Z and
+ *  is renormalized (spec/world.md "The motion behaviors").
+ *  @param {THREE.Vector3} d @returns {THREE.Quaternion} */
+function facing(d) {
+  const z = d.lengthSq() === 0 ? new THREE.Vector3(0, 0, 1) : d.clone().normalize();
+  const up = new THREE.Vector3(0, 1, 0);
+  let x = new THREE.Vector3().crossVectors(up, z);
+  if (x.lengthSq() === 0) {
+    z.z += 1e-4;
+    z.normalize();
+    x = new THREE.Vector3().crossVectors(up, z);
+  }
+  x.normalize();
+  const y = new THREE.Vector3().crossVectors(z, x);
+  return new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(x, y, z));
+}
+
+/** Where `path_follow` stands at `t` and the way it faces (null on a
+ *  segment of no length): `u` metres along the path — around the closed
+ *  loop for `loop`, there and back for `ping_pong`, to the end for
+ *  `once` — on the first segment whose cumulative end is at least `u`,
+ *  `σ` the direction of travel. null with fewer than two waypoints.
+ *  @param {number[][]} waypoints @param {number} speed @param {string} mode @param {number} t
+ *  @returns {{position: THREE.Vector3, direction: THREE.Vector3|null}|null} */
+export function pathPoint(waypoints, speed, mode, t) {
+  const n = waypoints.length;
+  if (n < 2) return null;
+  const w = waypoints.map((p) => new THREE.Vector3(+p[0] || 0, +p[1] || 0, +p[2] || 0));
+  const segments = mode === 'loop' ? n : n - 1;
+  const lengths = [];
+  for (let i = 0; i < segments; i++) lengths.push(w[(i + 1) % n].distanceTo(w[i]));
+  const total = lengths.reduce((a, b) => a + b, 0);
+  if (!(total > 1e-9) || !Number.isFinite(total)) return { position: w[0].clone(), direction: null };
+  const s = speed * t;
+  const mod = (/** @type {number} */ a, /** @type {number} */ m) => { const r = a % m; return r < 0 ? r + m : r; };
+  const sign = speed >= 0 ? 1 : -1;
+  let u, sigma = sign;
+  if (mode === 'ping_pong') {
+    const v = mod(s, 2 * total);
+    if (v <= total) u = v; else { u = 2 * total - v; sigma = -sign; }
+  } else if (mode === 'once') {
+    u = Math.min(Math.max(s, 0), total);
+  } else {
+    u = mod(s, total);
+  }
+  let start = 0;
+  for (let i = 0; i < segments; i++) {
+    const end = start + lengths[i];
+    if (u <= end || i === segments - 1) {
+      const a = w[i], b = w[(i + 1) % n];
+      const f = lengths[i] > 0 ? Math.min((u - start) / lengths[i], 1) : 0;
+      return {
+        position: a.clone().lerp(b, f),
+        direction: lengths[i] > 0 ? b.clone().sub(a).multiplyScalar(sigma / lengths[i]) : null,
+      };
+    }
+    start = end;
+  }
+  return { position: w[0].clone(), direction: null };
+}
+
+/** A bounce's height at `t`: dropped from rest at `height` above
+ *  `surfaceY`, each rebound keeping `damping` of the energy (its speed
+ *  times √damping), relaunching at the first rebound's speed when the
+ *  next would be slower than 0.1 m/s, so it never settles.
+ *  @param {number} h @param {number} g @param {number} damping @param {number} surfaceY @param {number} t */
+export function bounceHeight(h, g, damping, surfaceY, t) {
+  if (!(h > 0)) return surfaceY;
+  if (t <= 0 || !(g > 0)) return surfaceY + h;
+  const v0 = Math.sqrt(2 * g * h);
+  const fall = v0 / g;
+  if (t < fall) return surfaceY + h - (g * t * t) / 2;
+  const k = Math.sqrt(Math.min(Math.max(damping, 0), 1));
+  if (v0 * k < BOUNCE_MIN_REBOUND) return surfaceY;
+  const arc = (/** @type {number} */ v, /** @type {number} */ tau) => surfaceY + Math.max(0, v * tau - (g * tau * tau) / 2);
+  let tau = t - fall;
+  if (k === 1) return arc(v0, tau % ((2 * v0) / g));
+  const speeds = [];
+  for (let m = 1; v0 * k ** m >= BOUNCE_MIN_REBOUND; m++) speeds.push(v0 * k ** m);
+  const spans = speeds.map((v) => (2 * v) / g);
+  tau %= spans.reduce((a, b) => a + b, 0);
+  for (let m = 0; m < speeds.length; m++) {
+    if (tau < spans[m] || m === speeds.length - 1) return arc(speeds[m], tau);
+    tau -= spans[m];
+  }
+  return surfaceY;
+}
+
+/** The slowest rebound a bounce keeps (m/s). */
+const BOUNCE_MIN_REBOUND = 0.1;
 
 /** A behavior's pivot as a vector, or null at the origin — the default,
  *  where there is nothing to hold. @param {any} p @returns {THREE.Vector3|null} */
@@ -458,7 +639,7 @@ export function pivotOf(p) {
  *  from (`q0`, `s0`) to what it holds now, so move it by what that change did
  *  to `pivot` — a point in the entity's local frame, metres, before its
  *  scale. The pivot stays where the authored transform put it.
- *  @param {THREE.Object3D} obj @param {THREE.Vector3} pivot
+ *  @param {Pose} obj @param {THREE.Vector3} pivot
  *  @param {THREE.Quaternion} q0 @param {THREE.Vector3} s0 */
 export function holdPivot(obj, pivot, q0, s0) {
   const before = pivot.clone().multiply(s0).applyQuaternion(q0);
@@ -471,7 +652,7 @@ export function holdPivot(obj, pivot, q0, s0) {
  * @param {EntityRecord} rec
  * @param {Map<string, EntityRecord>} byName
  * @param {Map<string, EntityRecord>} byId
- * @returns {((dt: number, t: number) => void)|null}
+ * @returns {Behavior|null}
  */
 export function makeBehavior(def, rec, byName, byId) {
   const [kind, p] = variant(def);
@@ -490,11 +671,11 @@ export function makeBehavior(def, rec, byName, byId) {
       // back each frame), so two spins compose and a seek lands where it says.
       rec.resetRotation = true;
       if (pivot) rec.resetPosition = true;
-      return (dt, t) => {
-        const q0 = obj.quaternion.clone();
-        obj.quaternion.multiply(q.setFromAxisAngle(axis, speed * t + phase));
-        if (pivot) holdPivot(obj, pivot, q0, obj.scale);
-      };
+      return behavior((pose, t) => {
+        const q0 = pose.quaternion.clone();
+        pose.quaternion.multiply(q.setFromAxisAngle(axis, speed * t + phase));
+        if (pivot) holdPivot(pose, pivot, q0, pose.scale);
+      }, obj);
     }
     case 'Bob': {
       const axis = p.axis || [0, 1, 0];
@@ -502,12 +683,12 @@ export function makeBehavior(def, rec, byName, byId) {
       // From what the behaviors before it left: the authored position, put
       // back each frame, unless a spin about a pivot moved it first.
       rec.resetPosition = true;
-      return (dt, t) => {
+      return behavior((pose, t) => {
         const off = Math.sin(t * freq * TAU + phase) * amp;
-        obj.position.x += axis[0] * off;
-        obj.position.y += axis[1] * off;
-        obj.position.z += axis[2] * off;
-      };
+        pose.position.x += axis[0] * off;
+        pose.position.y += axis[1] * off;
+        pose.position.z += axis[2] * off;
+      }, obj);
     }
     case 'Orbit': {
       // Numeric refs resolve by id, name refs by name (spec/world.md
@@ -526,14 +707,14 @@ export function makeBehavior(def, rec, byName, byId) {
       const right = new THREE.Vector3().crossVectors(up, ax).normalize();
       const fwd = new THREE.Vector3().crossVectors(ax, right).normalize();
       rec.resetPosition = true;
-      return (dt, t) => {
+      return behavior((pose, t) => {
         const angle = t * speed + phase;
         const cosA = Math.cos(angle), sinA = Math.sin(angle);
         const dx = right.x * cosA + fwd.x * sinA;
         const dy = right.y * cosA + fwd.y * sinA + Math.sin(tilt) * cosA;
         const dz = right.z * cosA + fwd.z * sinA;
-        obj.position.set(cp.x + dx * r, cp.y + dy * r, cp.z + dz * r);
-      };
+        pose.position.set(cp.x + dx * r, cp.y + dy * r, cp.z + dz * r);
+      }, obj);
     }
     case 'Pulse': {
       // The schema's defaults (0.9 and 1.1), where this once read 0.8 and 1.2.
@@ -542,12 +723,12 @@ export function makeBehavior(def, rec, byName, byId) {
       const pivot = pivotOf(p.pivot);
       rec.resetScale = true;
       if (pivot) rec.resetPosition = true;
-      return (dt, t) => {
+      return behavior((pose, t) => {
         const s = mn + (mx - mn) * (Math.sin(t * freq * TAU + phase) * 0.5 + 0.5);
-        const s0 = obj.scale.clone();
-        obj.scale.multiplyScalar(s);
-        if (pivot) holdPivot(obj, pivot, obj.quaternion, s0);
-      };
+        const s0 = pose.scale.clone();
+        pose.scale.multiplyScalar(s);
+        if (pivot) holdPivot(pose, pivot, pose.quaternion, s0);
+      }, obj);
     }
     case 'Swing': {
       const axis = new THREE.Vector3(...(p.axis || [1, 0, 0])).normalize();
@@ -557,62 +738,50 @@ export function makeBehavior(def, rec, byName, byId) {
       const q = new THREE.Quaternion();
       rec.resetRotation = true;
       if (pivot) rec.resetPosition = true;
-      return (dt, t) => {
-        const q0 = obj.quaternion.clone();
-        obj.quaternion.multiply(q.setFromAxisAngle(axis, amp * Math.sin(t * freq * TAU + phase)));
-        if (pivot) holdPivot(obj, pivot, q0, obj.scale);
-      };
+      return behavior((pose, t) => {
+        const q0 = pose.quaternion.clone();
+        pose.quaternion.multiply(q.setFromAxisAngle(axis, amp * Math.sin(t * freq * TAU + phase)));
+        if (pivot) holdPivot(pose, pivot, q0, pose.scale);
+      }, obj);
     }
     case 'Bounce': {
-      const h = p.height ?? 2, g = p.gravity ?? 9.8, d = p.damping ?? 0.8, sy = p.surface_y ?? 0;
-      let vel = 0, posY = sy + h;
+      // In closed form from t, the schema's defaults, `damping` the energy
+      // a bounce keeps (spec/world.md "The motion behaviors"); it used to
+      // step by frame time, read 2 and 0.8, and scale the speed by damping.
+      const h = p.height ?? 3, g = p.gravity ?? 9.8, d = p.damping ?? 0.7, sy = p.surface_y ?? 0;
       rec.resetPosition = true;
-      return (dt) => {
-        vel -= g * dt; posY += vel * dt;
-        if (posY <= sy) { posY = sy; vel = Math.abs(vel) * d; if (vel < 0.1) vel = Math.sqrt(2 * g * h) * d; }
-        obj.position.y = posY;
-      };
+      return behavior((pose, t) => { pose.position.y = bounceHeight(h, g, d, sy, t); }, obj);
     }
     case 'PathFollow': {
-      const wp = p.waypoints || [];
+      // In closed form from t: `ping_pong` reverses, `once` stops, a
+      // negative speed wraps, and `orient_to_path` faces σ times the
+      // segment through the parents' posed rotation (it used to step by
+      // frame time and hand three.js's world-space lookAt a parent-local
+      // point).
+      const wp = Array.isArray(p.waypoints) ? p.waypoints.filter((/** @type {any} */ w) => Array.isArray(w) && w.length >= 3) : [];
       if (wp.length < 2) return null;
       const spd = p.speed ?? 2, mode = p.mode || 'loop', orient = !!p.orient_to_path;
-      let seg = 0, frac = 0, dir = 1;
       rec.resetPosition = true;
-      return (dt) => {
-        const a = wp[seg], b = wp[dir < 0 ? seg - 1 : (seg + 1) % wp.length];
-        if (!b) return;
-        const dx = b[0] - a[0], dy = b[1] - a[1], dz = b[2] - a[2];
-        const len = Math.sqrt(dx * dx + dy * dy + dz * dz) || 1;
-        frac += (spd * dt) / len;
-        if (frac >= 1) {
-          frac = 0;
-          if (mode === 'ping_pong') {
-            dir *= -1; seg += dir;
-            if (seg < 0) { seg = 0; dir = 1; }
-            if (seg >= wp.length - 1) { seg = wp.length - 1; dir = -1; }
-          } else if (mode === 'loop') {
-            seg = (seg + 1) % wp.length;
-          } else {
-            seg = Math.min(seg + 1, wp.length - 2);
-          }
+      if (orient) rec.resetRotation = true;
+      return behavior((pose, t, ctx) => {
+        const at = pathPoint(wp, spd, mode, t);
+        if (!at) return;
+        pose.position.copy(at.position);
+        if (orient && at.direction) {
+          const parents = chainRotation(posedAncestors(rec, byId, t, ctx));
+          pose.quaternion.copy(parents.clone().invert().multiply(facing(at.direction.applyQuaternion(parents))));
         }
-        const nx = wp[seg], nb = wp[(seg + 1) % wp.length];
-        obj.position.set(nx[0] + (nb[0] - nx[0]) * frac, nx[1] + (nb[1] - nx[1]) * frac, nx[2] + (nb[2] - nx[2]) * frac);
-        if (orient) {
-          const look = new THREE.Vector3(nb[0] - nx[0], nb[1] - nx[1], nb[2] - nx[2]);
-          if (look.length() > 0) obj.lookAt(obj.position.clone().add(look));
-        }
-      };
+      }, obj);
     }
     case 'LookAt': {
       // Same rule as Orbit's center: ids by id, names by name, resolved
       // at tick time so entities spawned later are seen either way.
       const target = p.target;
-      return () => {
+      return behavior((pose) => {
+        if (pose !== obj) return;
         const tgt = typeof target === 'string' ? byName.get(target) : byId.get(String(target));
         if (tgt) obj.lookAt(tgt.object.getWorldPosition(new THREE.Vector3()));
-      };
+      }, obj, true);
     }
     default: return null;
   }
