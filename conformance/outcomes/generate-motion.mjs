@@ -186,7 +186,7 @@ class World {
    *  where any other entity turns +Z (spec/extensions/cinematography.md). */
   camera(e) {
     const c = e['ext-cinematography']?.camera;
-    return c !== null && typeof c === 'object';
+    return c !== null && typeof c === 'object' && !Array.isArray(c);  // an array is no camera
   }
 
   authored(id) {
@@ -226,7 +226,10 @@ class World {
           // (the origin when it does not resolve); `center_point` only
           // without `center`; else the origin.
           let c = [0, 0, 0];
-          if (f.center != null) { const cid = this.resolve(f.center); if (cid != null) c = this.authored(cid).p; }
+          // `center` is set only as a name or an integer id; any other
+          // type reads as absent.
+          const set = typeof f.center === 'string' || Number.isInteger(f.center);
+          if (set) { const cid = this.resolve(f.center); if (cid != null) c = this.authored(cid).p; }
           else if (f.center_point) c = v3(f.center_point);
           const radius = r(f.radius ?? 5), speed = r(f.speed ?? 36), phase = r(f.phase ?? 0);
           const a = unit(v3(f.axis ?? [0, 1, 0]), [0, 1, 0]);
@@ -251,7 +254,9 @@ class World {
           break;
         }
         case 'PathFollow': {
-          const at = pathPoint((f.waypoints ?? []).map(v3), r(f.speed ?? 2), f.mode ?? 'loop', t);
+          // A mode other than loop, ping_pong and once reads as loop.
+          const mode = ['loop', 'ping_pong', 'once'].includes(f.mode) ? f.mode : 'loop';
+          const at = pathPoint((f.waypoints ?? []).map(v3), r(f.speed ?? 2), mode, t);
           if (!at) break;
           P.p = at.position;
           if (f.orient_to_path && at.direction) {

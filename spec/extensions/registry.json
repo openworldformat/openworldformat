@@ -52,11 +52,9 @@
         "conformance/cinematography.json",
         "conformance/outcomes/cinematography.json",
         "conformance/cinematography-tracks.json",
-        "conformance/outcomes/cinematography-tracks.json",
-        "conformance/cinematography-motion.json",
-        "conformance/outcomes/cinematography-motion.json"
+        "conformance/outcomes/cinematography-tracks.json"
       ],
-      "notes": "Cameras as entities with a filmback and a lens; shots as ordered setups on the clock; 0.3 adds aim_entity and focus_entity as marked references. Version 0.4 adds one entity-local timed translation/rotation/scale track per actor or camera, with strict pointer-validated authoring, pure f64 sampling, and pose/origin/view plus timed framing/focus outcomes. Rust is the only 0.4 track evaluator in this slice; JS, Python and Swift remain 0.3 evaluators and all strict authorities validate known tracks without claiming sampling support. The original and new track outcomes both remain required. Tracks add no entity references, world schema version 3 and package format 2 stay unchanged, and no pixel comparison is a gate. Still experimental until a producer outside this repository ships a package using it."
+      "notes": "Cameras as entities with a filmback and a lens; shots as ordered setups on the clock; 0.3 adds aim_entity and focus_entity as marked references. Version 0.4 adds one entity-local timed translation/rotation/scale track per actor or camera, with strict pointer-validated authoring, pure f64 sampling, and pose/origin/view plus timed framing/focus outcomes. Rust is the only 0.4 track evaluator in this slice; JS, Python and Swift remain 0.3 evaluators and all strict authorities validate known tracks without claiming sampling support. The original and new track outcomes both remain required. Tracks add no entity references, world schema version 3 and package format 2 stay unchanged, and no pixel comparison is a gate. Still experimental until a producer outside this repository ships a package using it. Version 0.5, as proposed with spec/rfcs/motion-behaviors.md, adds that a camera turns its -Z under LookAt and an oriented PathFollow, with conformance/cinematography-motion.json and conformance/outcomes/cinematography-motion.json; they are not 0.4.0 cases and join this list when the version steps to 0.5."
     },
     "ext-provenance": {
       "version": "0.1.0",
