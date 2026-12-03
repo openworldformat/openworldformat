@@ -129,6 +129,17 @@ those shapes rather than more shapes, so the prism is not a one-off.
   accepted (2026-11-22), LocalGPT's Bevy renderer and worldwalk 0.5.0
   drawing the pivots and the swing beside the reference three.js
   viewer.
+- **Asset content addressing** (2026-12-03), proposed: asset references
+  are file paths relative to `assets/` (`<sha256>.<ext>`; a reference
+  that starts with `assets/` is reported), with one rule for the digest,
+  a hash-named file's name, its place, how a reference is recognised as
+  hash-named, the path rules and their order, what a reader reports and
+  an authority refuses, and one list of the fields that name a file ([the
+  package](package.md), "Assets";
+  [rfcs/asset-content-addressing.md](rfcs/asset-content-addressing.md)).
+  `conformance/asset-addressing/cases.json` pins them, and the Rust
+  reference runs it; the JS, Python, Swift and Kotlin references still
+  have to.
 - The state document is now pinned with its own
   [`schema/state.schema.json`](../schema/state.schema.json); it joins
   `world.schema.json` in the generated core.

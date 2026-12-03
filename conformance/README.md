@@ -91,6 +91,72 @@ Spec changes that alter what a renderer draws require new or changed
 cases here, in the same PR ([CONTRIBUTING.md](../CONTRIBUTING.md)).
 A case states, in its `meta.description`, exactly what it pins.
 
+## Asset content addressing
+
+`asset-addressing/cases.json` pins the package's asset rules
+([spec/package.md](../spec/package.md), "Assets"; the RFC is
+[spec/rfcs/asset-content-addressing.md](../spec/rfcs/asset-content-addressing.md)).
+Its sections:
+
+- `fields` — the fields that name a file: scope, path, kind, and the key
+  that records a `sha256`.
+- `paths` — safe paths (`ok`), and unsafe ones with the rule each breaks;
+  where a path breaks several, its `note` says so and the expected rule is
+  the first in the spec's order.
+- `naming` — the stored name from a digest and a source path, or `error`;
+  every stored name must also pass the path rules.
+- `recognition` — the digest a reference promises, or `null` for a
+  readable name.
+- `references` — a reference and its recorded `sha256`, checked without
+  the file, and the outcome.
+- `digests` — a reference checked against its bytes (a conformance
+  texture, or text), and the outcome.
+- `normalize` — a claimed `sha256` and the digest an authority may
+  normalise it to, or `null`.
+- `walks` — a manifest and a `Batch` op, with every reference a walk
+  must visit: JSON pointer, kind, path. Compare them as multisets: the
+  order a walk visits references in is not normative. The `Batch` holds
+  fields no walk may visit (a `ModifyWorld` patch's `entities`, a mesh
+  beside an emitter's audio, a soundtrack beside `SetAmbience`'s and
+  `SetCamera`'s fields).
+- `authoring` — batches over a base world that an authority's ingest
+  must commit or refuse, in the shape of `authoring/cases.json`. They
+  check only what needs no file: no storing, no missing-file check, no
+  bytes. An authority checks the references the op itself sends, so the
+  base holds legacy references (a prefixed texture, soundtrack and
+  emitter file) that edits not sending them must leave alone.
+  `errors_contain` names a JSON pointer and the offending value, never a
+  reference's own wording. `committed-or-refused` is for normalising,
+  which an authority MAY do: one that normalises commits and meets
+  `ops`; one that does not refuses and meets `errors_contain`. The
+  section sits here rather than in `authoring/cases.json` because only
+  the Rust reference's ingest applies the asset rules so far; the other
+  references' authoring runners would fail it.
+
+**Outcomes.** For each reference, the first that holds, in this order
+([spec/package.md](../spec/package.md), "Verifying"):
+
+| Order | Outcome | Meaning |
+|---|---|---|
+| 1 | `unsafe-path` | the path breaks a path rule; it is never resolved |
+| 2 | `prefixed` | the first segment is `assets`; it resolves as written, to `assets/assets/…` |
+| 3 | `not-a-digest` | a recorded or given `sha256` is not 64 lowercase hex characters |
+| 4, without the file | `name-disagrees` | a hash-named path and its recorded `sha256` name different digests |
+| 4, with the file | `missing` | the file is not there (a host's outcome; no case needs bytes it lacks) |
+| 5, with the file | `name-mismatch` | a hash-named file's bytes do not hash to its name — corrupt |
+| 6, with the file | `recorded-mismatch` | a mesh's recorded `sha256` is not its bytes' digest — corrupt |
+
+`ok` is the reference holding. `name-disagrees` is the outcome only when
+the file is not read (`references`); with the bytes (`digests`), a name
+that disagrees with its record is `name-mismatch` or
+`recorded-mismatch`. A verifying reader reports every outcome but `ok`,
+and none is a hard error on open. **Rules**, in the order they are
+checked: `empty`, `absolute`, `control-character`, `backslash`, `colon`,
+`url-character`, `empty-segment`, `dot-segment`, `dot-dot-segment`.
+Bytes come from the textures in `assets/` or from text in the case; the
+folder adds no binary file. The Rust reference runs every section
+(`rust/tests/asset_addressing.rs`).
+
 ## Authoring outcomes
 
 `authoring/cases.json`: batches an author sends to an authority over a base world, and what must come back — names bound to ids in every marked field, merged patches carried whole, refusals with a reason per op, warnings on the receipt. Any ingest can run it; see `authoring/README.md`.

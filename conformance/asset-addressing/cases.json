@@ -1,0 +1,419 @@
+{
+  "meta": {"description": "Asset content addressing (spec/package.md, \"Assets\"). Outcome and rule names, and how each section is run, are in conformance/README.md (\"Asset content addressing\"). Bytes are a file beside this one (`file`, relative to this folder) or UTF-8 text (`utf8`); no case adds a binary file. Each path case breaks one rule unless its `note` says it pins the order. Walk expectations compare as multisets: the order a walk visits references in is not normative. The authoring section checks only what needs no file — no storing, no missing-file check."},
+  "fields": [
+    {"scope": "entity", "path": ["mesh_asset", "path"], "kind": "mesh", "sha256": "sha256"},
+    {"scope": "entity", "path": ["material", "base_color_texture"], "kind": "texture"},
+    {"scope": "entity", "path": ["material", "metallic_roughness_texture"], "kind": "texture"},
+    {"scope": "entity", "path": ["material", "normal_map_texture"], "kind": "texture"},
+    {"scope": "entity", "path": ["material", "emissive_texture"], "kind": "texture"},
+    {"scope": "entity", "path": ["audio", "source", "File", "path"], "kind": "audio"},
+    {"scope": "world", "path": ["ambience", "*", "source", "File", "path"], "kind": "ambience"},
+    {"scope": "world", "path": ["soundtrack", "path"], "kind": "soundtrack"}
+  ],
+  "paths": [
+    {"path": "brick.png", "ok": true},
+    {"path": "textures/checker_albedo.png", "ok": true},
+    {"path": "afbb6d8d0525665ac4cae539ca86b2870f6a80b3d01547db3f4ff33e8ff4446d.png", "ok": true},
+    {"path": "a/b/c.d", "ok": true},
+    {"path": ".hidden", "ok": true},
+    {"path": "..brick", "ok": true},
+    {"path": "Brick Wall (1).png", "ok": true},
+    {"path": "assets/brick.png", "ok": true, "note": "a safe path; check_reference reports it as prefixed"},
+    {"path": "", "rule": "empty", "note": "an empty path is also one empty segment: empty comes first"},
+    {"path": "/brick.png", "rule": "absolute", "note": "a leading / is also an empty first segment: absolute comes first"},
+    {"path": "a\u0000b", "rule": "control-character"},
+    {"path": "a\u0001b", "rule": "control-character"},
+    {"path": "a\nb", "rule": "control-character"},
+    {"path": "a\u007fb", "rule": "control-character"},
+    {"path": "textures\\brick.png", "rule": "backslash"},
+    {"path": "C:brick.png", "rule": "colon"},
+    {"path": "c:/textures/brick.png", "rule": "colon"},
+    {"path": "a:b", "rule": "colon"},
+    {"path": "brick.png:stream", "rule": "colon"},
+    {"path": "%2e%2e/x", "rule": "url-character"},
+    {"path": "100%.png", "rule": "url-character"},
+    {"path": "a#b", "rule": "url-character"},
+    {"path": "a?b", "rule": "url-character"},
+    {"path": "textures//brick.png", "rule": "empty-segment"},
+    {"path": "textures/", "rule": "empty-segment"},
+    {"path": "./brick.png", "rule": "dot-segment"},
+    {"path": "textures/./brick.png", "rule": "dot-segment"},
+    {"path": "../brick.png", "rule": "dot-dot-segment"},
+    {"path": "textures/../../secret", "rule": "dot-dot-segment"},
+    {"path": "/etc//passwd", "rule": "absolute", "note": "order: absolute before empty-segment"},
+    {"path": "C:\\x", "rule": "backslash", "note": "order: backslash before colon"},
+    {"path": "../a:b", "rule": "colon", "note": "order: colon before dot-dot-segment"},
+    {"path": "a//../b", "rule": "empty-segment", "note": "order: empty-segment before dot-dot-segment"},
+    {"path": "./../b", "rule": "dot-segment", "note": "order: dot-segment before dot-dot-segment"},
+    {"path": "a:%b", "rule": "colon", "note": "order: colon before url-character"},
+    {"path": "/a\u0001", "rule": "absolute", "note": "order: absolute before control-character"},
+    {"path": "a\u0001\\b", "rule": "control-character", "note": "order: control-character before backslash"},
+    {"path": "a%//b", "rule": "url-character", "note": "order: url-character before empty-segment"},
+    {"path": "a//./b", "rule": "empty-segment", "note": "order: empty-segment before dot-segment"}
+  ],
+  "naming": [
+    {"digest": "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad", "source": "rock.glb", "stored": "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad.glb"},
+    {"digest": "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad", "source": "models/rock.GLB", "stored": "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad.glb"},
+    {"digest": "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad", "source": "Song.Wav", "stored": "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad.wav"},
+    {"digest": "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad", "source": "scene.tar.gz", "stored": "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad.gz"},
+    {"digest": "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad", "source": "v1.2/README", "stored": "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"},
+    {"digest": "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad", "source": "README", "stored": "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"},
+    {"digest": "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad", "source": ".hidden", "stored": "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"},
+    {"digest": "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad", "source": "trailing.", "stored": "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"},
+    {"digest": "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad", "source": "x.ÄB", "stored": "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad", "note": "an extension that is not ASCII letters and digits is dropped"},
+    {"digest": "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad", "source": "x.a%b", "stored": "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"},
+    {"digest": "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad", "source": "clip.w:av", "stored": "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"},
+    {"digest": "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad", "source": "a.b#c", "stored": "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"},
+    {"digest": "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad", "source": "x.\u0001b", "stored": "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"},
+    {"digest": "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad", "source": "track.Mp3", "stored": "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad.mp3"},
+    {"digest": "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad", "source": "C:\\models\\Rock.GLB", "stored": "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad.glb", "note": "the source's name follows its last / or \\"},
+    {"digest": "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad", "source": "a.b\\c", "stored": "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"},
+    {"digest": "afbb6d8d0525665ac4cae539ca86b2870f6a80b3d01547db3f4ff33e8ff4446d", "source": "textures/checker_albedo.png", "stored": "afbb6d8d0525665ac4cae539ca86b2870f6a80b3d01547db3f4ff33e8ff4446d.png"},
+    {"digest": "BA7816BF8F01CFEA414140DE5DAE2223B00361A396177A9CB410FF61F20015AD", "source": "rock.glb", "error": "not-a-digest"},
+    {"digest": "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015a", "source": "rock.glb", "error": "not-a-digest"}
+  ],
+  "recognition": [
+    {"name": "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad.png", "promises": "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"},
+    {"name": "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad", "promises": "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"},
+    {"name": "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad.tar.gz", "promises": "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"},
+    {"name": "BA7816BF8F01CFEA414140DE5DAE2223B00361A396177A9CB410FF61F20015AD.png", "promises": null, "note": "upper case is a readable name"},
+    {"name": "meshes/ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad.glb", "promises": null, "note": "a subfolder is a readable name"},
+    {"name": "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015a.png", "promises": null},
+    {"name": "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad0.png", "promises": null},
+    {"name": "textures/checker_albedo.png", "promises": null},
+    {"name": "brick.png", "promises": null},
+    {"name": "assets/ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad.wav", "promises": null, "note": "prefixed: holds a /, so not hash-named"}
+  ],
+  "references": [
+    {"path": "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad.glb", "sha256": "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad", "result": "ok"},
+    {"path": "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad.glb", "result": "ok"},
+    {"path": "rock.glb", "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855", "result": "ok"},
+    {"path": "textures/checker_albedo.png", "result": "ok"},
+    {"path": "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad.glb", "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855", "result": "name-disagrees", "note": "a hash-named path and its sha256 disagree, without the file"},
+    {"path": "rock.glb", "sha256": "BA7816BF8F01CFEA414140DE5DAE2223B00361A396177A9CB410FF61F20015AD", "result": "not-a-digest"},
+    {"path": "rock.glb", "sha256": "sha256:ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad", "result": "not-a-digest"},
+    {"path": "../rock.glb", "result": "unsafe-path"},
+    {"path": "assets/ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad.wav", "result": "prefixed", "note": "the old published soundtrack form"},
+    {"path": "assets/brick.png", "result": "prefixed"},
+    {"path": "assets", "result": "prefixed"},
+    {"path": "Assets/brick.png", "result": "ok", "note": "compared byte for byte: not the prefix"},
+    {"path": "textures/assets/brick.png", "result": "ok"},
+    {"path": "assets/../x", "sha256": "x", "result": "unsafe-path", "note": "order: the path rules first"},
+    {"path": "assets/x.glb", "sha256": "x", "result": "prefixed", "note": "order: the prefix before the sha256's form"}
+  ],
+  "digests": [
+    {"description": "an existing conformance texture under its hash name", "path": "afbb6d8d0525665ac4cae539ca86b2870f6a80b3d01547db3f4ff33e8ff4446d.png", "bytes": {"file": "../assets/textures/checker_albedo.png"}, "result": "ok"},
+    {"description": "the same texture under its readable name", "path": "textures/checker_albedo.png", "bytes": {"file": "../assets/textures/checker_albedo.png"}, "result": "ok"},
+    {"description": "the same hash name over other bytes", "path": "afbb6d8d0525665ac4cae539ca86b2870f6a80b3d01547db3f4ff33e8ff4446d.png", "bytes": {"file": "../assets/textures/checker_mr.png"}, "result": "name-mismatch"},
+    {"description": "a readable name promises nothing", "path": "textures/checker_albedo.png", "bytes": {"file": "../assets/textures/checker_mr.png"}, "result": "ok"},
+    {"description": "an upper-case hash name is a readable name", "path": "AFBB6D8D0525665AC4CAE539CA86B2870F6A80B3D01547DB3F4FF33E8FF4446D.png", "bytes": {"file": "../assets/textures/checker_mr.png"}, "result": "ok"},
+    {"description": "a mesh whose recorded sha256 is its file's", "path": "rock.glb", "sha256": "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad", "bytes": {"utf8": "abc"}, "result": "ok"},
+    {"description": "a mesh whose recorded sha256 is wrong", "path": "rock.glb", "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855", "bytes": {"utf8": "abc"}, "result": "recorded-mismatch"},
+    {"description": "a hash-named mesh agreeing with its sha256 over other bytes", "path": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855.glb", "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855", "bytes": {"utf8": "abc"}, "result": "name-mismatch", "note": "order: the name is checked before the recorded sha256"},
+    {"description": "a hash-named mesh whose sha256 is its bytes' but whose name is not", "path": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855.glb", "sha256": "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad", "bytes": {"utf8": "abc"}, "result": "name-mismatch"},
+    {"description": "a hash-named mesh and its bytes", "path": "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad.glb", "sha256": "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad", "bytes": {"utf8": "abc"}, "result": "ok"},
+    {"description": "an empty file", "path": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855", "bytes": {"utf8": ""}, "result": "ok"},
+    {"description": "a prefixed reference is reported whatever its bytes", "path": "assets/ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad.wav", "bytes": {"utf8": "abc"}, "result": "prefixed"}
+  ],
+  "normalize": [
+    {"claim": "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad", "digest": "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"},
+    {"claim": "BA7816BF8F01CFEA414140DE5DAE2223B00361A396177A9CB410FF61F20015AD", "digest": "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"},
+    {"claim": "sha256:ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad", "digest": "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"},
+    {"claim": "sha256:BA7816BF8F01CFEA414140DE5DAE2223B00361A396177A9CB410FF61F20015AD", "digest": "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"},
+    {"claim": "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015a", "digest": null},
+    {"claim": "SHA256:ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad", "digest": null},
+    {"claim": " ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad", "digest": null}
+  ],
+  "walks": [
+    {
+      "description": "a manifest: ambience, soundtrack, a placed entity with entity audio and an override patch, a creation part",
+      "manifest": {
+        "version": 3,
+        "meta": {
+          "name": "walk"
+        },
+        "soundtrack": {
+          "path": "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad.wav"
+        },
+        "ambience": [
+          {
+            "name": "wind",
+            "source": {
+              "Wind": {}
+            },
+            "volume": 0.5
+          },
+          {
+            "name": "rain",
+            "source": {
+              "File": {
+                "path": "rain.ogg"
+              }
+            },
+            "volume": 0.5
+          }
+        ],
+        "entities": [
+          {
+            "id": 1,
+            "name": "tree-1",
+            "transform": {
+              "position": [0, 0, 0]
+            },
+            "mesh_asset": {
+              "path": "placed.glb",
+              "sha256": "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+            },
+            "material": {
+              "base_color_texture": "placed-albedo.png",
+              "normal_map_texture": "placed-normal.png"
+            },
+            "audio": {
+              "source": {
+                "File": {
+                  "path": "placed.ogg"
+                }
+              }
+            },
+            "instance_of": {
+              "creation": 1,
+              "overrides": [
+                {
+                  "part": "leaf",
+                  "patch": {
+                    "material": {
+                      "emissive_texture": "override-glow.png"
+                    }
+                  }
+                }
+              ]
+            }
+          }
+        ],
+        "creations": [
+          {
+            "id": 1,
+            "name": "tree",
+            "bbox_half": [1, 1, 1],
+            "entities": [],
+            "parts": [
+              {
+                "id": 2,
+                "name": "leaf",
+                "transform": {
+                  "position": [0, 1, 0]
+                },
+                "material": {
+                  "metallic_roughness_texture": "part-mr.png"
+                }
+              }
+            ]
+          }
+        ],
+        "next_entity_id": 3
+      },
+      "expect": [
+        ["/ambience/1/source/File/path", "ambience", "rain.ogg"],
+        ["/soundtrack/path", "soundtrack", "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad.wav"],
+        ["/entities/0/mesh_asset/path", "mesh", "placed.glb"],
+        ["/entities/0/material/base_color_texture", "texture", "placed-albedo.png"],
+        ["/entities/0/material/normal_map_texture", "texture", "placed-normal.png"],
+        ["/entities/0/audio/source/File/path", "audio", "placed.ogg"],
+        ["/entities/0/instance_of/overrides/0/patch/material/emissive_texture", "texture", "override-glow.png"],
+        ["/creations/0/parts/0/material/metallic_roughness_texture", "texture", "part-mr.png"]
+      ]
+    },
+    {
+      "description": "one Batch op, nested: every op kind that carries a file, an override patch inside a spawn, and decoys no walk may visit (a ModifyWorld patch's entities, a mesh beside an emitter's audio, a soundtrack beside SetAmbience's and SetCamera's fields)",
+      "op": {
+        "Batch": {
+          "ops": [
+            {
+              "SpawnEntity": {
+                "entity": {
+                  "id": 5,
+                  "name": "rock",
+                  "mesh_asset": {
+                    "path": "rock.glb"
+                  },
+                  "material": {
+                    "base_color_texture": "rock-albedo.png",
+                    "emissive_texture": "rock-glow.png"
+                  },
+                  "instance_of": {
+                    "creation": 1,
+                    "overrides": [
+                      {
+                        "part": "leaf",
+                        "patch": {
+                          "material": {
+                            "normal_map_texture": "leaf-normal.png"
+                          }
+                        }
+                      }
+                    ]
+                  }
+                }
+              }
+            },
+            {
+              "ModifyWorld": {
+                "patch": {
+                  "soundtrack": {
+                    "path": "song.wav"
+                  },
+                  "ambience": [
+                    {
+                      "name": "wind",
+                      "source": {
+                        "File": {
+                          "path": "wind.ogg"
+                        }
+                      },
+                      "volume": 1
+                    }
+                  ],
+                  "creations": [
+                    {
+                      "id": 1,
+                      "name": "tree",
+                      "bbox_half": [1, 1, 1],
+                      "entities": [],
+                      "parts": [
+                        {
+                          "id": 2,
+                          "name": "leaf",
+                          "mesh_asset": {
+                            "path": "leaf.glb"
+                          }
+                        }
+                      ]
+                    }
+                  ],
+                  "entities": [
+                    {
+                      "id": 9,
+                      "name": "decoy",
+                      "mesh_asset": {
+                        "path": "decoy-modifyworld-entities.glb"
+                      }
+                    }
+                  ]
+                }
+              }
+            },
+            {
+              "SpawnAudioEmitter": {
+                "name": "brook",
+                "audio": {
+                  "source": {
+                    "File": {
+                      "path": "brook.ogg"
+                    }
+                  }
+                },
+                "mesh_asset": {
+                  "path": "decoy-emitter-mesh.glb"
+                }
+              }
+            },
+            {
+              "RemoveAudioEmitter": {
+                "name": "brook",
+                "audio": {
+                  "source": {
+                    "File": {
+                      "path": "brook-old.ogg"
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "SetAmbience": {
+                "ambience": [
+                  {
+                    "name": "rain",
+                    "source": {
+                      "File": {
+                        "path": "rain.ogg"
+                      }
+                    },
+                    "volume": 1
+                  }
+                ],
+                "soundtrack": {
+                  "path": "decoy-setambience-soundtrack.wav"
+                }
+              }
+            },
+            {
+              "SetCamera": {
+                "camera": {
+                  "position": [0, 0, 0],
+                  "look_at": [0, 0, 1],
+                  "fov_degrees": 60
+                },
+                "soundtrack": {
+                  "path": "decoy-camera.wav"
+                }
+              }
+            },
+            {
+              "DeleteEntity": {
+                "id": 5
+              }
+            },
+            {
+              "Batch": {
+                "ops": [
+                  {
+                    "ModifyEntity": {
+                      "id": 5,
+                      "patch": {
+                        "material": {
+                          "normal_map_texture": "rock-normal.png"
+                        }
+                      }
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      },
+      "expect": [
+        ["/Batch/ops/0/SpawnEntity/entity/mesh_asset/path", "mesh", "rock.glb"],
+        ["/Batch/ops/0/SpawnEntity/entity/material/base_color_texture", "texture", "rock-albedo.png"],
+        ["/Batch/ops/0/SpawnEntity/entity/material/emissive_texture", "texture", "rock-glow.png"],
+        ["/Batch/ops/0/SpawnEntity/entity/instance_of/overrides/0/patch/material/normal_map_texture", "texture", "leaf-normal.png"],
+        ["/Batch/ops/1/ModifyWorld/patch/ambience/0/source/File/path", "ambience", "wind.ogg"],
+        ["/Batch/ops/1/ModifyWorld/patch/soundtrack/path", "soundtrack", "song.wav"],
+        ["/Batch/ops/1/ModifyWorld/patch/creations/0/parts/0/mesh_asset/path", "mesh", "leaf.glb"],
+        ["/Batch/ops/2/SpawnAudioEmitter/audio/source/File/path", "audio", "brook.ogg"],
+        ["/Batch/ops/3/RemoveAudioEmitter/audio/source/File/path", "audio", "brook-old.ogg"],
+        ["/Batch/ops/4/SetAmbience/ambience/0/source/File/path", "ambience", "rain.ogg"],
+        ["/Batch/ops/7/Batch/ops/0/ModifyEntity/patch/material/normal_map_texture", "texture", "rock-normal.png"]
+      ]
+    }
+  ],
+  "authoring": {
+    "base": {"version": 3, "meta": {"name": "yard"}, "soundtrack": {"path": "assets/ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad.wav", "bpm": 120}, "entities": [{"id": 1, "name": "crate", "transform": {"position": [0, 0.5, 0]}, "shape": {"Cuboid": {"x": 1, "y": 1, "z": 1}}}, {"id": 2, "name": "wall", "transform": {"position": [2, 1, 0]}, "shape": {"Cuboid": {"x": 1, "y": 2, "z": 0.2}}, "material": {"color": [1, 1, 1, 1], "base_color_texture": "assets/brick.png"}}, {"id": 3, "name": "speaker", "transform": {"position": [0, 1, 3]}, "audio": {"source": {"File": {"path": "assets/hum.ogg"}}}}], "next_entity_id": 4},
+    "cases": [
+      {"name": "a safe texture path commits", "batch": [{"ModifyEntity": {"id": "crate", "patch": {"material": {"base_color_texture": "textures/brick.png"}}}}], "expect": {"result": "committed"}},
+      {"name": "a texture path that leaves assets/ refuses the batch", "batch": [{"ModifyEntity": {"id": "crate", "patch": {"material": {"base_color_texture": "../../x.png"}}}}], "expect": {"result": "refused", "errors_contain": ["/ModifyEntity/patch/material/base_color_texture", "../../x.png"]}},
+      {"name": "a prefixed soundtrack the op sends refuses the batch", "batch": [{"ModifyWorld": {"patch": {"soundtrack": {"path": "assets/ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad.wav"}}}}], "expect": {"result": "refused", "errors_contain": ["/ModifyWorld/patch/soundtrack/path", "assets/ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad.wav"]}},
+      {"name": "a mesh in a nested batch with a percent-escape refuses the batch", "batch": [{"Batch": {"ops": [{"SpawnEntity": {"entity": {"name": "rock", "mesh_asset": {"path": "%2e%2e/rock.glb"}}}}]}}], "expect": {"result": "refused", "errors_contain": ["/Batch/ops/0/SpawnEntity/entity/mesh_asset/path", "%2e%2e/rock.glb"]}},
+      {"name": "a claimed sha256 with a lowercase sha256: prefix: normalised and committed bare, or refused at the sha256 field", "batch": [{"SpawnEntity": {"entity": {"name": "rock", "mesh_asset": {"path": "rock.glb", "sha256": "sha256:ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"}}}}], "expect": {"result": "committed-or-refused", "ops": [{"op": 0, "path": "/SpawnEntity/entity/mesh_asset/sha256", "equals": "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"}], "errors_contain": ["/SpawnEntity/entity/mesh_asset/sha256"]}},
+      {"name": "a claimed sha256 in upper case: normalised and committed bare, or refused at the sha256 field", "batch": [{"SpawnEntity": {"entity": {"name": "rock", "mesh_asset": {"path": "rock.glb", "sha256": "BA7816BF8F01CFEA414140DE5DAE2223B00361A396177A9CB410FF61F20015AD"}}}}], "expect": {"result": "committed-or-refused", "ops": [{"op": 0, "path": "/SpawnEntity/entity/mesh_asset/sha256", "equals": "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"}], "errors_contain": ["/SpawnEntity/entity/mesh_asset/sha256", "BA7816BF8F01CFEA414140DE5DAE2223B00361A396177A9CB410FF61F20015AD"]}},
+      {"name": "a claimed sha256 that is no digest refuses the batch at the sha256 field", "batch": [{"SpawnEntity": {"entity": {"name": "rock", "mesh_asset": {"path": "rock.glb", "sha256": "abc"}}}}], "expect": {"result": "refused", "errors_contain": ["/SpawnEntity/entity/mesh_asset/sha256", "abc"]}},
+      {"name": "a hash-named mesh whose claimed sha256 disagrees with its name refuses the batch", "batch": [{"SpawnEntity": {"entity": {"name": "rock", "mesh_asset": {"path": "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad.glb", "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"}}}}], "expect": {"result": "refused", "errors_contain": ["/SpawnEntity/entity/mesh_asset/path", "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"]}},
+      {"name": "an edit that sends no reference commits beside a reported texture the document already holds", "batch": [{"ModifyEntity": {"id": "wall", "patch": {"material": {"color": [0.5, 0.5, 0.5, 1]}}}}], "expect": {"result": "committed", "world": [{"entity": "wall", "path": "/material/base_color_texture", "equals": "assets/brick.png"}]}},
+      {"name": "a soundtrack edit that sends no path commits beside the document's prefixed path", "batch": [{"ModifyWorld": {"patch": {"soundtrack": {"bpm": 96}}}}], "expect": {"result": "committed"}},
+      {"name": "fixing a reported texture in the same patch commits", "batch": [{"ModifyEntity": {"id": "wall", "patch": {"material": {"base_color_texture": "brick.png"}}}}], "expect": {"result": "committed", "world": [{"entity": "wall", "path": "/material/base_color_texture", "equals": "brick.png"}]}},
+      {"name": "RemoveAudioEmitter's carried audio is exempt: removing an emitter with a prefixed file commits", "batch": [{"RemoveAudioEmitter": {"name": "speaker", "audio": {"source": {"File": {"path": "assets/hum.ogg"}}}}}], "expect": {"result": "committed"}},
+      {"name": "an undo that sends a reported reference back is refused like any op", "batch": [{"ModifyEntity": {"id": "crate", "patch": {"material": {"base_color_texture": "assets/brick.png"}}}}], "expect": {"result": "refused", "errors_contain": ["/ModifyEntity/patch/material/base_color_texture", "assets/brick.png"]}}
+    ]
+  }
+}

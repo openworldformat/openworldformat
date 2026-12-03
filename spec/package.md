@@ -106,21 +106,30 @@ this form.
 ## Assets
 
 Assets live under `assets/`. A world references them by path, relative
-to `assets/`, and a mesh reference also carries the file's SHA-256 — a
-missing or changed file is detected, not silently drawn.
+to `assets/`: the file at `assets/brick.png` is referenced as
+`brick.png`, and the file at `assets/textures/brick.png` as
+`textures/brick.png`. A reader MUST treat a reference as a file path,
+not a URL. A mesh reference also carries the file's SHA-256 — a missing
+or changed file is detected, not silently drawn.
 
 **Content addressing is the baseline.** A referenced asset's bytes MUST
 NOT change: history at an earlier revision has to find the bytes it used,
 and the package must stay a self-contained, portable database on devices
 with no git (mobile included). So the authority stores every asset an op
-references as an immutable copy named by its hash,
-`assets/<sha256>.<ext>`, and the committed reference points at the copy.
-An author may write and rewrite a working file of any name; referencing
-it again stores a new version, and the old one stays. A file named by a
-hash that no longer holds those bytes is corrupt.
+sends as an immutable copy named by its hash, and the committed
+reference points at the copy. *Proposed
+([rfcs/asset-content-addressing.md](rfcs/asset-content-addressing.md)):*
+that covers every field in "The fields that name a file" below — meshes,
+textures, entity audio, ambience files and the soundtrack alike, in
+placed entities, creation parts and override patches — and the file
+lives at `assets/<sha256>.<ext>` while the reference says
+`<sha256>.<ext>`. An author may write and rewrite a working file of any
+name; referencing it again stores a new version, and the old one stays.
+A file named by a hash that no longer holds those bytes is corrupt
+("Verifying", below).
 
 A package that is a git repository MAY let references use logical names
-(`assets/brick.png`), with git versioning the bytes — readable asset
+(`brick.png`), with git versioning the bytes — readable asset
 diffs in exchange for needing the repository. That is the repository's
 choice, not the format's default. An export to the transport form (a zip
 of one revision) SHOULD rewrite references to hash-named copies, so the
@@ -128,6 +137,172 @@ package verifies without git. And under git the copies cost almost
 nothing: they are immutable and content-addressed, so identical bytes
 are one git blob, and only genuinely new versions add to the object
 store — which any history would.
+
+The four sections that follow are **proposed**
+([rfcs/asset-content-addressing.md](rfcs/asset-content-addressing.md)):
+their rules hold once the RFC is signed off. The Rust reference and the
+conformance cases already follow them; the JS, Python, Swift and Kotlin
+references still have to.
+
+### Asset paths
+
+Every asset reference MUST be a safe path. A reader MUST NOT resolve an
+unsafe one and reads no file for it ([security](security.md), "Path
+Traversal"). A safe path breaks none of these rules, which are checked
+in this order; a path that breaks several is reported by the first it
+breaks:
+
+1. **not empty** (`empty`);
+2. **no leading `/`** (`absolute`);
+3. **no control character**, U+0000 to U+001F or U+007F
+   (`control-character`);
+4. **no `\`** — the separator is `/` (`backslash`);
+5. **no `:`** — not a drive (`C:brick.png`), an alternate stream
+   (`brick.png:s`) or a scheme (`colon`);
+6. **no `%`, `?` or `#`**, which a URL would read as an escape, a query
+   or a fragment (`url-character`);
+7. **no empty segment** — no `//`, no trailing `/` (`empty-segment`);
+8. **no `.` segment** (`dot-segment`);
+9. **no `..` segment** (`dot-dot-segment`).
+
+A safe path stays inside `assets/` lexically — a claim about the text
+alone. A reader SHOULD NOT follow a symbolic link out of `assets/`,
+which a git checkout can create. A reader that builds a URL from a
+reference (a web viewer fetching `assets/` over HTTP) MUST percent-encode
+each segment, so every character means itself.
+
+**The `assets/` prefix.** A writer MUST NOT write a reference whose
+first segment is `assets`: references are already relative to
+`assets/`. A reader resolves such a reference as written — `assets/x.wav`
+names `assets/assets/x.wav` — and a verifying reader MUST report it
+(`prefixed`).
+
+**Comparison.** A reader MUST compare references byte for byte —
+case-sensitively, with no Unicode normalisation — and MUST resolve them
+so where its file system can. A reader on a file system that ignores
+case or normalises Unicode (the defaults on macOS and Windows) MAY
+resolve as that file system does; a verifying reader SHOULD report a
+reference whose spelling differs from the name of the file it resolved
+to, when it can see that name. Writers SHOULD write NFC, and SHOULD NOT
+use names a common file system refuses or alters — Windows reserved
+names (`CON`, `NUL`, …) and segments that end in a dot or a space.
+
+The rules are the same for a manifest, a log entry and a batch an
+authority ingests.
+
+### Hash-named files
+
+- **The digest** of a file is the SHA-256 of its entire bytes, written as
+  64 lowercase hexadecimal characters (`0-9`, `a-f`), with no prefix.
+- **The name.** A writer that stores a hash-named copy MUST name it by
+  the digest of its bytes, then `.` and the last extension of the
+  source's name lowercased in ASCII; or the bare digest when the source's
+  name has no extension, or when that extension, lowercased, is anything
+  but one or more ASCII letters and digits. The source's name is the text
+  after the source path's last `/` or `\`. Its last extension is the
+  text after its last `.`, when that `.` is neither the first nor the
+  last character of the name: `models/rock.GLB` stores as
+  `<sha256>.glb`, `scene.tar.gz` as `<sha256>.gz`, and `v1.2/README`,
+  `.hidden`, `x.ÄB` and `clip.w:av` as the bare `<sha256>`. Every stored
+  name is therefore a safe path. Nothing is sniffed; the extension is a
+  hint for readers, and the digest is the identity.
+- **Placement.** A writer MUST put hash-named files directly in
+  `assets/`, never in a subfolder: the reference is the name alone. An
+  authority storing a copy MUST commit a reference byte-identical to the
+  stored file's name. It MUST NOT rename a file that a committed
+  reference names; if it finds the name it would write already present
+  under another spelling (another case, on a file system that ignores
+  case), it MUST refuse the batch.
+- **Recognition.** A reference is **hash-named** when it contains no `/`
+  and the part before its first `.` (the whole reference, when it has no
+  `.`) is exactly 64 lowercase hexadecimal characters; it promises those
+  64 characters as its file's digest. Every other reference is a
+  **readable name** — `textures/brick.png`, a 64-character name in
+  upper case, a hash-like name in a subfolder — and stays as valid as it
+  is today: its name promises no digest, and a verifying reader checks
+  nothing about it but the path rules, the `assets/` prefix and, for a
+  mesh, its recorded `sha256`.
+- **The mesh `sha256`** MUST be the digest of the referenced file's
+  bytes, in the same form. When the mesh's path is hash-named, the two
+  MUST agree.
+
+### Verifying
+
+An asset is **corrupt** when its bytes do not match what its reference
+promises: a hash-named file whose digest is not its name's
+(`name-mismatch`), or a mesh whose recorded `sha256` is not its file's
+digest (`recorded-mismatch`). A reader is not required to verify. One
+that does MUST report, for each reference, the first of these that
+holds, in this order:
+
+1. an unsafe path (`unsafe-path`), which it never resolves;
+2. a prefixed reference (`prefixed`);
+3. a recorded `sha256` that is not a digest — upper case, a `sha256:`
+   prefix, not a string (`not-a-digest`);
+4. then, **when it does not read the file**: a hash-named path whose
+   recorded `sha256` says another digest (`name-disagrees`);
+   **when it reads the file**: a missing file (`missing`), then a
+   hash-named file whose bytes are not its name's (`name-mismatch`),
+   then a recorded `sha256` that is not the bytes' digest
+   (`recorded-mismatch`). With the bytes in hand, a name that disagrees
+   with its record is one of the last two.
+
+**None of these is a hard error on open:** the world still reads, and a
+renderer draws what it can. Whether a reader still loads a corrupt,
+prefixed or disagreeing asset is the host's choice. The names in
+parentheses are the outcomes `conformance/asset-addressing/cases.json`
+uses ([conformance](../conformance/README.md), "Asset content
+addressing").
+
+**An authority** storing assets for a batch ([the session
+log](session.md), "Authoring") checks the references **the op itself
+sends** — the values in the op as the author wrote it, before any merge
+with the document — and MUST refuse an op that sends one with any of
+these outcomes: a refusal of the batch, which is not an open. A
+reference the document already holds and the op does not send is left
+to a verifying reader, so a legacy reference never blocks an edit that
+does not touch it; sending the corrected path in the same op fixes it.
+`RemoveAudioEmitter`'s carried `audio` is an undo record the fold
+ignores: it is neither stored nor refused. An undo is a batch like any
+other, so one that sends a reported reference back is refused.
+
+The authority MAY first normalise a claimed mesh `sha256` written with a
+`sha256:` prefix or in upper case to the bare lowercase digest; it then
+checks the normalised form and commits it. It MUST NOT overwrite a
+hash-named file whose bytes match its name. Before relying on one already
+present under the name it would write, it MUST check that file's digest.
+On a mismatch it MAY replace the file with the bytes it is storing, which
+do match the name — that repairs the promise rather than changing it —
+and otherwise MUST refuse the batch and leave the file as it is.
+
+### The fields that name a file
+
+These are every field of the world document that names an asset file,
+in an entity — a placed entity, the parts of a reusable creation, and
+an instance's per-part override patches alike — and in the scene-wide
+fields:
+
+| Where | Field | Kind |
+|---|---|---|
+| entity | `mesh_asset.path`, with its `mesh_asset.sha256` | mesh |
+| entity | `material.base_color_texture`, `material.metallic_roughness_texture`, `material.normal_map_texture`, `material.emissive_texture` | texture |
+| entity | `audio.source.File.path` | audio |
+| world | `ambience[].source.File.path` | ambience |
+| world | `soundtrack.path` | soundtrack |
+
+The ops that carry these values carry the same fields, and only these:
+the entity of `SpawnEntity` and the patch of `ModifyEntity` (override
+patches included), the `audio` of `SpawnAudioEmitter` and
+`RemoveAudioEmitter`, the `ambience` of `SetAmbience`, the soundtrack,
+ambience and creations of `ModifyWorld`'s patch, and every op of a
+`Batch`, recursively. Extension blocks (`ext-*`) and a trigger's host
+action name no asset file; an extension that adds one lists it in its
+own page. The order a walk visits references in is not normative.
+`conformance/asset-addressing/cases.json` carries this list, a walk of
+one manifest and one batch that between them hold every place and every
+op above (with fields no walk may visit), and the path, naming and
+digest cases every reference runs. The RFC is
+[`rfcs/asset-content-addressing.md`](rfcs/asset-content-addressing.md).
 
 Meshes are glTF (`.glb`); textures are PNG; audio formats are determined by
 the Player profile (e.g., OGG, WAV, MP3). The package never invents leaf

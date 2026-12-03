@@ -126,6 +126,9 @@ that already holds the batch's earlier ops:
    copy at `assets/<sha256>.<ext>` and rewrites the reference to it (and
    fills `MeshAssetRef.sha256`). A path already in that form must still
    hold the bytes its name promises.
+   *Clarified 2026-12-03:* references are relative to `assets/`, so the
+   reference to that copy is `<sha256>.<ext>`
+   ([asset-content-addressing](asset-content-addressing.md)).
 5. **Apply** to the trial; an op that no longer applies (entity not
    found, id in use) fails here.
 

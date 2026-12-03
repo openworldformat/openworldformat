@@ -10,7 +10,7 @@ Mitigation is the loader's job. Implementations parsing third-party `.world` pac
 
 - **Resource Exhaustion:** Unbounded instance expansions (e.g., an `instance_of` pointing to a creation that recursively instances itself) or excessively deep hierarchy trees that blow the parser's stack.
 - **Decompression Bombs:** Maliciously crafted glTF meshes or PNG textures designed to consume all available memory.
-- **Path Traversal:** Asset references pointing to absolute paths or containing `../` sequences attempting to read outside the package's `assets/` directory.
+- **Path Traversal:** Asset references pointing to absolute paths, drive letters or streams, backslash-separated paths, percent-escapes, or `.` and `..` segments, attempting to read outside the package's `assets/` directory. A reference is a file path, not a URL, and is resolved only when it is a safe path ([the package](package.md), "Asset paths"). A reader that builds a URL from one percent-encodes each segment. A reader SHOULD NOT follow a symbolic link out of `assets/`.
 
 ## 2. Privacy: Input Logs are Behavioral Recordings
 
@@ -30,5 +30,5 @@ An authority that serves a local API for authors ([the package](package.md), "Th
 
 - **Bind to loopback only** and **require the token** from `.live/endpoint.json` on every call. A web page in the user's browser can send requests to `localhost`; the token, readable only by processes that can read the package folder, is what keeps a page from editing the world.
 - **`.live/` is never transported**: exports, zips and git exclude it. An endpoint file that travels hands its token to whoever receives the package.
-- **Ingestion is a loader too.** Asset paths in a batch are checked as the package's are (no absolute paths, nothing that leaves `assets/`), with a size bound, before anything is stored.
+- **Ingestion is a loader too.** Asset paths in a batch are checked as the package's are (a safe path, [the package](package.md), "Asset paths"), with a size bound, before anything is stored.
 - **An author is not authenticated by its name.** A batch's `author` is what the sender says, as everywhere in the log (section 3).
