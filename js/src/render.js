@@ -688,16 +688,16 @@ export function makeBehavior(def, rec, byName, byId) {
       }, obj);
     }
     case 'Bob': {
-      const axis = p.axis || [0, 1, 0];
+      // Along its axis made unit length, in the parent frame: the axis is
+      // a direction and the amplitude the distance (the amplitude used to
+      // scale with the axis's length).
+      const axis = unitOr(p.axis, new THREE.Vector3(0, 1, 0));
       const amp = p.amplitude ?? 0.5, freq = p.frequency ?? 0.5, phase = THREE.MathUtils.degToRad(p.phase ?? 0);
       // From what the behaviors before it left: the authored position, put
       // back each frame, unless a spin about a pivot moved it first.
       rec.resetPosition = true;
       return behavior((pose, t) => {
-        const off = Math.sin(t * freq * TAU + phase) * amp;
-        pose.position.x += axis[0] * off;
-        pose.position.y += axis[1] * off;
-        pose.position.z += axis[2] * off;
+        pose.position.addScaledVector(axis, Math.sin(t * freq * TAU + phase) * amp);
       }, obj);
     }
     case 'Orbit': {
