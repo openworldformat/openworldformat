@@ -38,6 +38,6 @@
     {"posed": {"entity": "bouncer", "time_s": 1.2278916543738911, "position": [0, 2.1999999999999997, -5], "rotation_degrees": [0, 0, 0], "scale": [1, 1, 1]}},
     {"posed": {"entity": "bouncer", "time_s": 1.5, "position": [0, 1.8371895363790487, -5], "rotation_degrees": [0, 0, 0], "scale": [1, 1, 1]}},
     {"posed": {"entity": "bouncer", "time_s": 15, "position": [0, 0.5029668455536399, -5], "rotation_degrees": [0, 0, 0], "scale": [1, 1, 1]}},
-    {"posed": {"entity": "bouncer", "time_s": 16, "position": [0, 2.1808953880425745, -5], "rotation_degrees": [0, 0, 0], "scale": [1, 1, 1]}}
+    {"posed": {"entity": "bouncer", "time_s": 16, "position": [0, 2.180895388042577, -5], "rotation_degrees": [0, 0, 0], "scale": [1, 1, 1]}}
   ]
 }

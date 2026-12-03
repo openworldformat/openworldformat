@@ -52,7 +52,9 @@
         "conformance/cinematography.json",
         "conformance/outcomes/cinematography.json",
         "conformance/cinematography-tracks.json",
-        "conformance/outcomes/cinematography-tracks.json"
+        "conformance/outcomes/cinematography-tracks.json",
+        "conformance/cinematography-motion.json",
+        "conformance/outcomes/cinematography-motion.json"
       ],
       "notes": "Cameras as entities with a filmback and a lens; shots as ordered setups on the clock; 0.3 adds aim_entity and focus_entity as marked references. Version 0.4 adds one entity-local timed translation/rotation/scale track per actor or camera, with strict pointer-validated authoring, pure f64 sampling, and pose/origin/view plus timed framing/focus outcomes. Rust is the only 0.4 track evaluator in this slice; JS, Python and Swift remain 0.3 evaluators and all strict authorities validate known tracks without claiming sampling support. The original and new track outcomes both remain required. Tracks add no entity references, world schema version 3 and package format 2 stay unchanged, and no pixel comparison is a gate. Still experimental until a producer outside this repository ships a package using it."
     },

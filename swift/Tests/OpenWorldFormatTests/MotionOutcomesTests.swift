@@ -1,6 +1,7 @@
 // The motion behaviors' numeric outcomes (spec/rfcs/motion-behaviors.md):
 // conformance/outcomes/behaviors.json and conformance/outcomes/motion.json
-// give poses at stated times, generated from the closed forms by
+// (and, for the ext-cinematography cameras this package turns by their -Z,
+// conformance/outcomes/cinematography-motion.json) give poses at stated times, generated from the closed forms by
 // conformance/outcomes/generate-motion.mjs, and this package — the RFC's
 // baseline beside the JS renderer — must pose every one of them within
 // tolerance, compared exactly as conformance/README.md defines `posed`
@@ -114,13 +115,18 @@ final class MotionOutcomesTests: XCTestCase {
     }
 
     func testTheMotionWorldsOutcomesHold() throws {
-        XCTAssertEqual(try run("conformance/outcomes/motion.json"), 67)
+        XCTAssertEqual(try run("conformance/outcomes/motion.json"), 61)
+    }
+
+    func testTheCamerasTurnTheirMinusZ() throws {
+        XCTAssertEqual(try run("conformance/outcomes/cinematography-motion.json"), 8)
     }
 
     func testPosesArePureInTimeWhateverWasAskedBefore() throws {
         // Every assertion's pose twice on one WorldMotion, the second pass in
         // reverse time order: a pose depends on t alone.
-        for file in ["conformance/outcomes/behaviors.json", "conformance/outcomes/motion.json"] {
+        for file in ["conformance/outcomes/behaviors.json", "conformance/outcomes/motion.json",
+                     "conformance/outcomes/cinematography-motion.json"] {
             let outcomes = try load(file)
             let asked = try outcomes.expect.map { try parts($0, in: outcomes) }
             let first = asked.map { (_, id, t, _) in

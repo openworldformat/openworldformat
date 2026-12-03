@@ -1,6 +1,8 @@
 // The motion behaviors' numeric outcomes (spec/rfcs/motion-behaviors.md,
-// decided 2026-12-03): conformance/outcomes/behaviors.json and
-// conformance/outcomes/motion.json, run against this renderer's behavior
+// decided 2026-12-03): conformance/outcomes/behaviors.json,
+// conformance/outcomes/motion.json and, for the ext-cinematography
+// cameras this renderer turns by their -Z,
+// conformance/outcomes/cinematography-motion.json, run against its behavior
 // code ticked as its frame loop ticks it, 60 frames a second from load.
 // Every assertion must hold, within the files' tolerance.
 import test from 'node:test';
@@ -70,7 +72,8 @@ function degreesBetween(a, b) {
   return THREE.MathUtils.radToDeg(2 * Math.atan2(Math.hypot(q.x, q.y, q.z), Math.abs(q.w)));
 }
 
-for (const file of ['conformance/outcomes/behaviors.json', 'conformance/outcomes/motion.json']) {
+for (const file of ['conformance/outcomes/behaviors.json', 'conformance/outcomes/motion.json',
+  'conformance/outcomes/cinematography-motion.json']) {
   test(`${file}: the renderer's behaviors pose every assertion`, () => {
     const outcomes = JSON.parse(readFileSync(path.join(root, file), 'utf8'));
     const world = JSON.parse(readFileSync(path.join(root, outcomes.world), 'utf8'));
