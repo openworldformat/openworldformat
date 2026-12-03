@@ -38,8 +38,9 @@ pub enum BehaviorDef {
         #[serde(default)]
         phase: f32,
         /// Orbit tilt in degrees: the inclination of the plane, which tips
-        /// about −forward (the axis crossed with the start direction),
-        /// keeping the radius.
+        /// about −forward (the start direction crossed with the axis,
+        /// right × axis), keeping the radius, so the start leans toward
+        /// +axis.
         #[serde(default)]
         tilt: f32,
     },
@@ -171,17 +172,19 @@ pub enum BehaviorDef {
     Other(serde_json::Value),
 }
 
-/// Path follow loop mode.
+/// Path follow loop mode: "loop" goes round the waypoints and back along
+/// the closing leg to the first; "ping_pong" goes to the last waypoint and
+/// back, reversing at each end; "once" goes to the last waypoint, and stays
+/// there.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(rename_all = "snake_case")]
 pub enum PathMode {
-    /// Round the waypoints and back along the closing leg to the first.
+    // The variants carry no doc comments: schemars would then state the
+    // type as one const per mode instead of a plain enum.
     #[default]
     Loop,
-    /// To the last waypoint and back, reversing at each end.
     PingPong,
-    /// To the last waypoint, and stays there.
     Once,
 }
 

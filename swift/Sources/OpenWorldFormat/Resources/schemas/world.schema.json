@@ -639,7 +639,7 @@
                   "default": 36.0
                 },
                 "tilt": {
-                  "description": "Orbit tilt in degrees: the inclination of the plane, which tips\nabout −forward (the axis crossed with the start direction),\nkeeping the radius.",
+                  "description": "Orbit tilt in degrees: the inclination of the plane, which tips\nabout −forward (the start direction crossed with the axis,\nright × axis), keeping the radius, so the start leans toward\n+axis.",
                   "type": "number",
                   "format": "float",
                   "default": 0.0
@@ -1730,23 +1730,12 @@
       ]
     },
     "PathMode": {
-      "description": "Path follow loop mode.",
-      "oneOf": [
-        {
-          "description": "Round the waypoints and back along the closing leg to the first.",
-          "type": "string",
-          "const": "loop"
-        },
-        {
-          "description": "To the last waypoint and back, reversing at each end.",
-          "type": "string",
-          "const": "ping_pong"
-        },
-        {
-          "description": "To the last waypoint, and stays there.",
-          "type": "string",
-          "const": "once"
-        }
+      "description": "Path follow loop mode: \"loop\" goes round the waypoints and back along\nthe closing leg to the first; \"ping_pong\" goes to the last waypoint and\nback, reversing at each end; \"once\" goes to the last waypoint, and stays\nthere.",
+      "type": "string",
+      "enum": [
+        "loop",
+        "ping_pong",
+        "once"
       ]
     },
     "PointOfView": {
