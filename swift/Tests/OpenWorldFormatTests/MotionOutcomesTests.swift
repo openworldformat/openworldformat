@@ -4,41 +4,12 @@
 // conformance/outcomes/generate-motion.mjs, and this package — the RFC's
 // baseline beside the JS renderer — must pose every one of them within
 // tolerance, compared exactly as conformance/README.md defines `posed`
-// and `posed_origin` — all but the known gaps below.
+// and `posed_origin`.
 
 import XCTest
 @testable import OpenWorldFormat
 
 final class MotionOutcomesTests: XCTestCase {
-    /// The assertions this package does not pass yet, as the JS renderer
-    /// carried its `todo`: the decisions of 2026-12-03 it does not follow
-    /// yet (spec/rfcs/motion-behaviors.md, "What each implementation
-    /// changes") — the tilt tipping the orbit plane, a look-at target
-    /// located with every look_at left out, and a camera turning its −Z.
-    /// Each is skipped, and fails once it passes, so the list comes off
-    /// with the change.
-    private static let knownGaps: Set<String> = [
-        "conformance/outcomes/behaviors.json: posed orbiter_entity at t = 0.0",
-        "conformance/outcomes/behaviors.json: posed orbiter_entity at t = 1.0",
-        "conformance/outcomes/behaviors.json: posed orbiter_entity at t = 4.5",
-        "conformance/outcomes/behaviors.json: posed watcher at t = 0.0",
-        "conformance/outcomes/behaviors.json: posed watcher at t = 1.0",
-        "conformance/outcomes/behaviors.json: posed watcher at t = 4.5",
-        "conformance/outcomes/motion.json: posed spotter at t = 1.0",
-        "conformance/outcomes/motion.json: posed spotter at t = 2.5",
-        "conformance/outcomes/motion.json: posed slate_cam at t = 0.0",
-        "conformance/outcomes/motion.json: posed slate_cam at t = 1.5",
-        "conformance/outcomes/motion.json: posed dolly_cam at t = 0.0",
-        "conformance/outcomes/motion.json: posed dolly_cam at t = 1.0",
-        "conformance/outcomes/motion.json: posed dolly_cam at t = 3.0",
-        "conformance/outcomes/motion.json: posed dolly_cam at t = 5.0",
-    ]
-    private static let gapRule = "the tilt, the look-at target rule and the camera's -Z"
-
-    private static func gaps(in file: String) -> Int {
-        knownGaps.filter { $0.hasPrefix(file + ":") }.count
-    }
-
     private struct Tolerance {
         var length: Double
         var angleDegrees: Double
@@ -125,44 +96,25 @@ final class MotionOutcomesTests: XCTestCase {
         }
     }
 
-    /// Runs every assertion; returns how many it checked and how many it
-    /// skipped as known gaps.
-    private func run(_ file: String) throws -> (checked: Int, skipped: Int) {
+    /// Runs every assertion; returns how many it checked.
+    private func run(_ file: String) throws -> Int {
         let outcomes = try load(file)
-        var checked = 0, skipped = 0
+        var checked = 0
         for assertion in outcomes.expect {
             let (kind, id, t, body) = try parts(assertion, in: outcomes)
             let at = "\(file): \(kind) \(body["entity"]?.string ?? "") at t = \(t)"
-            if Self.knownGaps.contains(at) {
-                var missed = false
-                try holds(kind, id, t, body, in: outcomes, at: at) { _ in missed = true }
-                if !missed { XCTFail("\(at) passes now: take it off knownGaps") }
-                skipped += 1
-            } else {
-                try holds(kind, id, t, body, in: outcomes, at: at) { XCTFail($0) }
-                checked += 1
-            }
+            try holds(kind, id, t, body, in: outcomes, at: at) { XCTFail($0) }
+            checked += 1
         }
-        return (checked, skipped)
+        return checked
     }
 
     func testTheBehaviorsWorldsMotionOutcomesHold() throws {
-        let file = "conformance/outcomes/behaviors.json"
-        let counts = try run(file)
-        XCTAssertEqual(counts.checked + counts.skipped, 36)
-        XCTAssertEqual(counts.skipped, Self.gaps(in: file))
+        XCTAssertEqual(try run("conformance/outcomes/behaviors.json"), 36)
     }
 
     func testTheMotionWorldsOutcomesHold() throws {
-        let file = "conformance/outcomes/motion.json"
-        let counts = try run(file)
-        XCTAssertEqual(counts.checked + counts.skipped, 67)
-        XCTAssertEqual(counts.skipped, Self.gaps(in: file))
-    }
-
-    func testTheKnownGaps() throws {
-        throw XCTSkip("\(Self.knownGaps.count) assertions skipped until this package follows "
-                      + "\(Self.gapRule): \(Self.knownGaps.sorted().joined(separator: "; "))")
+        XCTAssertEqual(try run("conformance/outcomes/motion.json"), 67)
     }
 
     func testPosesArePureInTimeWhateverWasAskedBefore() throws {

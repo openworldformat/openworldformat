@@ -223,7 +223,7 @@ final class BehaviorTests: XCTestCase {
 
     // MARK: - The motion behaviors (spec/world.md, proposed; MotionOutcomesTests runs their numbers)
 
-    func testAnOrbitIsTheReferenceRenderersCircle() throws {
+    func testAnOrbitIsTheDecidedCircle() throws {
         let world = try behaviorsWorld()
         let motion = WorldMotion(world.entities)
         let id = { (name: String) in world.entities.first { $0.name == name }!.id }
@@ -232,19 +232,25 @@ final class BehaviorTests: XCTestCase {
         // At −60°/s, 1.5 s later the phase is spent: on −Z.
         near(motion.pose(id("orbiter_point"), at: 1.5)!.position, SIMD3(0, 4, -2))
         // About +Y around the hub (named, as the conformance world writes it):
-        // the circle starts on +Z, lifted by the tilt there, and passes +X
-        // at a quarter turn, where the tilt lifts it no more.
-        let tilt = sin(15 * Double.pi / 180)
-        near(motion.pose(id("orbiter_entity"), at: 0)!.position, SIMD3(0, 1.5 + 3 * tilt, 3))
+        // the circle starts on +Z, its plane tipped 15° toward the axis so
+        // the start rises and draws in, the radius kept, and passes +X at a
+        // quarter turn, on the line the plane tips about.
+        let tilt = 15 * Double.pi / 180
+        near(motion.pose(id("orbiter_entity"), at: 0)!.position, SIMD3(0, 1.5 + 3 * sin(tilt), 3 * cos(tilt)))
         near(motion.pose(id("orbiter_entity"), at: 2.25)!.position, SIMD3(3, 1.5, 0), tolerance: 1e-9)
         // 40°/s comes round every 9 s.
         near(motion.pose(id("orbiter_entity"), at: 9 + 1.1)!.position,
              motion.pose(id("orbiter_entity"), at: 1.1)!.position, tolerance: 1e-9)
-        // A centre that isn't there falls back to the point, then the origin.
+        // A centre that isn't there is the origin: while `center` is set,
+        // `center_point` does not count (the schema's reading, decision 5).
         let lost = try entity(at: [0, 0, 0], behaviors: #"""
             [{"Orbit": {"center": "nobody", "center_point": [1, 2, 3], "radius": 1, "speed": 0}}]
             """#)
-        near(pose(lost, 0).position, SIMD3(1, 2, 4))
+        near(pose(lost, 0).position, SIMD3(0, 0, 1))
+        let pointOnly = try entity(at: [0, 0, 0], behaviors: #"""
+            [{"Orbit": {"center_point": [1, 2, 3], "radius": 1, "speed": 0}}]
+            """#)
+        near(pose(pointOnly, 0).position, SIMD3(1, 2, 4))
     }
 
     func testALookAtTurnsPlusZTowardItsTargetThroughItsParent() throws {
@@ -350,6 +356,23 @@ final class BehaviorTests: XCTestCase {
     }
 
     // MARK: - The convention every pose rests on
+
+    func testABehaviorWithANonFiniteFieldDoesNotRun() throws {
+        // A reader may parse an out-of-range literal as infinity; such a
+        // behavior does not run, and the pose stays as the behaviors before
+        // it left it (spec/world.md "The motion behaviors").
+        let bob = Behavior.bob(axis: SIMD3(0, 1, 0), amplitude: .infinity, frequency: 0.5, phase: 0)
+        XCTAssertFalse(bob.isFinite)
+        XCTAssertTrue(Behavior.bob(axis: SIMD3(0, 1, 0), amplitude: 1, frequency: 0.5, phase: 0).isFinite)
+        var wild = try entity(at: [1, 2, 3])
+        wild.fields["behaviors"] = .array([
+            .object(["Bob": .object(["amplitude": .number(.infinity)])]),
+            .object(["Spin": .object(["speed": .number(90)])]),
+        ])
+        let posed = pose(wild, 1)
+        near(posed.position, SIMD3(1, 2, 3))
+        near(posed.rotation.act(SIMD3(1, 0, 0)), SIMD3(0, 0, -1))
+    }
 
     func testTheEulerConventionIsIntrinsicXyzAsTheRotationsWorldPinsIt() throws {
         let world = try parseManifest(try read(root.appendingPathComponent("conformance/hierarchy_rotations.json")))
