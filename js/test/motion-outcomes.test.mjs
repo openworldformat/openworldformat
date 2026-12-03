@@ -11,7 +11,7 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import * as THREE from 'three';
-import { makeBehavior } from '../src/render.js';
+import { makeBehavior, poseContext } from '../src/render.js';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const FRAME = 1 / 60;
@@ -58,7 +58,9 @@ function runTo(built, t) {
       if (rec.resetRotation) rec.object.quaternion.copy(rec.base.quaternion);
       if (rec.resetScale) rec.object.scale.copy(rec.base.scale);
     }
-    for (const rec of built.records) for (const b of rec.behaviors) b(t === 0 ? 0 : dt, elapsed);
+    // One pose context for the frame, as the viewer's tick passes it.
+    const poses = poseContext();
+    for (const rec of built.records) for (const b of rec.behaviors) b(t === 0 ? 0 : dt, elapsed, poses);
   }
   built.scene.updateMatrixWorld(true);
 }

@@ -454,18 +454,29 @@ function createLight(def, position) {
  */
 
 /**
+ * An entity's frame in world space: the matrix that takes a point of its
+ * local frame into the world, and its world rotation.
+ * @typedef {{matrix: THREE.Matrix4, rotation: THREE.Quaternion}} Frame
+ */
+
+/**
  * What a behavior is applied with: whether every `look_at` is left out
- * (a look-at target is located that way), the poses already worked out
- * for this `t` — one context serves a whole frame, so each entity is
- * posed at most once each way — and the entities being posed, so a loop
- * of parents (bad data) is cut instead of followed.
- * @typedef {{skipLookAt: boolean, memo: Map<string, Pose>, visiting: Set<string>}} PoseContext
+ * (a look-at target is located that way), the poses and world frames
+ * already worked out for this `t` — one context serves a whole frame, so
+ * each entity is posed and placed in the world at most once each way,
+ * and a link of a deep chain costs the same as the root — and the
+ * entities being posed, so a loop of parents (bad data) is cut instead
+ * of followed.
+ * @typedef {{skipLookAt: boolean, memo: Map<string, Pose>, frames: Map<string, Frame>, visiting: Set<string>}} PoseContext
  */
 
 /** A fresh context for one time `t`. @returns {PoseContext} */
 export function poseContext() {
-  return { skipLookAt: false, memo: new Map(), visiting: new Set() };
+  return { skipLookAt: false, memo: new Map(), frames: new Map(), visiting: new Set() };
 }
+
+/** The world frame, for an entity without a parent. @type {Frame} */
+const WORLD = Object.freeze({ matrix: new THREE.Matrix4(), rotation: new THREE.Quaternion() });
 
 /**
  * One behavior: called each frame with the frame time, the folded time
@@ -514,37 +525,46 @@ export function posedLocal(rec, t, ctx) {
   return pose;
 }
 
-/** The posed ancestors of an entity, nearest first.
+/** An entity's world frame at `t`: its parent's, composed with its own
+ *  posed transform; worked out once per context.
+ *  @param {EntityRecord} rec @param {Frame} parent @param {number} t
+ *  @param {PoseContext} ctx @returns {Frame} */
+function ownFrame(rec, parent, t, ctx) {
+  const key = `${rec.def.id}|${ctx.skipLookAt}`;
+  const known = ctx.frames.get(key);
+  if (known) return known;
+  const local = posedLocal(rec, t, ctx);
+  const frame = {
+    matrix: parent.matrix.clone().multiply(new THREE.Matrix4().compose(local.position, local.quaternion, local.scale)),
+    rotation: parent.rotation.clone().multiply(local.quaternion),
+  };
+  ctx.frames.set(key, frame);
+  return frame;
+}
+
+/** The world frame of an entity's parent at `t`, through every posed
+ *  ancestor however deep. The ancestors not yet placed are walked up to
+ *  the first that is, then placed from the farthest down, so a behavior
+ *  on any of them finds its own parent already placed and the recursion
+ *  stays shallow; a loop of parents stops where it closes.
  *  @param {EntityRecord} rec @param {Map<string, EntityRecord>} byId
- *  @param {number} t @param {PoseContext} ctx @returns {Pose[]} */
-function posedAncestors(rec, byId, t, ctx) {
-  const out = [];
-  // Every ancestor, however deep; a loop of parents stops where it closes.
+ *  @param {number} t @param {PoseContext} ctx @returns {Frame} */
+function parentFrame(rec, byId, t, ctx) {
+  /** @type {EntityRecord[]} */
+  const unplaced = [];
+  let frame = WORLD;
   const seen = new Set([String(rec.def.id)]);
   for (let p = rec.def.parent; p != null && !seen.has(String(p)); ) {
     const parent = byId.get(String(p));
     if (!parent) break;
+    const known = ctx.frames.get(`${parent.def.id}|${ctx.skipLookAt}`);
+    if (known) { frame = known; break; }
     seen.add(String(p));
-    out.push(posedLocal(parent, t, ctx));
+    unplaced.push(parent);
     p = parent.def.parent;
   }
-  return out;
-}
-
-/** A point of an entity's parent frame, in world space through its posed
- *  ancestors (nearest first). @param {THREE.Vector3} point @param {Pose[]} chain */
-function throughChain(point, chain) {
-  const p = point.clone();
-  for (const a of chain) p.multiply(a.scale).applyQuaternion(a.quaternion).add(a.position);
-  return p;
-}
-
-/** The world rotation of a chain of posed ancestors (nearest first).
- *  @param {Pose[]} chain @returns {THREE.Quaternion} */
-function chainRotation(chain) {
-  const q = new THREE.Quaternion();
-  for (let i = chain.length - 1; i >= 0; i--) q.multiply(chain[i].quaternion);
-  return q;
+  for (let i = unplaced.length - 1; i >= 0; i--) frame = ownFrame(unplaced[i], frame, t, ctx);
+  return frame;
 }
 
 /** Local +Z along `d`, local +Y as near world +Y as it can be: a zero `d`
@@ -839,7 +859,7 @@ export function makeBehavior(def, rec, byName, byId) {
         if (!at) return;
         pose.position.copy(at.position);
         if (orient && at.direction) {
-          const parents = chainRotation(posedAncestors(rec, byId, t, ctx));
+          const parents = parentFrame(rec, byId, t, ctx).rotation;
           const along = at.direction.applyQuaternion(parents).multiplyScalar(ahead);
           pose.quaternion.copy(parents.clone().invert().multiply(facing(along)));
         }
@@ -861,11 +881,11 @@ export function makeBehavior(def, rec, byName, byId) {
       return behavior((pose, t, ctx) => {
         const tgt = typeof target === 'string' ? byName.get(target) : byId.get(String(target));
         if (!tgt) return;
-        const chain = posedAncestors(rec, byId, t, ctx);
-        const eye = throughChain(pose.position, chain);
-        const without = { skipLookAt: true, memo: ctx.memo, visiting: ctx.visiting };
-        const aim = throughChain(posedLocal(tgt, t, without).position, posedAncestors(tgt, byId, t, without));
-        const parents = chainRotation(chain);
+        const frame = parentFrame(rec, byId, t, ctx);
+        const eye = pose.position.clone().applyMatrix4(frame.matrix);
+        const without = { ...ctx, skipLookAt: true };
+        const aim = posedLocal(tgt, t, without).position.clone().applyMatrix4(parentFrame(tgt, byId, t, without).matrix);
+        const parents = frame.rotation;
         pose.quaternion.copy(parents.clone().invert().multiply(facing(aim.sub(eye).multiplyScalar(ahead))));
       }, obj, true);
     }
@@ -1914,7 +1934,7 @@ export function createWorldViewer(container, manifest, options = {}) {
       if (rec.resetScale) rec.object.scale.copy(rec.base.scale);
     }
     // One pose context for the frame: a look-at or an oriented path poses
-    // each entity it needs at most once each way.
+    // and places each entity it needs at most once each way.
     const poses = poseContext();
     for (const rec of records) for (const b of rec.behaviors) b(dt, elapsed, poses);
     const playing = !!(audioState.element && !audioState.element.paused);

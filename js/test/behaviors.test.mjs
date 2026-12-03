@@ -308,3 +308,22 @@ test('a numeric field that is not a number reads as absent and takes its default
   const plain = attach(record([0, 0, 0]), { Orbit: {} });
   near(frame(odd, 1.5).position, frame(plain, 1.5).position.clone());
 });
+
+test('a 2000-deep chain of oriented paths, deepest listed first, poses without exhausting the stack', async () => {
+  const { poseContext } = await import('../src/render.js');
+  const byName = new Map();
+  const byId = new Map();
+  const links = [];
+  for (let i = 2000; i >= 1; i--) {
+    const rec = record([0.3, 0.1, 0.2]);
+    rec.def = { id: i, parent: i > 1 ? i - 1 : undefined };
+    byId.set(String(i), rec);
+    links.push(rec);
+  }
+  for (const rec of links) {
+    rec.behaviors.push(makeBehavior({ PathFollow: { waypoints: [[0, 0, 0], [1, 0, 0]], orient_to_path: true } }, rec, byName, byId));
+  }
+  const ctx = poseContext();
+  for (const rec of links) for (const fn of rec.behaviors) fn(1 / 60, 1.25, ctx);
+  for (const rec of links) assert.ok(rec.object.quaternion.toArray().every(Number.isFinite));
+});
