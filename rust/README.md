@@ -42,7 +42,84 @@ and timed pose/origin/view, framing and focus outcomes;
 `openworldformat::ext_h3` carries the `ext-h3` geo frame extension's
 unit table, quantisation, block readers, the tangent-plane derivation
 of the core transform (`local_position`, `derive_transform`) and its
-outcome runner; the `schema` feature generates `world.schema.json`.
+outcome runner; `openworldformat::asset` and `openworldformat::asset_refs`
+carry the package's asset rules — the safe-path check, how a hash-named
+file is named and recognised, a reference with or without its file's
+digest, and the one list of fields that name a file, walked over raw
+JSON or the typed manifest; the `schema` feature generates `world.schema.json`.
+
+## 0.6.0: asset content addressing
+
+A minor bump for one behaviour change: `authoring::ingest` now refuses
+an op that sends an unsafe, prefixed or malformed asset reference
+(below), and a breaking change to the binding takes a minor bump
+(spec/versioning.md, rule 6). Otherwise the API only adds: no signature
+changes, and world schema version 3, package format 2 and the generated
+schema are unchanged. The spec's asset rules (spec/package.md, "Assets")
+are proposed; this is the reference that implements them.
+
+- **Asset references are file paths relative to `assets/`**: the file at
+  `assets/<sha256>.<ext>` is referenced as `<sha256>.<ext>`. The crate
+  does no I/O: the host reads the bytes, or already holds their digest,
+  and keeps size limits, missing files and when to write a stored copy.
+- **`hash::Sha256`** — a streaming SHA-256 (`new`, `update`, `finalize`,
+  `finalize_hex`). `sha256` and `sha256_hex` keep their signatures and
+  now run on it, reading their input in place instead of copying it.
+- **Names and paths**: `content_address(name)` is the digest a
+  hash-named reference promises (64 lowercase hex before the first `.`,
+  no `/`; anything else is a readable name, `None`);
+  `stored_name(digest, source_path)` names a stored copy (the last
+  extension of the source's name — the text after its last `/` or `\` —
+  ASCII-lowercased when it is ASCII letters and digits, else the bare
+  digest, so every stored name is a safe path); `check_asset_path(path)` applies
+  the nine path rules in the spec's order, naming the first broken as a
+  `PathRule`; `is_digest`; `normalize_digest(claim)` strips a `sha256:`
+  prefix and lowercases a claimed digest, the normalisation an authority
+  may apply.
+- **Checks**: `check_reference(path, sha256)` without the file — the path
+  rules, the `assets/` prefix (`AssetError::Prefixed`), the recorded
+  `sha256`'s form, and a hash-named path agreeing with it
+  (`AssetError::NameDisagrees`); `check_stored(name, digest)` and
+  `check_stored_bytes(name, bytes)`; `check_asset(path, sha256, digest)`
+  and `MeshAssetRef::check(digest)` with the bytes' digest — the forms,
+  then the name, then the recorded `sha256`. One error type,
+  `AssetError`, whose `outcome()` is its name in the cases file;
+  `is_corrupt()` is the spec's "corrupt" (the name or the record against
+  the bytes). Every error is reported and none is a hard error on open.
+  `AssetError`, `PathRule` and `AssetKind` are `#[non_exhaustive]`.
+- **`ASSET_REFS`** — the one table of fields that name a file, the asset
+  twin of `ENTITY_REFS`: the mesh path (with its `sha256`), the four
+  material textures, an entity's audio file, an ambience layer's file and
+  the soundtrack. `walk_manifest_assets` and `walk_op_assets` walk raw
+  JSON — a whole manifest, or one edit op reading only the fields that
+  op carries, `Batch` recursively — handing each reference over in place
+  to read, check or rewrite (`AssetRefMut::set_path`, `set_sha256`,
+  `check`; `sha256()` reports a non-string record as not a digest). Their
+  callbacks return `Result`, and the first error stops the walk.
+  `asset_refs(&manifest)` walks the typed manifest. Both cover placed
+  entities, creation parts, instance override patches, ambience and the
+  soundtrack, and give the same JSON pointer for each reference. A typed
+  op goes through `walk_op_assets` by `serde_json::to_value`.
+- **Stricter ingest**: `authoring::ingest` walks the asset references
+  each op itself sends — on the raw op, before the merge — and refuses
+  one that breaks a path rule, is prefixed with `assets/`, records a
+  `sha256` that is no digest (reported at `…/mesh_asset/sha256`), or
+  whose hash-named path disagrees with it; a claimed `sha256:`-prefixed
+  or upper-case digest is normalised first and committed bare. A batch
+  that sent such a reference committed under 0.5.3 and is refused now,
+  an undo that sends one back included. References the document already
+  holds are not checked, so a world with a legacy prefixed texture or
+  soundtrack still takes edits that do not send them; sending the
+  corrected path fixes one. `RemoveAudioEmitter`'s carried `audio` is
+  exempt.
+- **Fixed**: `MeshAssetRef::matches_digest`'s doc no longer says the
+  crate cannot hash; its case-insensitive behavior is unchanged.
+- **Tests**: `tests/asset_addressing.rs` runs every section of
+  `conformance/asset-addressing/cases.json` (paths, naming, recognition,
+  references, digests, normalisation, walks compared as multisets, and
+  the ingest cases), and
+  walks every conformance world and example package through the table and
+  the path rules, with the number of references each holds.
 
 ## 0.5.3: entity-local cinematography tracks
 
