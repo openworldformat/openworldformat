@@ -157,7 +157,8 @@ evaluated from the entity's authored transform — `spin` turns by
 `speed × t + phase` degrees, `swing` by `amplitude × sin(2π × frequency
 × t + phase)`, `pulse` scales by `min + (max − min) × (sin(2π ×
 frequency × t + phase) + 1) / 2`, `bob` and `orbit` as their fields say
-— so a seek lands where the clock says and two renderers agree. `spin`,
+(stated under "The motion behaviors" below, proposed) — so a seek
+lands where the clock says and two renderers agree. `spin`,
 `pulse` and `swing` act about a **pivot**: a point in the entity's local
 frame, the frame its shape is defined in, in metres before the
 transform's scale, the origin by default. The pivot stays where the
@@ -174,6 +175,113 @@ Triggers wait for an event (`start`, `click`,
 action (`show_text`, `show`, `hide`, `toggle`, `remove`, `animate`,
 `teleport`, or a host action). Actions a renderer doesn't understand are
 skipped, never fatal.
+
+#### The motion behaviors
+
+This section is proposed. It follows the recommendations of
+[rfcs/motion-behaviors.md](rfcs/motion-behaviors.md) pending that RFC's
+open decisions, each marked below as "(pending decision N)";
+[`conformance/outcomes/behaviors.json`](../conformance/outcomes/behaviors.json)
+and
+[`conformance/outcomes/motion.json`](../conformance/outcomes/motion.json)
+pin it, with the kinds and tolerance
+[`conformance/README.md`](../conformance/README.md) defines.
+
+You MUST evaluate each motion behavior in closed form from `t`, the
+seconds of folded time since load: a pose at `t` MUST NOT depend on the
+frames drawn before it, on the order the entities are listed in, or on
+the order you evaluate them in. You SHOULD evaluate in double precision
+(pending decision 14); the defaults are the decimal values 9.8
+(`gravity`) and 0.7 (`damping`), whatever float32 value the schema
+prints. The orbit's axis, `center_point`, the waypoints and `surface_y`
+are in the entity's parent frame, the frame its `transform` is written
+in. A `center` or `target` that does not resolve is missing. You SHOULD
+NOT run a behavior with a non-finite field (a reader may parse `1e400`
+as infinity): the pose stays as the behaviors before it left it (pending
+decision 14). That comes first; the fallbacks below for an axis or a
+path of no length apply to finite fields.
+
+Behaviors apply in array order, each from what the ones before it left:
+`orbit` and `path_follow` replace the position (`path_follow` with
+`orient_to_path` the rotation too), `bounce` the position's Y and
+`look_at` the rotation; `spin`, `swing`, `pulse` and `bob` compose onto
+what they are given. `spin` and `swing` multiply the rotation they are
+given, on its right, by their turn about their axis in the entity's
+local frame. `bob` adds `amplitude × sin(2π × frequency × t +
+radians(phase))` along its axis made unit length, in the parent frame,
+to the position.
+
+- **`orbit`** places the entity on a circle. Its centre `c` is, while
+  `center` is set, the `center` entity's authored `transform.position`
+  (pending decision 3), or the origin when `center` does not resolve;
+  without `center`, `center_point`; else the origin (pending decision
+  5). A writer MUST NOT set both. With `a` the unit `axis` — `[0, 1, 0]`
+  when its length is 1e-12 or less, or overflows — `up = [0, 1, 0]` when
+  `|a.y| < 0.99` and `[1, 0, 0]` otherwise, `right = normalize(up × a)`,
+  `forward = a × right` and `θ = radians(speed × t + phase)`, the
+  position is `c + radius × (right × cos θ + forward × sin θ)`: about +Y
+  it starts on +Z of the centre (pending decision 4) and a positive
+  speed turns it toward +X. A zero radius puts it on the centre, a
+  negative one on the opposite point, a negative speed runs the circle
+  the other way. The orbit's `tilt` is pending decision 2; the
+  recommended reading turns `right` to `right × cos(radians(tilt)) + a ×
+  sin(radians(tilt))`, inclining the plane and keeping the radius.
+- **`look_at`** turns the entity's local +Z toward its target, local +Y
+  as near world +Y as it can be (pending decisions 6 and 7). Take the
+  eye from the pose the behaviors before it left, composed into world
+  space through the posed parents. Locate the target's origin in world
+  space at the same `t` with every `look_at` left out — the target and
+  its whole ancestor chain posed as if no entity had a `look_at`, so an
+  `orient_to_path` among them reads its parents without theirs too — so
+  no reference loops back. Let `z` be the unit direction from eye to
+  target, `[0, 0, 1]` when they coincide; when `z` is parallel or
+  antiparallel to +Y, add 0.0001 to its Z and renormalize it (pending
+  decision 12). The rotation is the parents' posed world rotation
+  undone, times the rotation whose columns are `x = normalize([0, 1, 0]
+  × z)`, `z × x` and `z`. A missing target leaves the rotation as it
+  was.
+- **`path_follow`** moves at `speed` metres a second along its
+  waypoints, absolute points in the parent frame, joined by straight
+  segments `wᵢ → wᵢ₊₁` — for `loop`, with a closing segment from the
+  last waypoint back to the first (pending decision 8). With `L` the
+  path's length and `s = speed × t`, the distance `u` from the first
+  waypoint and the direction of travel `σ` are, for `loop`, `u = s mod
+  L` (in `[0, L)`) and `σ = sign(speed)`; for `ping_pong`, with `v = s
+  mod 2L` (in `[0, 2L)`), `u = v` and `σ = sign(speed)` while `v ≤ L`,
+  and `u = 2L − v` and `σ = −sign(speed)` after; for `once`, `u = s`
+  clamped to `[0, L]`, so it stays on the last waypoint once there, and
+  `σ = sign(speed)`; `sign(0)` is +1. A negative speed thus runs a
+  `loop` or a `ping_pong` backwards around its cycle and holds a `once`
+  on its first waypoint (pending decision 11). The entity stands on the
+  first segment whose cumulative end `L₀ + … + Lᵢ` is at least `u` (the
+  last segment if none is), at fraction `(u − L₀ − … − Lᵢ₋₁) / Lᵢ`, at
+  most 1, and 0 on a segment of no length. With `orient_to_path` its
+  local +Z (pending decision 6) takes, at every `t`, `σ` times the
+  chosen segment's unit direction, carried into the world by the
+  parents' posed rotation and built as for `look_at`; it snaps at each
+  corner (pending decision 10). On a chosen segment of no length the
+  rotation is left as the behaviors before it left it. So between
+  corners local +Z points the way the entity is going, on a
+  `ping_pong`'s way back too (pending decision 11); at an instant on a
+  corner, including t = 0 at a negative speed, it is `σ` times the
+  chosen segment's direction, which need not be the way the entity is
+  about to go. With fewer than two waypoints the behavior does nothing;
+  a path of no length (`L` at or under 1e-9, or overflowing) holds the
+  entity on its first waypoint, its rotation untouched (pending decision
+  11).
+- **`bounce`** drops the entity from rest at `surface_y + height` under
+  `gravity` and bounces it on `surface_y`, setting Y only (pending
+  decision 9). A height of 0 or less puts it on `surface_y`, whatever
+  else holds; otherwise, at `t` of 0 or less or with a gravity of 0 or
+  less, it is held at `surface_y + height` (pending decision 13). With
+  `v₀ = √(2 × gravity × height)`, it falls for `v₀ / gravity`; rebound
+  `k` leaves the surface at `v₀ × √damping^k` — `damping`, clamped to
+  `[0, 1]` (pending decision 13), is the energy a bounce keeps, so
+  rebound `k` peaks `height × damping^k` above the surface — and follows
+  its parabola back down. When the next rebound would be slower than 0.1
+  m/s, the bounce relaunches at the first rebound's speed instead: it
+  never settles. A damping of 0, or a first rebound already slower than
+  0.1 m/s, drops it once and leaves it on the surface.
 
 ### Audio and performance
 

@@ -1,0 +1,771 @@
+# RFC: Motion behaviors in closed form — orbit, look_at, path_follow and bounce
+
+**Status:** proposed (2026-12-03). The baseline is what the format's
+JS reference renderer and the Swift package draw today, with the
+schema's field descriptions winning where they speak. The proposed
+normative text is in [the world document](../world.md) ("The motion
+behaviors"); [`conformance/outcomes/behaviors.json`](../../conformance/outcomes/behaviors.json)
+and [`conformance/outcomes/motion.json`](../../conformance/outcomes/motion.json)
+pin it with poses at stated times. Fourteen points are listed under
+"The alternatives (decisions)": the first is decided, and thirteen are
+the maintainer's to decide on this draft, each with a recommendation.
+The text and the numbers follow the recommendations, except the
+orbit's tilt and the camera's facing, which no outcome pins until they
+are decided. It lands as stated under "Landing condition", and not
+before the JS renderer passes the outcomes.
+
+## The problem
+
+[The world document](../world.md) promises that every behavior is "a
+function of folded time, evaluated from the entity's authored
+transform", so a seek lands where the clock says and two renderers
+agree. It then gives formulas for `spin`, `swing` and `pulse`, says
+`bob` and `orbit` move "as their fields say", and names `look_at`,
+`path_follow` and `bounce` with nothing more. Nothing in `spec/` says
+whether a behavior's numbers are parent-local or world space, which
+local axis faces a target, where an orbit starts, what `tilt` does, what
+`once` does, how a bounce runs over time, or which behaviors replace a
+part of the pose and which add to it.
+
+Three renderers fill the gap three ways:
+
+- **The JS reference renderer** (`js/src/render.js`, `makeBehavior`;
+  what the website and the public gallery draw with) evaluates `orbit`
+  and `look_at` per frame from time, but steps `path_follow` and
+  `bounce` by frame time, so they cannot be seeked and drift with the
+  frame rate. Its `ping_pong` never reverses, its `once` never stops,
+  its bounce defaults are not the schema's, and its `look_at` reads the
+  target wherever the frame loop happens to have left it.
+- **The Swift package** (`swift/Sources/OpenWorldFormat/Behaviors.swift`;
+  what worldwalk draws on Apple) follows the JS renderer in closed form,
+  and lets the schema win where JS reads a field otherwise.
+- **The Bevy renderer** of the LocalGPT apps computes `path_follow` and
+  `bounce` from time alone and reads the schema's defaults and damping
+  as Swift does, but differs from both JS and Swift in seventeen
+  places, each listed under "The alternatives (decisions)": where an
+  orbit starts, what `tilt` does, where a moving centre is read, which
+  centre wins when both are set, which local axis faces a target, the
+  frame a look-at reads, the frame and up an oriented path builds its
+  facing in, whether a `loop` walks or jumps back, where a bounce starts and
+  whether it settles, a path of no length, a negative path speed, the
+  facing on a ping-pong's return, a target on top of its entity, a
+  look straight up or down, a damping above 1, a gravity of 0 or less,
+  and the precision it evaluates in.
+
+No conformance case pinned a number for any of the four. The
+`conformance/behaviors.json` bouncer's first rebound peaks about
+1.445 m above its surface in the JS renderer and 1.70 m in Swift; the
+tolerance is 1 mm.
+
+The cinematography extension already leaned on the missing split:
+"an absolute behavior such as `PathFollow` MAY overwrite keyed
+translation" ([ext-cinematography](../extensions/cinematography.md),
+"Exact track evaluation", step 4, which this draft brings into line
+with the core rule).
+
+## The proposal
+
+Every behavior is a pure function of folded time `t`, in closed form.
+The forms are the Swift package's, with the thresholds it uses stated;
+the points where the text departs from Swift are listed under "What
+each implementation changes". The rules shared by all four, then each
+one.
+
+### Shared rules
+
+- **Time.** `t` is seconds of folded time since load. A pose at `t`
+  depends on `t` and the document alone: not on the frames drawn
+  before it, nor on the order entities are listed in, nor on the order
+  a renderer evaluates them in.
+- **Precision.** A renderer SHOULD evaluate in double precision. The
+  outcomes are computed in double precision and carry a tolerance a
+  float32 pipeline meets (below). The defaults are the decimal values
+  the schema's reference types state (9.8, 0.7); the schema prints them
+  as float32 values only because of the type it records them in.
+- **Space.** A behavior's numbers — waypoints, `center_point`,
+  `surface_y`, the orbit's axis — are in the entity's **parent frame**,
+  the frame its `transform` is written in. (The axes of `spin` and
+  `swing` are local, as the schema says.) World space is read in two
+  places: `look_at` composes the eye and the target through their posed
+  parents, and both `look_at` and `orient_to_path` build their facing
+  against world +Y and carry it back into the parent frame.
+- **Replace and compose.** Behaviors apply in array order, each to the
+  pose the ones before it left. `orbit` and `path_follow` **replace**
+  the position; `path_follow` with `orient_to_path` also replaces the
+  rotation; `bounce` replaces the **Y** of the position only;
+  `look_at` replaces the rotation. `spin`, `swing`, `pulse` and `bob`
+  **compose** onto what they are given: `spin` and `swing`
+  post-multiply the rotation by a turn about their local axis, `pulse`
+  multiplies the scale, and `bob` adds
+  `amplitude × sin(2π × frequency × t + radians(phase))` along its
+  unit axis to the position, in the parent frame. So `[look_at, spin]`
+  rolls an aimed entity, `[spin, look_at]` discards the spin,
+  `[path_follow, bounce]` bounces along a path, and
+  `[bounce, path_follow]` loses the bounce.
+- **References.** `center` and `target` resolve by id (a name in a
+  document not yet ingested resolves by name). A reference that does
+  not resolve is a missing one.
+- **Non-finite numbers.** JSON cannot write one, but a reader may parse
+  an out-of-range literal (`1e400`) as infinity. A behavior with a
+  non-finite field SHOULD NOT run: the pose stays as the behaviors
+  before it left it. That rule comes first; the fallbacks below — an
+  axis of no length, a path of no length — apply to finite fields whose
+  derived length is zero, at or under its threshold, or overflows.
+
+### `orbit`
+
+**Fields** (schema defaults): `center` (none), `center_point` (none),
+`radius` 5, `speed` 36 degrees a second, `axis` `[0, 1, 0]`, `phase` 0
+degrees, `tilt` 0 degrees.
+
+**Space.** Parent frame.
+
+**Closed form.** The centre `c` is, when `center` is set, the `center`
+entity's **authored** position — its `transform.position` as written —
+or the origin when `center` does not resolve; when `center` is absent,
+`center_point`; else the origin (decisions 3 and 5). The axis is
+`a = axis / |axis|`, or `[0, 1, 0]` when `|axis|` is 1e-12 or less or
+not finite. The basis:
+
+```
+up      = [0, 1, 0]  if |a.y| < 0.99,  else [1, 0, 0]
+right   = normalize(up × a)
+forward = a × right                      (unit: a ⟂ right)
+θ       = radians(speed × t + phase)
+p(t)    = c + radius × (right × cos θ + forward × sin θ)
+```
+
+`right` is where the circle starts and `forward` a quarter turn on:
+the motion is a right-handed turn of `right` about `a`, so a positive
+speed runs counter-clockwise seen from the tip of the axis. About the
+default +Y axis, `up` is +X, `right` is +Z and `forward` +X: the
+orbit starts on +Z of the centre and turns toward +X. About +X it
+starts on −Z and turns toward +Y; about +Z it starts on +X and turns
+toward +Y; about −Y it starts on −Z and turns toward +X.
+
+The basis is not continuous in the axis: where `|a.y|` crosses 0.99,
+an axis about 8.1° off ±Y, `up` switches from +Y to +X and the start
+point jumps by a quarter turn (and, under the recommended tilt, so does
+the line the plane tips about). The Bevy renderer's basis jumps
+elsewhere, where `axis.z` changes sign (decision 4).
+
+`tilt` is decided separately (decision 2). Until then a tilt of 0 is
+the circle above, and the outcomes pin nothing with a non-zero tilt.
+
+**At t = 0** the entity is at `c + radius × (right × cos(radians(phase))
++ forward × sin(radians(phase)))`, wherever it was authored.
+
+**Replaces** the position. Rotation and scale are untouched; an orbit
+does not turn to face its travel.
+
+**Degenerate cases.**
+
+| Case | Result |
+|---|---|
+| `radius` 0 | On the centre. |
+| `radius` negative | The formula as written: the opposite point of the circle. |
+| `speed` 0 | Still, at the phase's point. |
+| `speed` negative | The same circle, run the other way. |
+| `axis` of length 1e-12 or less, or overflowing | `[0, 1, 0]` (the JS renderer today leaves the entity on the centre). |
+| `center` set but missing (deleted, never bound) | The origin (decision 5). |
+| `center` and `center_point` both set | `center` wins; `center_point` is not used. A writer MUST NOT set both (the schema calls them mutually exclusive); a reader accepts it. |
+| `center` that moves (has behaviors, a track, or a moving parent) | Its authored position still: the centre does not follow (decision 3). |
+| `center` under a different parent | Its authored `position` numbers, read in the orbiter's parent frame. Author an orbit about an entity that shares its parent. |
+
+### `look_at`
+
+**Fields:** `target`, required, an entity reference.
+
+**Space.** World, carried back to the parent frame.
+
+**Closed form.** The eye `e` is the entity's origin in world space
+from the pose the behaviors before it left, through its posed parents.
+The aim `g` is the target's origin in world space at the same `t`,
+**located with every `look_at` left out**: the target and its whole
+ancestor chain are posed as if no entity had a `look_at`, with all
+their other behaviors (and tracks), so an `orient_to_path` among them
+reads its parents without their `look_at`s too. A `look_at` turns its own entity and never moves
+that entity's origin, so this changes `g` only when an ancestor of the
+target has a `look_at`; in exchange no reference can loop back, and the
+pose cannot depend on evaluation order (decision 7). With `d = g − e`,
+`look_at` sets the rotation, relative to the parent, to
+
+```
+R_local = R_parent⁻¹ × L(d)
+```
+
+where `R_parent` is the parents' posed world rotation (their own
+`look_at`s included) and `L(d)` is the rotation whose columns are
+
+```
+z = d / |d|          (z = [0, 0, 1] when d is zero)
+x = normalize([0, 1, 0] × z)
+y = z × x
+```
+
+— local **+Z** toward the target, local +Y as near world +Y as it can
+be. When the unit `z` is parallel or antiparallel to +Y, 0.0001 is
+added to its Z component and it is renormalized before `x` is built, so
+straight up and straight down are defined (the rule three.js uses).
+
+**At t = 0** it faces the target's pose at t = 0. Nothing else depends
+on time.
+
+**Replaces** the rotation. Position and scale are untouched.
+
+**Degenerate cases.**
+
+| Case | Result |
+|---|---|
+| `target` missing | The behavior does nothing: the rotation stays as the behaviors before it left it ([the session log](../session.md): it looks at nothing until it is retargeted or dropped). |
+| Target on top of the entity (`d` zero) | `z = [0, 0, 1]`: the entity faces world +Z, level (decision 12). |
+| `d` parallel or antiparallel to world up | The nudge above (decision 12). |
+| Target listed before or after the entity | The same pose. |
+| The entity is its own target, or the targets form a cycle | No cycle arises: every target is located with `look_at` left out. An entity aiming at itself has `d` zero. |
+
+**Cameras.** The camera of
+[`ext-cinematography`](../extensions/cinematography.md) looks down its
+entity's local **−Z** when it has no aim, so under this rule a camera
+entity with a `look_at`, or on a path with `orient_to_path`, turns its
+back to where it should look. The core text says +Z for every entity;
+whether a camera turns −Z instead is decision 6.
+
+**Lights.** The format does not define how a light's `direction`
+relates to its entity's rotation: the schema says only "Direction
+vector for directional/spot lights", and the spec never mentions it.
+The JS renderer aims a three.js light at a target object it places
+once, at the entity's authored position plus `direction`, in the
+scene; so a light-only entity, whose object is the light, keeps its
+beam when turned, while on an entity with a shape or a mesh the light
+hangs a metre above the entity's origin (three.js's default light
+position) and its beam swings when the entity turns, and on any entity
+the beam drifts when the entity moves. That relation is undefined today
+and is left to a separate question about lights. A `look_at` turns the
+entity, as it turns any entity; what that does to a beam follows
+whatever the lights question decides.
+
+### `path_follow`
+
+**Fields:** `waypoints`, required, points in the parent frame;
+`speed` 2 metres a second; `mode` `loop` (or `ping_pong`, `once`);
+`orient_to_path` false.
+
+**Space.** Parent frame. The waypoints are absolute positions, not
+offsets from the authored one.
+
+**Closed form.** With `n` waypoints `w₀ … wₙ₋₁`, the path is the
+segments `wᵢ → wᵢ₊₁` — and, for `loop`, the closing segment
+`wₙ₋₁ → w₀`. `Lᵢ` are their lengths and `L` their sum; a path with
+`L` at or under 1e-9, or overflowing, has no length. With
+`s = speed × t`, the distance `u` along the path from `w₀`, and the
+direction of travel `σ`:
+
+| Mode | `u` | `σ` |
+|---|---|---|
+| `loop` | `s mod L` (the remainder in `[0, L)`) | `sign(speed)` |
+| `ping_pong` | `v = s mod 2L` (in `[0, 2L)`); `u = v` if `v ≤ L`, else `2L − v` | `sign(speed)` while `v ≤ L`, else `−sign(speed)` |
+| `once` | `clamp(s, 0, L)` | `sign(speed)` |
+
+(`sign(0)` is +1.) The entity stands on segment `i`, the **first
+segment whose cumulative end `L₀ + … + Lᵢ` is at least `u`** (the last
+segment if none is), at fraction `f = (u − L₀ − … − Lᵢ₋₁) / Lᵢ`, at
+most 1, and 0 on a segment of no length; its position is
+`wᵢ + f × (wᵢ₊₁ − wᵢ)`. Distance runs at constant speed along the
+polyline. (The Swift package walks the segments by subtracting each
+length from `u`, which can pick the neighbouring segment by one unit
+in the last place at an exact corner; no outcome sits there with a
+facing.)
+
+With `orient_to_path`, the rotation becomes `R_parent⁻¹ × L(D)`, with
+`L` as for `look_at` and `D` the chosen segment's direction
+`σ × (wᵢ₊₁ − wᵢ) / Lᵢ` carried into the world by the parents' posed
+rotation. Between corners, local +Z points the way the entity is
+going — on the way back of a `ping_pong` too, and at a negative speed.
+At the instants the rule above lands exactly on a corner, the facing is
+the chosen segment's, which is not always the way the entity is about
+to go: at t = 0 at a negative speed, a `loop` faces back along its
+first segment while it moves onto its closing leg, and a `ping_pong`
+faces back along its first segment while it moves forward along it.
+The facing snaps at each corner.
+
+**At t = 0** it is on `w₀`, facing the first segment — against it for
+a negative speed, as just said.
+
+**Replaces** the position, and the rotation with `orient_to_path`.
+
+**Degenerate cases.**
+
+| Case | Result |
+|---|---|
+| Fewer than two waypoints | The behavior does nothing. |
+| No length (`L` ≤ 1e-9, or overflowing) | On `w₀`; the rotation is untouched (decision 11). |
+| A segment of no length | Passed through in no time; on it, no rotation change. |
+| `speed` 0 | On `w₀`, facing the first segment. |
+| `speed` negative | `loop` runs the closed path backwards, `ping_pong` runs its cycle backwards, `once` stays on `w₀` (decision 11). |
+| `once` after `L / speed` | On the last waypoint, for good, facing the last segment. |
+
+### `bounce`
+
+**Fields:** `height` 3, `gravity` 9.8 m/s², `damping` 0.7 (the energy
+a bounce keeps), `surface_y` 0.
+
+**Space.** The parent frame's Y.
+
+**Closed form.** Dropped from rest at `surface_y + height`, a
+sequence of parabolas. With `h = height`, `g = gravity`,
+`v₀ = √(2gh)` (the speed at the first impact), `T₀ = v₀ / g` (the
+fall), `r = √clamp(damping, 0, 1)` (the speed a rebound keeps) and
+`v_min = 0.1` m/s, the cases in order, the first that applies:
+
+```
+h ≤ 0:                 y = surface_y
+t ≤ 0 or g ≤ 0:        y = surface_y + h
+t < T₀:                y = surface_y + h − g t² / 2
+v₀ r < v_min:          y = surface_y
+```
+
+Otherwise rebound `k` (k = 1, 2, …) leaves the surface at
+`vₖ = v₀ rᵏ` and lasts `2vₖ / g`, peaking `h × dampingᵏ` above the
+surface. The rebounds that run are `k = 1 … K`, where `K` is the
+largest `k` with `vₖ ≥ v_min`; then the cycle relaunches at rebound 1,
+so a bounce never settles. With `τ = (t − T₀) mod C`, `C` the cycle
+`Σₖ₌₁..K 2vₖ / g`, and rebound `m` the one whose span holds `τ` (`τ'`
+the time since it left the surface):
+
+```
+y = surface_y + max(0, vₘ τ' − g τ'² / 2)
+```
+
+With `damping` at 1 or more, every rebound is `v₀` and the cycle is
+`2v₀ / g`, peaking at `h`.
+
+**At t = 0** the entity is at `surface_y + height`, at rest.
+
+**Replaces** the position's Y; X and Z come from the behaviors before
+it, or the authored position.
+
+**Degenerate cases** (in the order above, so a height of 0 or less wins
+over everything else):
+
+| Case | Result |
+|---|---|
+| `height` 0 or negative | On `surface_y`, whatever `gravity` and `t` are. |
+| `gravity` 0 or negative (with a positive height) | Held at `surface_y + height` (decision 13). |
+| `t` negative | `surface_y + height`. |
+| `damping` 0 or negative, or a first rebound slower than `v_min` | Dropped once; then on the surface for good. |
+| `damping` above 1 | As 1: every bounce to `height` (decision 13). |
+
+## The alternatives (decisions)
+
+Each point the maintainer decides on this draft, JS and Swift against
+the Bevy renderer where they differ, with the recommendation the text
+above and the outcomes follow. Decision 1 is taken; 2 to 14 are open.
+Seventeen of the differences are the Bevy renderer's, in decisions 2 to 9
+and 11 to 14; decision 10 is one all three renderers share against the
+schema's wording.
+
+1. **Closed form, every one** — decided. The JS renderer's stepped
+   `path_follow` and `bounce` cannot be seeked and drift with the frame
+   rate; Swift and the Bevy renderer already compute both from time.
+2. **The orbit's `tilt`.** Three readings:
+   - *The Y shear* (JS and Swift today):
+     `r × sin(radians(tilt)) × cos θ` added to the Y of the position, in
+     the parent frame. The orbit is no longer a circle of `radius`: for
+     an axis along Y its start lies `r√(1 + sin²(tilt))` from the
+     centre, and for an axis off Y the lift is along the parent's Y,
+     not out of the orbit's plane.
+   - *The in-plane skew* (the Bevy renderer): `right` alone turned by
+     `tilt` about the axis, inside the plane. The path never leaves the
+     plane; it becomes an ellipse with uneven speed, and a tilt of 90
+     collapses it to a line.
+   - *A true inclination of the orbit plane* — **recommended**. The
+     schema's own word is "inclination". The construction:
+
+     ```
+     right_tilt = right × cos(radians(tilt)) + a × sin(radians(tilt))
+     p(t)       = c + radius × (right_tilt × cos θ + forward × sin θ)
+     ```
+
+     This is today's circle turned by `tilt` about the line through the
+     centre along `−forward` (right-handed), equivalently by `−tilt`
+     about `+forward`: `forward` stays, and the start point tips toward
+     `+a`. The orbit's axis becomes
+     `a × cos(radians(tilt)) − right × sin(radians(tilt))`. It keeps
+     the radius (`right_tilt` and `forward` are orthonormal) and equals
+     today's orbit at tilt 0. For an axis along Y its start rises as
+     high as the shear's — `r × sin(tilt)` along the axis — and is
+     drawn in by `r × (1 − cos(tilt))`, where the shear keeps the
+     start's reach and so leaves the circle. The conformance orbiter
+     (tilt 15°, radius 3, about +Y from the hub at `[0, 1.5, 0]`) starts
+     at `[0, 2.276, 3]`, 3.099 m from the hub, under the shear; at
+     `[0, 2.276, 2.898]`, 3 m from it, inclined.
+   No reading of tilt leaves every renderer alone; the inclination
+   changes Swift and JS (one line of the basis each) and the Bevy
+   renderer. It is also the point closest to a change of meaning (see
+   "The cost"): JS and Swift draw the shear today, and the inclination
+   moves every tilted orbit in them, all eighteen gallery orbiters
+   among them. Part of this decision is whether that alone calls for a
+   major version; this draft recommends not, since the shear was never
+   stated and the Bevy renderer already draws a third shape. The tilted `orbiter_entity` and the `watcher` that aims at
+   it are left out of the outcomes until this is decided; their
+   outcomes follow in the same pull request as the decision.
+3. **A moving centre.** Read the centre's **authored** position (JS and
+   Swift; recommended, as the baseline), its pose at `t`, or its pose
+   one frame ago (the Bevy renderer). The authored read keeps the orbit
+   free of any dependence on another entity's evaluation: two entities
+   that orbit each other need no rule. `look_at` reads its target posed
+   at `t` because an aim at a stale spot shows at once, and it needs the
+   cycle rule of decision 7 for that. The cost is real:
+   `conformance/motion.json`'s `both_centres` orbits the bobbing pole's
+   authored spot while it aims at the pole itself, and the Bevy
+   renderer's zen-garden template has three orbits about a canopy that
+   bobs, which under the recommendation circle the canopy's authored
+   spot rather than the canopy. **The alternative** consistent with
+   `look_at` is the centre's posed origin at `t`, located with every
+   `orbit` left out (as a look-at target is located with every `look_at`
+   left out), so no chain of centres loops back. That follows a centre
+   that bobs, walks a path, bounces, rides a track or moves with its
+   parent, but not one that itself orbits: a moon about an orbiting
+   planet still circles the planet's unorbited spot, so the alternative
+   buys the canopy and not the moon. It is a small change in JS and
+   Swift. The one-frame-late read is frame-dependent and feeds back when
+   two orbits reference each other; it is not a candidate.
+4. **The orbit's start.** JS and Swift build the basis above; the Bevy
+   renderer takes its maths library's orthonormal pair, starting on its
+   `T` and turning toward its `B`. Axis by axis: about +X and +Z the
+   two agree; about +Y, JS and Swift start on +Z and the Bevy renderer
+   on +X, a quarter turn ahead; about −Y, on −Z and on +X, again a
+   quarter turn ahead; about the oblique `[1, 1, 0]` of
+   `conformance/motion.json`, 45° apart. The Bevy basis is
+   discontinuous where `axis.z` changes sign, the JS and Swift one where
+   `|a.y|` crosses 0.99. Evidence for +Z (JS and Swift): two shipping
+   renderers, the website and the public gallery draw it, and it is a
+   construction stated in full. Evidence for +X (the Bevy renderer):
+   the conformance world's own tilted orbiter is authored exactly at
+   +X of its hub, at its radius — Bevy's untilted start — and the
+   eighteen orbiters of the two gallery worlds that have orbits were
+   authored in the LocalGPT apps and saved on Bevy's orbit path. The
+   gallery, drawing +Z, already draws each of them a quarter turn from
+   where it was saved. **Recommended: +Z**, at the cost that every
+   orbiter authored in the LocalGPT apps moves a quarter turn from its
+   saved spot about a Y axis when Bevy follows; the alternative moves
+   every orbit in JS, Swift, the website and the gallery instead.
+5. **`center` beside `center_point`.** The schema speaks:
+   `center_point` is the "Fixed point to orbit around `[x,y,z]` (used
+   if `center` is None)", and `center` is "mutually exclusive with
+   `center_point`". Read literally, once `center` is set `center_point`
+   is not used, whether or not `center` resolves; the schema does not
+   say where an unresolved centre is, and the origin is every
+   renderer's answer when there is nothing else. That is the Bevy
+   renderer's reading. JS and Swift fall back to `center_point` when
+   `center` does not resolve. **Recommended: the schema's reading** —
+   `center` while it is set (the origin when it does not resolve),
+   `center_point` only without `center`. It changes one line in JS and
+   in Swift, and no outcome, since no conformance world carries a
+   dangling reference. In both readings a writer MUST NOT set both.
+6. **The facing axis, and cameras.** Local +Z toward the target and
+   along the path (JS and Swift; recommended: the side a glTF asset
+   fronts, and what two shipping renderers and the gallery draw), or
+   local −Z (the Bevy renderer, Bevy's own `look_at`). The core text
+   says +Z for every entity, for both `look_at` and `orient_to_path`.
+   For cameras, CONTRIBUTING's must-ignore rule keeps core semantics
+   out of an extension's keys, and the extension says "a camera is
+   animated exactly like any other entity"; but its camera looks down
+   −Z, so a camera with a `look_at` or on a dolly path with
+   `orient_to_path` looks backwards. **Recommended:** keep the core at
+   +Z, and if the maintainer wants cameras to face their target and
+   their path, say so in a sentence in
+   [`spec/extensions/cinematography.md`](../extensions/cinematography.md):
+   for an entity carrying a camera, `look_at` and `orient_to_path` turn
+   local −Z where the core turns +Z. (An `aim_entity` already aims a
+   camera at an entity and wins over its rotation; nothing aims a
+   camera along its path.) A camera case joins the outcomes once this
+   is decided.
+7. **The frames `look_at` and `orient_to_path` read, and cycles** (two
+   Bevy differences). World origins through posed parents, carried back
+   to the parent frame (JS and Swift; recommended), or the parent-local
+   translations of both entities (the Bevy renderer: wrong for a target
+   under another parent, and a frame late for a target that moves). The
+   target is located with every `look_at` left out (recommended), so no
+   cycle can arise and the result cannot depend on evaluation order; the
+   cost is that an aim at a child of an aiming mount — a camera aiming
+   at a barrel whose turret aims at the player — reads the mount
+   unturned. The order-free alternative leaves `look_at` out only for
+   entities whose references form a cycle, which keeps the turret case
+   but needs every renderer to find cycles. Swift today counts an
+   ancestor's aim and reads the entity already being posed at its
+   authored pose, which depends on which member of a cycle is posed
+   first. Pinned by `spotter`, which aims at a barrel on a turret that
+   aims at a moving player, and by `lead` and `follower`, which aim at
+   each other. `orient_to_path` builds its facing the same way: against
+   world +Y, from the segment's direction carried into the world through
+   the parents' posed rotation, nudged as a look-at is when a segment is
+   vertical (JS and Swift; recommended, so an oriented path and a
+   look-at agree on what is level). The Bevy renderer turns the local
+   transform with the parent-local direction and its parent's +Y, which
+   rolls about the path under a parent that pitches or rolls, and takes
+   its maths library's fixed roll on a vertical segment. Neither is
+   pinned yet: no oriented path in the outcomes has a turned parent or a
+   vertical segment.
+8. **The `loop`'s closing leg.** The schema says "\"loop\" wraps back
+   to start", which reads as naturally as a jump back to the first
+   waypoint as a walk to it: it does not settle this. Walk back from
+   the last waypoint to the first (JS and Swift; recommended: two
+   shipping renderers and the gallery draw it, and the Bevy renderer's
+   own timeline already assumes it), or jump (the Bevy renderer's
+   evaluator). Only the jump can express both behaviours: under it,
+   repeating the first waypoint at the end makes the walk back, while
+   under the walk, repeating it adds a closing leg of no length and the
+   entity still walks from the second-to-last waypoint to the first.
+   The walk's cost: no loop can ever jump, and content drawn in the
+   Bevy renderer as an open loop — the LocalGPT apps' patrol templates,
+   and the 8 m closing side of `conformance/behaviors.json`'s
+   `path_loop` — walks a side the Bevy renderer never drew.
+9. **The bounce's start and end.** Dropped from rest at
+   `surface_y + height`, relaunching at the first rebound for ever
+   (JS and Swift; recommended: the conformance bouncer is authored at
+   the top, and the Bevy renderer's timeline and its own templates
+   assume a repeating bounce), or launched from the surface and
+   settling for good (the Bevy renderer's evaluator, after about 9.6 s
+   with the defaults). Settling is a one-shot, which reads badly for a
+   behavior that "runs from load" and for a world opened at a late `t`.
+10. **`orient_to_path` "smoothly".** Snap at each corner (all three
+    renderers; recommended), or turn smoothly as the schema's
+    description says (no renderer does; it would need a turning rate
+    the schema does not have). The description changes instead: with
+    decision 2, one of the two places this text departs from a word the
+    schema states (see "The cost").
+11. **Degenerate paths** (three Bevy differences):
+    - *A path of no length.* On `w₀` (JS and Swift; recommended), or
+      the behavior does nothing below a length of 0.001 (the Bevy
+      renderer). Pinned by `no_length`.
+    - *A negative speed.* Wrap around the path (Swift; recommended: the
+      entity stays on its path), or extrapolate backwards off the path
+      (the Bevy renderer, up to one path length for `loop`, two for
+      `ping_pong`, without bound for `once`; JS extrapolates without
+      bound). Pinned by `reverse_loop` and `back_pacer`.
+    - *The facing on a ping-pong's return.* The way it goes (Swift;
+      recommended: the schema says "toward movement direction"), or
+      the path's order, travelling backwards (the Bevy renderer; JS
+      never returns). Pinned by `pacer`.
+12. **Degenerate look-ats** (two Bevy differences):
+    - *A target on top of the entity.* Face world +Z when `d` is zero
+      (JS and Swift; recommended), or do nothing within 0.01 m (the
+      Bevy renderer).
+    - *Straight up or down.* The 0.0001 nudge (JS and Swift through
+      three.js's rule; recommended: stated exactly), or a roll fixed by
+      the Bevy renderer's maths library. Pinned by `skyward` and
+      `downcast`.
+13. **Degenerate bounces** (two Bevy differences):
+    - *A damping above 1.* Clamped to 1 (Swift; recommended: the
+      schema gives its range as 0.0-1.0), or each bounce higher than
+      the last (the Bevy renderer until its count limit; JS without
+      limit).
+    - *A gravity of 0 or less.* Held at the top (Swift, and JS at 0;
+      recommended), or on the surface (the Bevy renderer).
+14. **Precision and non-finite numbers** (one Bevy difference). Double
+    precision as a SHOULD, with outcomes whose tolerance a float32
+    pipeline meets (recommended), against the Bevy renderer's float32
+    evaluation, whose time also coarsens after hours of uptime. A
+    behavior with a non-finite field SHOULD NOT run; no renderer checks
+    today.
+
+## What each implementation changes
+
+- **The JS reference renderer** (a minor npm release), to pass the
+  outcomes:
+  - `path_follow` and `bounce` in closed form from `t`; `ping_pong`
+    reverses; `once` stops at the last waypoint; a negative speed
+    wraps; `orient_to_path` faces the way it goes, on the way back
+    too, through the parent's posed transform — today it hands
+    three.js's world-space `lookAt` a parent-local point, which is
+    wrong under a moved or turned parent;
+  - the bounce takes the schema's defaults (3 and 0.7, where it reads
+    2 and 0.8), keeps `damping` of the energy (rebound speed times
+    √damping, where it multiplies the speed by `damping`), clamps it,
+    holds at the top for a gravity of 0 or less, and relaunches as
+    above;
+  - `look_at` locates its target at `t` with `look_at`s left out,
+    whatever the entity order, and resets to the rotation the
+    behaviors before it left when its target is gone (today it keeps
+    the last aim, never resetting the rotation);
+  - `orbit` falls back to +Y for an axis of no length (today the
+    entity sits on the centre) and reads `center_point` only without
+    `center` (decision 5);
+  - `bob` normalizes its axis (today the amplitude scales with the
+    axis's length);
+  - a behavior with a non-finite field does not run (a SHOULD);
+  - the comment above the behavior code that calls all eight functions
+    of folded time becomes true.
+  `js/test/motion-outcomes.test.mjs` runs both outcome files against
+  the renderer's behavior code, marked `todo` so CI stays green while
+  it fails: 45 of 91 assertions today (below). This RFC MUST NOT merge
+  before that fix lands and the `todo` comes off.
+- **The Swift package:** passes every outcome here but two, which
+  `swift/Tests/OpenWorldFormatTests/MotionOutcomesTests.swift` skips
+  as known gaps until the first change below lands. It changes in four places, none made in this draft: a look-at target
+  located with `look_at`s left out (today an ancestor's aim counts, and
+  a cycle depends on which member is posed first); `center_point` only
+  without `center` (decision 5); skipping a behavior with a non-finite
+  field (a SHOULD); and the basis line, if the inclination is chosen.
+- **The Bevy renderer** (raised with its maintainers once this is
+  accepted), per the recommendations: the start direction, the tilt,
+  the facing axis, world origins for `look_at`, `orient_to_path` built
+  against world +Y through the parents and nudged when a segment is
+  vertical, the centre read at its
+  authored position, the loop's closing leg, the bounce's start and
+  relaunch; a path of no length on its first waypoint, a negative speed
+  that wraps, the facing on a ping-pong's return; a look-at that aims
+  at a target within 0.01 m and nudges straight up and down; a damping
+  clamped to 1 and a gravity of 0 or less held at the top; double
+  precision (a SHOULD: at least the time and the angles derived from
+  it); skipping non-finite fields (a SHOULD); and `once` landing on the
+  last waypoint (its single-precision path walk can miss the end and
+  put the entity back on the first waypoint).
+- **Rust, Python, Kotlin:** unchanged. They parse and carry behaviors
+  and never pose them. worldwalk on Android draws the world at rest.
+- **ext-cinematography:** step 4 of "Exact track evaluation" now
+  defers to the core's replace and compose, and says a look-at target
+  is read with its track sampled and an orbit centre without it.
+
+## Field descriptions
+
+The schema is generated from the doc comments on `BehaviorDef` in
+`rust/src/behavior.rs`; four shipped copies follow it. These must
+change once the decisions are taken, and are not changed in this draft:
+
+| Field | Today | Should say |
+|---|---|---|
+| `Orbit.center` | "mutually exclusive with `center_point`" | that, and that the centre is its authored position, the origin when it does not resolve |
+| `Orbit.center_point` | "used if `center` is None" | used when `center` is absent (unchanged under the recommendation; under the JS and Swift reading, "absent or does not resolve") |
+| `Orbit.tilt` | "inclination from the axis plane" | the decided reading; under the recommendation, the inclination as constructed above |
+| `Orbit.axis` | "(normalized). Default: Y-up." | any length, normalized when read; in the parent frame; where the orbit starts |
+| `LookAt` | "Continuously look at / follow another entity" | turns local +Z toward the target's origin; replaces the rotation |
+| `PathFollow.waypoints` | "Ordered waypoints" | absolute positions in the parent frame |
+| `PathFollow.mode` | "`loop` wraps back to start, `ping_pong` reverses" | `loop` walks the closing leg back to the first waypoint; `ping_pong` reverses at each end; `once` stops at the last waypoint |
+| `PathMode::Once` | undocumented | "to the last waypoint, and stays there" |
+| `PathFollow.orient_to_path` | "Smoothly interpolate rotation toward movement direction" | faces the way it goes, snapping at each corner |
+| `Bounce.height` | "Height of initial/max bounce" | the height it is dropped from, above `surface_y` |
+| `Bounce.damping` | "Energy retained per bounce (0.0-1.0)" | that, clamped to `0..=1`; a rebound's speed keeps √damping |
+
+## Conformance
+
+[`conformance/outcomes/behaviors.json`](../../conformance/outcomes/behaviors.json)
+pins `conformance/behaviors.json` — whose entities stay as they are,
+since the website and the gallery show them — at t = 0, mid-segment, a
+corner, the loop's closing leg and a second lap, the ping-pong's turn
+and its return (at t = 3.5, the one time where a path that walks its
+first segment again stands elsewhere; at 4, 6 and 7 the two coincide),
+`once` before and after its end, a bounce mid-fall, during its first
+rebound rising and falling, at its apex, late in the cycle and after
+the relaunch, and the orbit about +X backwards. It leaves out
+`orbiter_entity` (tilt 15°) and `watcher` (which aims at it) until the
+tilt is decided.
+
+[`conformance/motion.json`](../../conformance/motion.json) is a new
+world for the harder cases, and
+[`conformance/outcomes/motion.json`](../../conformance/outcomes/motion.json)
+its outcomes: a look-at under a parent turned 90°, listed before the
+moving target it aims at; `[look_at, spin]` and `[spin, look_at]`; an
+orbit naming both a centre that bobs and a point (deliberately against
+the writer rule, to pin the reader), aiming at that centre; orbits
+about +Z backwards, an oblique axis and −Y (the `up` switch); a loop at
+a negative speed; a path that bounces and a bounce that bobs; a bounce
+on the schema's defaults; paths of one waypoint and of no length;
+look-ats straight up and straight down at 3 m and 5.5 m; an oriented
+ping-pong, forwards and at a negative speed; the look-at target rule —
+`spotter` aiming at a `barrel` whose `turret` aims at a moving
+`player`, so the barrel is read on the turret's authored rotation, and
+`lead` (orbiting, listed first) and `follower` aiming at each other;
+`tilted_bob`, a bob along `[2, 0, 0]` with a phase on an entity turned
+90°, which moves 0.5 m along the parent's X and not its own; and
+`axisless_orbit`, an orbit about `[0, 0, 0]`, which falls back to
++Y.
+
+The assertions are two new kinds, defined in
+[`conformance/README.md`](../../conformance/README.md): `posed` and
+`posed_origin`. They have the shape of ext-cinematography's `pose` and
+`origin` but not their meaning: every behavior is applied, and a
+rotation compares by the angle between the two rotations, so any Euler
+triple naming the same rotation passes; positions and scales compare
+component by component. Their tolerance is 1e-4 m (and 1e-4 of scale)
+and 1e-3°: the generator's float32 mode, which rounds the fields, the
+time and every operation to float32, measures a worst error of
+3.0e-6 m and 1.3e-5° over all 91 assertions, so the tolerance leaves a
+float32 renderer a margin of over thirty, while every JS defect below
+is at least 1.8 mm or 2.9° off. The expected numbers come from
+[`conformance/outcomes/generate-motion.mjs`](../../conformance/outcomes/generate-motion.mjs),
+an evaluator written from this RFC's formulas, sharing no code with any
+reference; it regenerates both files byte for byte.
+
+The Swift package passes 89 and skips two as known gaps: `spotter` at
+t = 1 and t = 2.5, because Swift does not yet locate a look-at target
+with every `look_at` left out (it reads the barrel on the turned
+turret, 18.7° and 16.5° off). The test fails if either starts to pass,
+so the list comes off with the change. `lead` and `follower` pass in
+both references today; they pin the rule against an order-dependent
+read. The JS renderer's behavior code, ticked at 60 frames a second as
+its frame loop ticks it, fails 45:
+
+- 20 `path_follow` poses: 8 off by the overshoot it drops at each
+  waypoint (2 mm to 10 cm); 3 where `ping_pong` walks its first segment
+  again instead of coming back (3.05 m and 2.03 m off, and a pacer
+  facing the wrong way); 2 where `once` replays its last segment
+  instead of stopping; and 7 at a negative speed: 5 after t = 0,
+  which run off the path without wrapping, and the 2 at t = 0
+  (`reverse_loop` and `back_pacer`), where the text's `σ` faces back
+  along the first segment and JS faces along it;
+- 16 `bounce` heights: stepped integration, the rebound speed scaled by
+  `damping` instead of √damping, and the defaults 2 and 0.8 (one of
+  them also off in X, its path never coming back);
+- 5 look-at rotations: 3 (45°, 63° and 3° off) where the entity is
+  aimed before its target is posed in that frame, so it reads the
+  target at its authored position, and `spotter`'s 2 (18.7° and 16.5°),
+  which read the barrel on the turned turret;
+- 2 `bob` positions (0.25 m and 0.43 m): `tilted_bob`'s amplitude
+  scales with its axis's length;
+- 2 `orbit` positions (1 m): `axisless_orbit` sits on its centre.
+
+## The cost
+
+No new fields and no new kind, so the minor-version rule does not
+apply. [Versioning](../versioning.md) rule 2 asks for a major version
+"when meaning changes". The meanings settled here were never stated:
+the spec said "as their fields say", the three renderers already drew
+them three ways, and where the schema speaks — "inclination", "energy
+retained", "reverses" — this text states its words rather than
+changing them, with one exception: `orient_to_path` snaps where the
+schema says "Smoothly interpolate" (decision 10), because no renderer
+has ever drawn it smoothly and the schema has no turning rate to do so
+with; the description changes to match what is drawn. A version-3 reader that draws the old way keeps every
+field of the world and draws its motion differently, as two renderers
+already did; no data is dropped and nothing is misread as something
+else, which is what rule 2 guards against. The point closest to a
+change of meaning is the tilt, and whether it calls for a major
+version is part of decision 2.
+
+The doc comments above change and the schema is regenerated with its
+four copies, after the decisions. The JS renderer's bounces, `ping_pong`
+and `once` paths and look-ats at moving targets draw differently — a JS
+release, and the gallery's moving worlds change with it. The Swift
+package changes in the four places listed. The Bevy renderer's changes
+are listed above, for its maintainers.
+
+## Landing condition
+
+Per [CONTRIBUTING](../../CONTRIBUTING.md), two implementers' sign-off:
+
+1. The maintainer decides the thirteen open points above; the text and
+   the outcomes follow each decision, and the tilt's and the camera's
+   outcomes join them.
+2. The JS reference renderer passes both outcome files in CI: the
+   `todo` comes off `js/test/motion-outcomes.test.mjs`. The change MUST
+   NOT merge before then.
+3. A second renderer draws it: the Swift package with its four changes
+   passing the outcomes, drawn by worldwalk on Apple; the Bevy renderer
+   follows through its maintainers.
+4. The field descriptions change and the schema is regenerated, its
+   shipped copies refreshed.
+
+Until then the status reads "proposed", as the pivots RFC read until
+a second renderer drew it.

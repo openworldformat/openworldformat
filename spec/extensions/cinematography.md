@@ -188,9 +188,15 @@ state, and no previous-result dependency. For an entity at time `t`:
    values are not angle-wrapped or shortest-path adjusted, so turns over 360
    degrees survive and a 180-degree interval has no tie ambiguity.
 4. Apply existing behaviors in array order to the sampled local TRS, then
-   compose parents as today with `p = P + R·(S⊙p)`. `Bob`, `Spin` and other
-   relative behaviors MAY ride a keyed pose; an absolute behavior such as
-   `PathFollow` MAY overwrite keyed translation.
+   compose parents as today with `p = P + R·(S⊙p)`. Each behavior replaces
+   or composes as the core proposes ([the world document](../world.md),
+   "The motion behaviors"): `Spin`, `Swing`, `Pulse` and `Bob` ride a
+   keyed pose; `Orbit` and `PathFollow` replace keyed translation,
+   `Bounce` its Y, and `LookAt` and an oriented `PathFollow` keyed
+   rotation. A `LookAt` target is read with its track sampled, as an
+   `aim_entity` is; an `Orbit` centre is read at its authored position,
+   without its track (both proposed in
+   [rfcs/motion-behaviors.md](../rfcs/motion-behaviors.md)).
 5. For a shot at `t`, sample the camera, every parent and every
    `aim_entity`/`focus_entity` at that same `t`, then apply the 0.3
    precedence: living aim entity, else aim point, else local −Z; living focus
