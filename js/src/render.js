@@ -624,6 +624,16 @@ export function bounceHeight(h, g, damping, surfaceY, t) {
   return surfaceY;
 }
 
+/** A unit vector along `v`, or `fallback` when `v` is not three numbers,
+ *  is 1e-12 long or less, or is not finite.
+ *  @param {any} v @param {THREE.Vector3} fallback @returns {THREE.Vector3} */
+function unitOr(v, fallback) {
+  if (!Array.isArray(v) || v.length < 3) return fallback;
+  const u = new THREE.Vector3(+v[0], +v[1], +v[2]);
+  const l = u.length();
+  return l > 1e-12 && Number.isFinite(l) ? u.divideScalar(l) : fallback;
+}
+
 /** The slowest rebound a bounce keeps (m/s). */
 const BOUNCE_MIN_REBOUND = 0.1;
 
@@ -694,26 +704,35 @@ export function makeBehavior(def, rec, byName, byId) {
       // Numeric refs resolve by id, name refs by name (spec/world.md
       // "Identity"): saved worlds hold ids — the fold resolves names at
       // ingestion — while an unfolded manifest may still name its center.
+      // While `center` is set it wins, read at its authored position (the
+      // origin when it does not resolve); `center_point` counts only
+      // without `center` (it used to stand in for a centre that did not
+      // resolve).
       const centerRec = p.center != null
         ? (typeof p.center === 'string' ? byName.get(p.center) : byId.get(String(p.center)))
         : null;
-      const cp = centerRec ? centerRec.base.position : new THREE.Vector3(...(p.center_point || [0, 0, 0]));
+      const cp = p.center != null
+        ? (centerRec ? centerRec.base.position.clone() : new THREE.Vector3())
+        : new THREE.Vector3(...(p.center_point || [0, 0, 0]));
       const speed = THREE.MathUtils.degToRad(p.speed ?? 36);
       const phase = THREE.MathUtils.degToRad(p.phase ?? 0);
       const tilt = THREE.MathUtils.degToRad(p.tilt ?? 0);
       const r = p.radius ?? 5;
-      const ax = new THREE.Vector3(...(p.axis || [0, 1, 0])).normalize();
+      // An axis of no length falls back to +Y (the entity used to sit on
+      // the centre).
+      const ax = unitOr(p.axis, new THREE.Vector3(0, 1, 0));
       const up = Math.abs(ax.y) < 0.99 ? new THREE.Vector3(0, 1, 0) : new THREE.Vector3(1, 0, 0);
       const right = new THREE.Vector3().crossVectors(up, ax).normalize();
       const fwd = new THREE.Vector3().crossVectors(ax, right).normalize();
+      // The tilt tips the plane about −forward, keeping the radius: the
+      // start leans toward +axis (it used to shear the circle along Y).
+      const start = right.clone().multiplyScalar(Math.cos(tilt)).addScaledVector(ax, Math.sin(tilt));
       rec.resetPosition = true;
       return behavior((pose, t) => {
         const angle = t * speed + phase;
-        const cosA = Math.cos(angle), sinA = Math.sin(angle);
-        const dx = right.x * cosA + fwd.x * sinA;
-        const dy = right.y * cosA + fwd.y * sinA + Math.sin(tilt) * cosA;
-        const dz = right.z * cosA + fwd.z * sinA;
-        pose.position.set(cp.x + dx * r, cp.y + dy * r, cp.z + dz * r);
+        pose.position.copy(cp)
+          .addScaledVector(start, r * Math.cos(angle))
+          .addScaledVector(fwd, r * Math.sin(angle));
       }, obj);
     }
     case 'Pulse': {
