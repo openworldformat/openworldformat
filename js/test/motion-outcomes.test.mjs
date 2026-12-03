@@ -1,13 +1,8 @@
 // The motion behaviors' numeric outcomes (spec/rfcs/motion-behaviors.md,
-// proposed): conformance/outcomes/behaviors.json and
+// decided 2026-12-03): conformance/outcomes/behaviors.json and
 // conformance/outcomes/motion.json, run against this renderer's behavior
 // code ticked as its frame loop ticks it, 60 frames a second from load.
-//
-// Marked `todo`: the renderer still steps path_follow and bounce by frame
-// time, among other gaps, and fails nearly half the assertions (the RFC
-// lists which and why). The test
-// records the gap without failing CI, and the RFC does not merge until
-// the fix lands and the `todo` comes off.
+// Every assertion must hold, within the files' tolerance.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -76,7 +71,7 @@ function degreesBetween(a, b) {
 }
 
 for (const file of ['conformance/outcomes/behaviors.json', 'conformance/outcomes/motion.json']) {
-  test(`${file}: the renderer's behaviors pose every assertion`, { todo: 'closed-form path_follow and bounce (spec/rfcs/motion-behaviors.md)' }, () => {
+  test(`${file}: the renderer's behaviors pose every assertion`, () => {
     const outcomes = JSON.parse(readFileSync(path.join(root, file), 'utf8'));
     const world = JSON.parse(readFileSync(path.join(root, outcomes.world), 'utf8'));
     const failures = [];
