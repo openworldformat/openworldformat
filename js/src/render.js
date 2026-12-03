@@ -455,22 +455,30 @@ function createLight(def, position) {
 
 /**
  * What a behavior is applied with: whether every `look_at` is left out
- * (a look-at target is located that way), and the poses already worked
- * out for this `t`.
- * @typedef {{skipLookAt: boolean, memo: Map<string, Pose>, depth: number}} PoseContext
+ * (a look-at target is located that way), the poses already worked out
+ * for this `t` — one context serves a whole frame, so each entity is
+ * posed at most once each way — and the entities being posed, so a loop
+ * of parents (bad data) is cut instead of followed.
+ * @typedef {{skipLookAt: boolean, memo: Map<string, Pose>, visiting: Set<string>}} PoseContext
  */
 
+/** A fresh context for one time `t`. @returns {PoseContext} */
+export function poseContext() {
+  return { skipLookAt: false, memo: new Map(), visiting: new Set() };
+}
+
 /**
- * One behavior: called each frame with the frame time and the folded
- * time, it poses the entity's object; `at` poses any pose at `t`.
- * @typedef {{(dt: number, t: number): void, at: (pose: Pose, t: number, ctx: PoseContext) => void, lookAt: boolean}} Behavior
+ * One behavior: called each frame with the frame time, the folded time
+ * and the frame's pose context (a fresh one when none is given), it poses
+ * the entity's object; `at` poses any pose at `t`.
+ * @typedef {{(dt: number, t: number, ctx?: PoseContext): void, at: (pose: Pose, t: number, ctx: PoseContext) => void, lookAt: boolean}} Behavior
  */
 
 /** @param {(pose: Pose, t: number, ctx: PoseContext) => void} at
  *  @param {THREE.Object3D} obj @param {boolean} [lookAt] @returns {Behavior} */
 function behavior(at, obj, lookAt = false) {
-  const fn = /** @type {Behavior} */ ((/** @type {number} */ _dt, /** @type {number} */ t) =>
-    at(obj, t, { skipLookAt: false, memo: new Map(), depth: 0 }));
+  const fn = /** @type {Behavior} */ ((/** @type {number} */ _dt, /** @type {number} */ t,
+    /** @type {PoseContext|undefined} */ ctx) => at(obj, t, ctx ?? poseContext()));
   fn.at = at;
   fn.lookAt = lookAt;
   return fn;
@@ -495,12 +503,13 @@ export function posedLocal(rec, t, ctx) {
   const key = `${rec.def.id}|${ctx.skipLookAt}`;
   const known = ctx.memo.get(key);
   if (known) return known;
+  // Reached again while it is being posed: a loop of parents, which is bad
+  // data. The loop is cut at the authored pose.
+  if (ctx.visiting.has(key)) return startPose(rec);
+  ctx.visiting.add(key);
   const pose = startPose(rec);
-  // A parent chain that loops back on itself is bad data: stop posing.
-  if (ctx.depth < 64) {
-    const inner = { ...ctx, depth: ctx.depth + 1 };
-    for (const b of rec.behaviors) if (!(ctx.skipLookAt && b.lookAt)) b.at(pose, t, inner);
-  }
+  for (const b of rec.behaviors) if (!(ctx.skipLookAt && b.lookAt)) b.at(pose, t, ctx);
+  ctx.visiting.delete(key);
   ctx.memo.set(key, pose);
   return pose;
 }
@@ -510,9 +519,12 @@ export function posedLocal(rec, t, ctx) {
  *  @param {number} t @param {PoseContext} ctx @returns {Pose[]} */
 function posedAncestors(rec, byId, t, ctx) {
   const out = [];
-  for (let p = rec.def.parent, n = 0; p != null && n < 64; n++) {
+  // Every ancestor, however deep; a loop of parents stops where it closes.
+  const seen = new Set([String(rec.def.id)]);
+  for (let p = rec.def.parent; p != null && !seen.has(String(p)); ) {
     const parent = byId.get(String(p));
     if (!parent) break;
+    seen.add(String(p));
     out.push(posedLocal(parent, t, ctx));
     p = parent.def.parent;
   }
@@ -600,7 +612,8 @@ export function pathPoint(waypoints, speed, mode, t) {
 /** A bounce's height at `t`: dropped from rest at `height` above
  *  `surfaceY`, each rebound keeping `damping` of the energy (its speed
  *  times √damping), relaunching at the first rebound's speed when the
- *  next would be slower than 0.1 m/s, so it never settles.
+ *  next would be slower than 0.1 m/s, so it never settles. In closed form:
+ *  O(1) for any damping from 0 to 1, a damping of 1 being periodic.
  *  @param {number} h @param {number} g @param {number} damping @param {number} surfaceY @param {number} t */
 export function bounceHeight(h, g, damping, surfaceY, t) {
   if (!(h > 0)) return surfaceY;
@@ -608,20 +621,24 @@ export function bounceHeight(h, g, damping, surfaceY, t) {
   const v0 = Math.sqrt(2 * g * h);
   const fall = v0 / g;
   if (t < fall) return surfaceY + h - (g * t * t) / 2;
-  const k = Math.sqrt(Math.min(Math.max(damping, 0), 1));
-  if (v0 * k < BOUNCE_MIN_REBOUND) return surfaceY;
+  const r = Math.sqrt(Math.min(Math.max(damping, 0), 1));
+  if (v0 * r < BOUNCE_MIN_REBOUND) return surfaceY;
   const arc = (/** @type {number} */ v, /** @type {number} */ tau) => surfaceY + Math.max(0, v * tau - (g * tau * tau) / 2);
-  let tau = t - fall;
-  if (k === 1) return arc(v0, tau % ((2 * v0) / g));
-  const speeds = [];
-  for (let m = 1; v0 * k ** m >= BOUNCE_MIN_REBOUND; m++) speeds.push(v0 * k ** m);
-  const spans = speeds.map((v) => (2 * v) / g);
-  tau %= spans.reduce((a, b) => a + b, 0);
-  for (let m = 0; m < speeds.length; m++) {
-    if (tau < spans[m] || m === speeds.length - 1) return arc(speeds[m], tau);
-    tau -= spans[m];
-  }
-  return surfaceY;
+  const unit = (2 * v0) / g;  // rebound k lasts unit·rᵏ
+  if (r >= 1) return arc(v0, (t - fall) % unit);
+  // K, the last rebound that runs: v0·r^K ≥ 0.1 > v0·r^(K+1).
+  let K = Math.max(1, Math.floor(Math.log(BOUNCE_MIN_REBOUND / v0) / Math.log(r)));
+  while (K > 1 && v0 * r ** K < BOUNCE_MIN_REBOUND) K--;
+  while (v0 * r ** (K + 1) >= BOUNCE_MIN_REBOUND) K++;
+  // The time rebounds 1…m take, and the cycle of all K.
+  const S = (/** @type {number} */ m) => (unit * r * (1 - r ** m)) / (1 - r);
+  const tau = (t - fall) % S(K);
+  // The rebound holding tau: the smallest m with S(m) > tau.
+  let m = Math.ceil(Math.log(1 - (tau * (1 - r)) / (unit * r)) / Math.log(r));
+  m = Number.isFinite(m) ? Math.min(Math.max(m, 1), K) : K;
+  while (m > 1 && S(m - 1) > tau) m--;
+  while (m < K && S(m) <= tau) m++;
+  return arc(v0 * r ** m, tau - S(m - 1));
 }
 
 /** Whether every number in a behavior's fields is finite.
@@ -642,6 +659,9 @@ function unitOr(v, fallback) {
   const l = u.length();
   return l > 1e-12 && Number.isFinite(l) ? u.divideScalar(l) : fallback;
 }
+
+/** The world origin, never written. */
+const ORIGIN = Object.freeze(new THREE.Vector3());
 
 /** The slowest rebound a bounce keeps (m/s). */
 const BOUNCE_MIN_REBOUND = 0.1;
@@ -685,7 +705,7 @@ export function makeBehavior(def, rec, byName, byId) {
   // An ext-cinematography camera looks down its local −Z, so a look-at and
   // an oriented path turn its −Z where they turn any other entity's +Z.
   const camera = /** @type {any} */ (rec.def)?.['ext-cinematography']?.camera;
-  const ahead = camera !== null && typeof camera === 'object' ? -1 : 1;
+  const ahead = camera !== null && typeof camera === 'object' && !Array.isArray(camera) ? -1 : 1;
   switch (kind) {
     case 'Spin': {
       const axis = new THREE.Vector3(...(p.axis || [0, 1, 0])).normalize();
@@ -723,13 +743,17 @@ export function makeBehavior(def, rec, byName, byId) {
       // While `center` is set it wins, read at its authored position (the
       // origin when it does not resolve); `center_point` counts only
       // without `center` (it used to stand in for a centre that did not
-      // resolve).
-      const centerRec = p.center != null
-        ? (typeof p.center === 'string' ? byName.get(p.center) : byId.get(String(p.center)))
-        : null;
-      const cp = p.center != null
-        ? (centerRec ? centerRec.base.position.clone() : new THREE.Vector3())
-        : new THREE.Vector3(...(p.center_point || [0, 0, 0]));
+      // resolve). `center` counts as set only when it is a name or an
+      // integer id (a field of another type reads as absent, as the Swift
+      // package reads it). It is resolved on every tick, as LookAt's target
+      // is, so a centre moved, deleted or spawned after the orbiter is seen.
+      const center = typeof p.center === 'string' || Number.isInteger(p.center) ? p.center : null;
+      const point = new THREE.Vector3(...(Array.isArray(p.center_point) ? p.center_point : [0, 0, 0]));
+      const centreAt = () => {
+        if (center == null) return point;
+        const rec = typeof center === 'string' ? byName.get(center) : byId.get(String(center));
+        return rec ? rec.base.position : ORIGIN;
+      };
       const speed = THREE.MathUtils.degToRad(p.speed ?? 36);
       const phase = THREE.MathUtils.degToRad(p.phase ?? 0);
       const tilt = THREE.MathUtils.degToRad(p.tilt ?? 0);
@@ -746,7 +770,7 @@ export function makeBehavior(def, rec, byName, byId) {
       rec.resetPosition = true;
       return behavior((pose, t) => {
         const angle = t * speed + phase;
-        pose.position.copy(cp)
+        pose.position.copy(centreAt())
           .addScaledVector(start, r * Math.cos(angle))
           .addScaledVector(fwd, r * Math.sin(angle));
       }, obj);
@@ -795,7 +819,9 @@ export function makeBehavior(def, rec, byName, byId) {
       // point).
       const wp = Array.isArray(p.waypoints) ? p.waypoints.filter((/** @type {any} */ w) => Array.isArray(w) && w.length >= 3) : [];
       if (wp.length < 2) return null;
-      const spd = p.speed ?? 2, mode = p.mode || 'loop', orient = !!p.orient_to_path;
+      // A mode it does not know reads as absent: the default loop.
+      const mode = ['loop', 'ping_pong', 'once'].includes(p.mode) ? p.mode : 'loop';
+      const spd = p.speed ?? 2, orient = !!p.orient_to_path;
       rec.resetPosition = true;
       if (orient) rec.resetRotation = true;
       return behavior((pose, t, ctx) => {
@@ -827,7 +853,7 @@ export function makeBehavior(def, rec, byName, byId) {
         if (!tgt) return;
         const chain = posedAncestors(rec, byId, t, ctx);
         const eye = throughChain(pose.position, chain);
-        const without = { skipLookAt: true, memo: ctx.memo, depth: ctx.depth + 1 };
+        const without = { skipLookAt: true, memo: ctx.memo, visiting: ctx.visiting };
         const aim = throughChain(posedLocal(tgt, t, without).position, posedAncestors(tgt, byId, t, without));
         const parents = chainRotation(chain);
         pose.quaternion.copy(parents.clone().invert().multiply(facing(aim.sub(eye).multiplyScalar(ahead))));
@@ -1877,7 +1903,10 @@ export function createWorldViewer(container, manifest, options = {}) {
       if (rec.resetRotation) rec.object.quaternion.copy(rec.base.quaternion);
       if (rec.resetScale) rec.object.scale.copy(rec.base.scale);
     }
-    for (const rec of records) for (const b of rec.behaviors) b(dt, elapsed);
+    // One pose context for the frame: a look-at or an oriented path poses
+    // each entity it needs at most once each way.
+    const poses = poseContext();
+    for (const rec of records) for (const b of rec.behaviors) b(dt, elapsed, poses);
     const playing = !!(audioState.element && !audioState.element.paused);
     if (playing) updateLive();
     const st = soundtrackTime(elapsed);

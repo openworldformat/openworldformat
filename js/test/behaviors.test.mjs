@@ -175,3 +175,98 @@ test('a behavior with a non-finite field does not run', () => {
   assert.equal(makeBehavior(JSON.parse('{"Orbit": {"center_point": [0, -1e999, 0]}}'), rec, new Map(), new Map()), null);
   assert.ok(makeBehavior({ Bob: { amplitude: 1 } }, rec, new Map(), new Map()));
 });
+
+test('a bounce that barely loses height is posed at once, however far into the loop', async () => {
+  const { bounceHeight } = await import('../src/render.js');
+  for (const damping of [0.9999, 0.99999999]) {
+    const started = performance.now();
+    for (const t of [0.5, 10, 1e3, 1e6]) {
+      const y = bounceHeight(2, 9.81, damping, 0, t);
+      assert.ok(Number.isFinite(y) && y >= 0 && y <= 2, `damping ${damping} at ${t}: ${y}`);
+    }
+    assert.ok(performance.now() - started < 50, `damping ${damping} took ${performance.now() - started} ms`);
+  }
+  // Exactly 1 never loses height: the drop repeats from the top.
+  const unit = 2 * Math.sqrt(2 * 9.81 * 2) / 9.81;
+  assert.ok(Math.abs(bounceHeight(2, 9.81, 1, 0, Math.sqrt(4 / 9.81) + unit * 7 + unit / 2) - 2) < 1e-9);
+});
+
+/** An orbiter about entity 1, with the viewer's lookup maps it reads each tick. */
+function orbiting(centre) {
+  const byName = new Map();
+  const byId = new Map();
+  if (centre) { byName.set('hub', centre); byId.set('1', centre); }
+  const moon = record([0, 0, 0]);
+  const fn = makeBehavior({ Orbit: { center: 1, radius: 2, speed: 0 } }, moon, byName, byId);
+  moon.behaviors.push(fn);
+  return { moon, byName, byId };
+}
+
+test('an orbit reads its centre each tick: moved, deleted, or spawned after the orbiter', () => {
+  const hub = record([0, 0, 0]);
+  const { moon, byName, byId } = orbiting(hub);
+  // It starts at +Z of its centre (spec/world.md, Orbit).
+  const firstSpot = frame(moon, 0).position.clone();
+  near(firstSpot, new THREE.Vector3(0, 0, 2));
+  // A ModifyEntity moves the hub's authored position: the moon follows.
+  hub.base.position.set(10, 0, 0);
+  near(frame(moon, 0).position, firstSpot.clone().add(new THREE.Vector3(10, 0, 0)));
+  // A DeleteEntity of the hub: the centre no longer resolves, so the origin.
+  byName.delete('hub'); byId.delete('1');
+  near(frame(moon, 0).position, firstSpot);
+  // A hub spawned after the moon is picked up.
+  const late = record([0, 5, 0]);
+  byId.set('1', late);
+  near(frame(moon, 0).position, firstSpot.clone().add(new THREE.Vector3(0, 5, 0)));
+});
+
+test('an orbit whose centre is never there circles the origin; a wrong-typed centre reads as absent', () => {
+  const { moon } = orbiting(null);
+  const spot = frame(moon, 0).position.clone();
+  near(spot, new THREE.Vector3(spot.x, 0, spot.z));
+  assert.ok(Math.abs(spot.length() - 2) < 1e-9);
+  const rec = record([0, 0, 0]);
+  rec.behaviors.push(makeBehavior({ Orbit: { center: [1], center_point: [3, 0, 0], radius: 2, speed: 0 } }, rec, new Map(), new Map()));
+  near(frame(rec, 0).position, spot.clone().add(new THREE.Vector3(3, 0, 0)));
+});
+
+test('a look-at through a loop of parents is cut, not followed', async () => {
+  const { poseContext } = await import('../src/render.js');
+  const byName = new Map();
+  const byId = new Map();
+  const [a, b, eye] = [record([0, 0, -3]), record([0, 0, -1]), record([0, 0, 0])];
+  a.def = { id: 1, parent: 2 };
+  b.def = { id: 2, parent: 1 };
+  eye.def = { id: 3, parent: 1 };
+  for (const rec of [a, b, eye]) byId.set(String(rec.def.id), rec);
+  for (const rec of [a, b]) rec.behaviors.push(makeBehavior({ LookAt: { target: 3 } }, rec, byName, byId));
+  eye.behaviors.push(makeBehavior({ LookAt: { target: 1 } }, eye, byName, byId));
+  const ctx = poseContext();
+  for (const rec of [a, b, eye]) for (const fn of rec.behaviors) fn(1 / 60, 0, ctx);
+  for (const rec of [a, b, eye]) {
+    assert.ok(rec.object.quaternion.toArray().every(Number.isFinite), 'a finite rotation');
+  }
+});
+
+test('a path_follow whose mode is not one it knows walks the loop, closing leg and all', () => {
+  const path = { waypoints: [[0, 0, 0], [4, 0, 0], [4, 0, 3]], speed: 2 };
+  const typo = attach(record([0, 0, 0]), { PathFollow: { ...path, mode: 'pingpong' } });
+  const loop = attach(record([0, 0, 0]), { PathFollow: { ...path, mode: 'loop' } });
+  for (const t of [1, 3, 5.1]) near(frame(typo, t).position, frame(loop, t).position.clone());
+});
+
+test('only an object counts as a camera: an array does not turn the entity\'s -Z', () => {
+  const byName = new Map();
+  const byId = new Map();
+  const floor = record([0, 0, 0]);
+  floor.def = { id: 1 };
+  byId.set('1', floor);
+  const turned = (camera) => {
+    const rec = record([0, 0, 5]);
+    rec.def = { id: 2, 'ext-cinematography': { camera } };
+    rec.behaviors.push(makeBehavior({ LookAt: { target: 1 } }, rec, byName, byId));
+    return new THREE.Vector3(0, 0, 1).applyQuaternion(frame(rec, 0).quaternion);
+  };
+  near(turned([]), new THREE.Vector3(0, 0, -1));
+  near(turned({}), new THREE.Vector3(0, 0, 1));
+});
