@@ -209,7 +209,8 @@ state, and no previous-result dependency. For an entity at time `t`:
    "The motion behaviors"): `Spin`, `Swing`, `Pulse` and `Bob` ride a
    keyed pose; `Orbit` and `PathFollow` replace keyed translation,
    `Bounce` its Y, and `LookAt` and an oriented `PathFollow` keyed
-   rotation, turning a camera's −Z. A `LookAt` target is read with its
+   rotation (a camera's −Z, as proposed above for 0.5; under 0.4 a
+   camera turns its +Z like any entity). A `LookAt` target is read with its
    track sampled, as an `aim_entity` is; an `Orbit` centre is read at
    its authored position, without its track (both proposed in
    [rfcs/motion-behaviors.md](../rfcs/motion-behaviors.md)).

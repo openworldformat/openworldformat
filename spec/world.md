@@ -244,30 +244,31 @@ bobs along `[0, 1, 0]`.
 - **`path_follow`** moves at `speed` metres a second along its
   waypoints, absolute points in the parent frame, joined by straight
   segments `wᵢ → wᵢ₊₁` — for `loop`, with a closing segment from the
-  last waypoint back to the first; a `mode` other than `loop`,
-  `ping_pong` and `once` reads as `loop`. With `L` the path's length
-  and `s = speed × t`, the distance `u` from the first waypoint and the direction
-  of travel `σ` are, for `loop`, `u = s mod L` (in `[0, L)`) and `σ =
-  sign(speed)`; for `ping_pong`, with `v = s mod 2L` (in `[0, 2L)`), `u
-  = v` and `σ = sign(speed)` while `v ≤ L`, and `u = 2L − v` and `σ =
-  −sign(speed)` after; for `once`, `u = s` clamped to `[0, L]`, so it
-  stays on the last waypoint once there, and `σ = sign(speed)`;
-  `sign(0)` is +1. A negative speed thus runs a `loop` or a `ping_pong`
-  backwards around its cycle and holds a `once` on its first waypoint.
-  The entity stands on the first segment whose cumulative end `L₀ + … +
-  Lᵢ` is at least `u` (the last segment if none is), at fraction `(u −
-  L₀ − … − Lᵢ₋₁) / Lᵢ`, at most 1, and 0 on a segment of no length. With
-  `orient_to_path` its local +Z takes, at every `t`, `σ` times the
-  chosen segment's unit direction, carried into the world by the
-  parents' posed rotation and built as for `look_at`; it snaps at each
-  corner. On a chosen segment of no length the rotation is left as the
-  behaviors before it left it. So between corners local +Z points the
-  way the entity is going, on a `ping_pong`'s way back too; at an
-  instant on a corner, including t = 0 at a negative speed, it is `σ`
-  times the chosen segment's direction, which need not be the way the
-  entity is about to go. With fewer than two waypoints the behavior does
-  nothing; a path of no length (`L` at or under 1e-9, or overflowing)
-  holds the entity on its first waypoint, its rotation untouched.
+  last waypoint back to the first; a reader that runs the behavior reads
+  a `mode` other than `loop`, `ping_pong` and `once` as `loop`. With `L`
+  the path's length and `s = speed × t`, the distance `u` from the first
+  waypoint and the direction of travel `σ` are, for `loop`, `u = s mod
+  L` (in `[0, L)`) and `σ = sign(speed)`; for `ping_pong`, with `v = s
+  mod 2L` (in `[0, 2L)`), `u = v` and `σ = sign(speed)` while `v ≤ L`,
+  and `u = 2L − v` and `σ = −sign(speed)` after; for `once`, `u = s`
+  clamped to `[0, L]`, so it stays on the last waypoint once there, and
+  `σ = sign(speed)`; `sign(0)` is +1. A negative speed thus runs a
+  `loop` or a `ping_pong` backwards around its cycle and holds a `once`
+  on its first waypoint. The entity stands on the first segment whose
+  cumulative end `L₀ + … + Lᵢ` is at least `u` (the last segment if none
+  is), at fraction `(u − L₀ − … − Lᵢ₋₁) / Lᵢ`, at most 1, and 0 on a
+  segment of no length. With `orient_to_path` its local +Z takes, at
+  every `t`, `σ` times the chosen segment's unit direction, carried into
+  the world by the parents' posed rotation and built as for `look_at`;
+  it snaps at each corner. On a chosen segment of no length the rotation
+  is left as the behaviors before it left it. So between corners local
+  +Z points the way the entity is going, on a `ping_pong`'s way back
+  too; at an instant on a corner, including t = 0 at a negative speed,
+  it is `σ` times the chosen segment's direction, which need not be the
+  way the entity is about to go. With fewer than two waypoints the
+  behavior does nothing; a path of no length (`L` at or under 1e-9, or
+  overflowing) holds the entity on its first waypoint, its rotation
+  untouched.
 - **`bounce`** drops the entity from rest at `surface_y + height` under
   `gravity` and bounces it on `surface_y`, setting Y only. A height of 0
   or less puts it on `surface_y`, whatever else holds; otherwise, at `t`

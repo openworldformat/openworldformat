@@ -1,8 +1,11 @@
 # RFC: Motion behaviors in closed form — orbit, look_at, path_follow and bounce
 
 **Status:** proposed (2026-12-03). The baseline is what the format's
-JS reference renderer and the Swift package draw today, with the
-schema's field descriptions winning where they speak. The proposed
+JS reference renderer and the Swift package drew when this draft was
+written, with the schema's field descriptions winning where they speak;
+"The problem" and "The alternatives (decisions)" describe the renderers
+as they drew then, before the changes under "What each implementation
+changes". The proposed
 normative text is in [the world document](../world.md) ("The motion
 behaviors"); [`conformance/outcomes/behaviors.json`](../../conformance/outcomes/behaviors.json)
 and [`conformance/outcomes/motion.json`](../../conformance/outcomes/motion.json)
@@ -33,15 +36,15 @@ part of the pose and which add to it.
 Three renderers fill the gap three ways:
 
 - **The JS reference renderer** (`js/src/render.js`, `makeBehavior`;
-  what the website and the public gallery draw with) evaluates `orbit`
-  and `look_at` per frame from time, but steps `path_follow` and
-  `bounce` by frame time, so they cannot be seeked and drift with the
-  frame rate. Its `ping_pong` never reverses, its `once` never stops,
-  its bounce defaults are not the schema's, and its `look_at` reads the
-  target wherever the frame loop happens to have left it.
+  what the website and the public gallery draw with) evaluated `orbit`
+  and `look_at` per frame from time, but stepped `path_follow` and
+  `bounce` by frame time, so they could not be seeked and drifted with
+  the frame rate. Its `ping_pong` never reversed, its `once` never
+  stopped, its bounce defaults were not the schema's, and its `look_at`
+  read the target wherever the frame loop happened to have left it.
 - **The Swift package** (`swift/Sources/OpenWorldFormat/Behaviors.swift`;
-  what worldwalk draws on Apple) follows the JS renderer in closed form,
-  and lets the schema win where JS reads a field otherwise.
+  what worldwalk draws on Apple) followed the JS renderer in closed
+  form, and let the schema win where JS read a field otherwise.
 - **The Bevy renderer** of the LocalGPT apps computes `path_follow` and
   `bounce` from time alone and reads the schema's defaults and damping
   as Swift does, but differs from both JS and Swift in seventeen
@@ -88,7 +91,9 @@ one.
 - **Space.** A behavior's numbers — waypoints, `center_point`,
   `surface_y`, the orbit's axis — are in the entity's **parent frame**,
   the frame its `transform` is written in. (The axes of `spin` and
-  `swing` are local, as the schema says.) World space is read in two
+  `swing` are local, as the schema says.) A length is `√(x² + y² + z²)`
+  in double precision, so a vector whose squares overflow, such as
+  `[1e200, 0, 0]`, has an infinite length. World space is read in two
   places: `look_at` composes the eye and the target through their posed
   parents, and both `look_at` and `orient_to_path` build their facing
   against world +Y and carry it back into the parent frame.
@@ -101,7 +106,8 @@ one.
   post-multiply the rotation by a turn about their local axis, `pulse`
   multiplies the scale, and `bob` adds
   `amplitude × sin(2π × frequency × t + radians(phase))` along its
-  unit axis to the position, in the parent frame. So `[look_at, spin]`
+  unit axis to the position, in the parent frame; an axis of length
+  1e-12 or less, or overflowing, bobs along +Y. So `[look_at, spin]`
   rolls an aimed entity, `[spin, look_at]` discards the spin,
   `[path_follow, bounce]` bounces along a path, and
   `[bounce, path_follow]` loses the bounce.
@@ -231,7 +237,7 @@ on time.
 | Target on top of the entity (`d` zero) | `z = [0, 0, 1]`: the entity faces world +Z, level (decision 12). |
 | `d` parallel or antiparallel to world up | The nudge above (decision 12). |
 | Target listed before or after the entity | The same pose. |
-| The entity is its own target, or the targets form a cycle | No cycle arises: every target is located with `look_at` left out. An entity aiming at itself aims from its pose before the `look_at` to its position with every `look_at` left out: `d` is zero unless a behavior after the `look_at` moves it. |
+| The entity is its own target, or the targets form a cycle | No cycle arises: every target is located with `look_at` left out. An entity aiming at itself aims from its pose before the `look_at` to its position with every `look_at` left out: `d` is zero unless a behavior after the `look_at` moves it, or an ancestor's `look_at` turns the frame it hangs in. |
 
 **Cameras.** The camera of
 [`ext-cinematography`](../extensions/cinematography.md) looks down its
@@ -312,6 +318,7 @@ a negative speed, as just said.
 | Case | Result |
 |---|---|
 | Fewer than two waypoints | The behavior does nothing. |
+| `mode` not `loop`, `ping_pong` or `once` | Read as `loop` by a reader that runs the behavior. |
 | No length (`L` ≤ 1e-9, or overflowing) | On `w₀`; the rotation is untouched (decision 11). |
 | A segment of no length | Passed through in no time; on it, no rotation change. |
 | `speed` 0 | On `w₀`, facing the first segment. |
@@ -372,10 +379,11 @@ over everything else):
 ## The alternatives (decisions)
 
 The renderers are described as they drew when the draft was written,
-before the changes under "What each implementation changes". Each point
-the maintainer decided on 2026-12-03, JS and Swift against
-the Bevy renderer where they differ, with the recommendation each was
-offered with. Every recommendation was taken. The alternatives and
+before the changes under "What each implementation changes". Decision 1
+came decided with the draft; the maintainer decided the other thirteen
+on 2026-12-03, JS and Swift against the Bevy renderer where they
+differ, each with the recommendation it was offered with. Every
+recommendation was taken. The alternatives and
 their costs are kept as the record of what was weighed.
 Seventeen of the differences are the Bevy renderer's, in decisions 2 to 9
 and 11 to 14; decision 10 is one all three renderers share against the
@@ -674,7 +682,11 @@ schema's wording.
     axis's length);
   - an ext-cinematography camera turns its −Z for `look_at` and
     `orient_to_path`;
-  - a behavior with a non-finite field does not run.
+  - a behavior with a non-finite field does not run;
+  - as the Swift package reads them: a numeric field that is not a
+    number takes its default, an unknown `mode` reads as `loop`, only
+    an object counts as a camera, and `center` is set only as a name or
+    an integer.
   `js/test/motion-outcomes.test.mjs` runs the three outcome files
   against the renderer's behavior code as the viewer's frame loop ticks
   it; its `todo` is off.
@@ -696,9 +708,15 @@ schema's wording.
   nudges straight up and down; a damping clamped to 1 and a gravity of
   0 or less held at the top; double precision (a SHOULD: at least the
   time and the angles derived from it); skipping non-finite fields (a
-  SHOULD); and `once` landing on the last waypoint (its
+  SHOULD); `once` landing on the last waypoint (its
   single-precision path walk can miss the end and put the entity back
-  on the first waypoint).
+  on the first waypoint); a bob along +Y when its axis has no length;
+  and a `path_follow` whose `mode` is none of the three read as
+  `loop`. The Bevy renderer reads behaviors through the Rust reference
+  types, where such a `path_follow` fails its tagged variant and lands
+  as an unknown behavior, carried and never run; a renderer on those
+  types must apply the same reading, running it as a `loop` (the crate's
+  deserialization is unchanged for now).
 - **Rust, Python, Kotlin:** unchanged. They parse and carry behaviors
   and never pose them. worldwalk on Android draws the world at rest.
 - **ext-cinematography:** step 4 of "Exact track evaluation" defers to
@@ -724,7 +742,7 @@ copies refreshed (step 4 of "Landing condition"):
 | `LookAt` | "Continuously look at / follow another entity" | turns local +Z toward the target's origin; replaces the rotation |
 | `PathFollow.waypoints` | "Ordered waypoints" | absolute positions in the parent frame |
 | `PathFollow.mode` | "`loop` wraps back to start, `ping_pong` reverses" | `loop` walks the closing leg back to the first waypoint; `ping_pong` reverses at each end; `once` stops at the last waypoint |
-| `PathMode::Once` | undocumented | "to the last waypoint, and stays there" |
+| `PathMode` | "Path follow loop mode." | that, and each mode in a sentence: `once` goes to the last waypoint and stays there (the variants stay undocumented, so the schema keeps a plain `enum`) |
 | `PathFollow.orient_to_path` | "Smoothly interpolate rotation toward movement direction" | faces the way it goes, snapping at each corner |
 | `Bounce.height` | "Height of initial/max bounce" | the height it is dropped from, above `surface_y` |
 | `Bounce.damping` | "Energy retained per bounce (0.0-1.0)" | that, clamped to `0..=1`; a rebound's speed keeps √damping |
@@ -859,7 +877,10 @@ Per [CONTRIBUTING](../../CONTRIBUTING.md), two implementers' sign-off:
    them up in its own release, and that renderer's sign-off is still to
    come. The Bevy renderer follows through its maintainers.
 4. The field descriptions change and the schema is regenerated, its
-   shipped copies refreshed: done.
+   shipped copies refreshed: done. LocalGPT's world-types takes the
+   same `BehaviorDef` and `PathMode` doc comments, so its schema
+   snapshot test stays in step with this crate's: still to do, on the
+   LocalGPT side, once this lands.
 5. ext-cinematography takes the version step to 0.5 carrying the −Z
    sentence and `conformance/outcomes/cinematography-motion.json`,
    when this RFC lands; until then the sentence reads "proposed" on
