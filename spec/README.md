@@ -151,10 +151,10 @@ those shapes rather than more shapes, so the prism is not a one-off.
   [`conformance/outcomes/behaviors.json`](../conformance/outcomes/behaviors.json)
   and, for a new world of harder cases,
   [`conformance/outcomes/motion.json`](../conformance/outcomes/motion.json);
-  the Swift package passes all but two, skipped as known gaps until it
-  follows the look-at target rule, and the JS renderer runs them as a
-  `todo` until its fixes land. Thirteen points, the orbit's tilt among
-  them, are the maintainer's to decide on the draft.
+  the JS reference renderer and the Swift package pass them all. The
+  maintainer decided its fourteen points on 2026-12-03, each as
+  recommended, the orbit's tilt tipping the plane among them; it stays
+  proposed until its implementers sign off.
 - The state document is now pinned with its own
   [`schema/state.schema.json`](../schema/state.schema.json); it joins
   `world.schema.json` in the generated core.

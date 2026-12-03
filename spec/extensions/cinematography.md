@@ -71,7 +71,11 @@ entity's name is the shot's name ("12A") — names are already unique.
 | `shot.description` | text | none | free text |
 
 Defaults apply per absent field, so `"camera": {}` is a 35 mm lens on
-Super 35 looking down the entity's local −Z.
+Super 35 looking down the entity's local −Z. Where the core turns an
+entity's local +Z toward a `LookAt` target or along an oriented
+`PathFollow`, an entity carrying `camera` turns its local −Z instead, so
+the camera looks where the behavior points it (proposed in
+[rfcs/motion-behaviors.md](../rfcs/motion-behaviors.md), decision 6).
 
 ### The entity references
 
@@ -193,9 +197,9 @@ state, and no previous-result dependency. For an entity at time `t`:
    "The motion behaviors"): `Spin`, `Swing`, `Pulse` and `Bob` ride a
    keyed pose; `Orbit` and `PathFollow` replace keyed translation,
    `Bounce` its Y, and `LookAt` and an oriented `PathFollow` keyed
-   rotation. A `LookAt` target is read with its track sampled, as an
-   `aim_entity` is; an `Orbit` centre is read at its authored position,
-   without its track (both proposed in
+   rotation, turning a camera's −Z. A `LookAt` target is read with its
+   track sampled, as an `aim_entity` is; an `Orbit` centre is read at
+   its authored position, without its track (both proposed in
    [rfcs/motion-behaviors.md](../rfcs/motion-behaviors.md)).
 5. For a shot at `t`, sample the camera, every parent and every
    `aim_entity`/`focus_entity` at that same `t`, then apply the 0.3

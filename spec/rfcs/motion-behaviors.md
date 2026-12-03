@@ -6,13 +6,12 @@ schema's field descriptions winning where they speak. The proposed
 normative text is in [the world document](../world.md) ("The motion
 behaviors"); [`conformance/outcomes/behaviors.json`](../../conformance/outcomes/behaviors.json)
 and [`conformance/outcomes/motion.json`](../../conformance/outcomes/motion.json)
-pin it with poses at stated times. Fourteen points are listed under
-"The alternatives (decisions)": the first is decided, and thirteen are
-the maintainer's to decide on this draft, each with a recommendation.
-The text and the numbers follow the recommendations, except the
-orbit's tilt and the camera's facing, which no outcome pins until they
-are decided. It lands as stated under "Landing condition", and not
-before the JS renderer passes the outcomes.
+pin it with poses at stated times. The maintainer decided all fourteen
+points under "The alternatives (decisions)" on 2026-12-03, each as
+recommended; the alternatives and their costs stay below as the
+record, and the text and the numbers follow the decisions. The status
+stays "proposed" until the two implementers sign off, as stated under
+"Landing condition".
 
 ## The problem
 
@@ -145,15 +144,22 @@ toward +Y; about −Y it starts on −Z and turns toward +X.
 
 The basis is not continuous in the axis: where `|a.y|` crosses 0.99,
 an axis about 8.1° off ±Y, `up` switches from +Y to +X and the start
-point jumps by a quarter turn (and, under the recommended tilt, so does
-the line the plane tips about). The Bevy renderer's basis jumps
+point jumps by a quarter turn (and so does the line a tilted plane tips
+about). The Bevy renderer's basis jumps
 elsewhere, where `axis.z` changes sign (decision 4).
 
-`tilt` is decided separately (decision 2). Until then a tilt of 0 is
-the circle above, and the outcomes pin nothing with a non-zero tilt.
+`tilt` tips the plane of the circle, keeping its radius (decision 2):
 
-**At t = 0** the entity is at `c + radius × (right × cos(radians(phase))
-+ forward × sin(radians(phase)))`, wherever it was authored.
+```
+right_tilt = right × cos(radians(tilt)) + a × sin(radians(tilt))
+p(t)       = c + radius × (right_tilt × cos θ + forward × sin θ)
+```
+
+A tilt of 0 is the circle above.
+
+**At t = 0** the entity is at `c + radius × (right_tilt ×
+cos(radians(phase)) + forward × sin(radians(phase)))`, wherever it was
+authored.
 
 **Replaces** the position. Rotation and scale are untouched; an orbit
 does not turn to face its travel.
@@ -228,7 +234,8 @@ on time.
 entity's local **−Z** when it has no aim, so under this rule a camera
 entity with a `look_at`, or on a path with `orient_to_path`, turns its
 back to where it should look. The core text says +Z for every entity;
-whether a camera turns −Z instead is decision 6.
+the extension adds that a camera entity turns its −Z instead, for
+`look_at` and `orient_to_path` alike (decision 6).
 
 **Lights.** The format does not define how a light's `direction`
 relates to its entity's rotation: the schema says only "Direction
@@ -357,9 +364,10 @@ over everything else):
 
 ## The alternatives (decisions)
 
-Each point the maintainer decides on this draft, JS and Swift against
-the Bevy renderer where they differ, with the recommendation the text
-above and the outcomes follow. Decision 1 is taken; 2 to 14 are open.
+Each point the maintainer decided on 2026-12-03, JS and Swift against
+the Bevy renderer where they differ, with the recommendation each was
+offered with. Every recommendation was taken. The alternatives and
+their costs are kept as the record of what was weighed.
 Seventeen of the differences are the Bevy renderer's, in decisions 2 to 9
 and 11 to 14; decision 10 is one all three renderers share against the
 schema's wording.
@@ -367,6 +375,10 @@ schema's wording.
 1. **Closed form, every one** — decided. The JS renderer's stepped
    `path_follow` and `bounce` cannot be seeked and drift with the frame
    rate; Swift and the Bevy renderer already compute both from time.
+
+   **Decided (2026-12-03):** the closed form for all four, as the
+   maintainer's baseline for this draft.
+
 2. **The orbit's `tilt`.** Three readings:
    - *The Y shear* (JS and Swift today):
      `r × sin(radians(tilt)) × cos θ` added to the Y of the position, in
@@ -406,9 +418,12 @@ schema's wording.
    moves every tilted orbit in them, all eighteen gallery orbiters
    among them. Part of this decision is whether that alone calls for a
    major version; this draft recommends not, since the shear was never
-   stated and the Bevy renderer already draws a third shape. The tilted `orbiter_entity` and the `watcher` that aims at
-   it are left out of the outcomes until this is decided; their
-   outcomes follow in the same pull request as the decision.
+   stated and the Bevy renderer already draws a third shape.
+
+   **Decided (2026-12-03):** the true inclination: the orbit plane tips,
+   keeping the radius. No major version for it. The tilted
+   `orbiter_entity` and the `watcher` aiming at it join the outcomes.
+
 3. **A moving centre.** Read the centre's **authored** position (JS and
    Swift; recommended, as the baseline), its pose at `t`, or its pose
    one frame ago (the Bevy renderer). The authored read keeps the orbit
@@ -430,6 +445,10 @@ schema's wording.
    buys the canopy and not the moon. It is a small change in JS and
    Swift. The one-frame-late read is frame-dependent and feeds back when
    two orbits reference each other; it is not a candidate.
+
+   **Decided (2026-12-03):** the centre's authored position: a moving
+   centre is orbited at its authored spot.
+
 4. **The orbit's start.** JS and Swift build the basis above; the Bevy
    renderer takes its maths library's orthonormal pair, starting on its
    `T` and turning toward its `B`. Axis by axis: about +X and +Z the
@@ -450,6 +469,10 @@ schema's wording.
    orbiter authored in the LocalGPT apps moves a quarter turn from its
    saved spot about a Y axis when Bevy follows; the alternative moves
    every orbit in JS, Swift, the website and the gallery instead.
+
+   **Decided (2026-12-03):** the JS and Swift basis: phase 0 at +Z of
+   the centre about a Y axis.
+
 5. **`center` beside `center_point`.** The schema speaks:
    `center_point` is the "Fixed point to orbit around `[x,y,z]` (used
    if `center` is None)", and `center` is "mutually exclusive with
@@ -463,6 +486,11 @@ schema's wording.
    `center_point` only without `center`. It changes one line in JS and
    in Swift, and no outcome, since no conformance world carries a
    dangling reference. In both readings a writer MUST NOT set both.
+
+   **Decided (2026-12-03):** the schema's reading: `center` while it is
+   set, the origin when it does not resolve, and `center_point` only
+   without `center`.
+
 6. **The facing axis, and cameras.** Local +Z toward the target and
    along the path (JS and Swift; recommended: the side a glTF asset
    fronts, and what two shipping renderers and the gallery draw), or
@@ -479,8 +507,13 @@ schema's wording.
    for an entity carrying a camera, `look_at` and `orient_to_path` turn
    local −Z where the core turns +Z. (An `aim_entity` already aims a
    camera at an entity and wins over its rotation; nothing aims a
-   camera along its path.) A camera case joins the outcomes once this
-   is decided.
+   camera along its path.)
+
+   **Decided (2026-12-03):** local +Z for every entity in the core, for
+   `look_at` and `orient_to_path`, and one sentence in the
+   cinematography extension turning a camera entity's −Z instead.
+   `slate_cam` and `dolly_cam` pin the camera case.
+
 7. **The frames `look_at` and `orient_to_path` read, and cycles** (two
    Bevy differences). World origins through posed parents, carried back
    to the parent frame (JS and Swift; recommended), or the parent-local
@@ -507,6 +540,12 @@ schema's wording.
    its maths library's fixed roll on a vertical segment. Neither is
    pinned yet: no oriented path in the outcomes has a turned parent or a
    vertical segment.
+
+   **Decided (2026-12-03):** world origins through the posed parents, a
+   target located with every `look_at` left out, and `orient_to_path`
+   built against world +Y through the parents, nudged when a segment is
+   vertical.
+
 8. **The `loop`'s closing leg.** The schema says "\"loop\" wraps back
    to start", which reads as naturally as a jump back to the first
    waypoint as a walk to it: it does not settle this. Walk back from
@@ -521,6 +560,10 @@ schema's wording.
    Bevy renderer as an open loop — the LocalGPT apps' patrol templates,
    and the 8 m closing side of `conformance/behaviors.json`'s
    `path_loop` — walks a side the Bevy renderer never drew.
+
+   **Decided (2026-12-03):** walk the closing leg back to the first
+   waypoint.
+
 9. **The bounce's start and end.** Dropped from rest at
    `surface_y + height`, relaunching at the first rebound for ever
    (JS and Swift; recommended: the conformance bouncer is authored at
@@ -529,12 +572,20 @@ schema's wording.
    settling for good (the Bevy renderer's evaluator, after about 9.6 s
    with the defaults). Settling is a one-shot, which reads badly for a
    behavior that "runs from load" and for a world opened at a late `t`.
+
+   **Decided (2026-12-03):** dropped from rest at the top, bouncing for
+   ever.
+
 10. **`orient_to_path` "smoothly".** Snap at each corner (all three
     renderers; recommended), or turn smoothly as the schema's
     description says (no renderer does; it would need a turning rate
     the schema does not have). The description changes instead: with
     decision 2, one of the two places this text departs from a word the
     schema states (see "The cost").
+
+    **Decided (2026-12-03):** snap at each corner; the field description
+    changes.
+
 11. **Degenerate paths** (three Bevy differences):
     - *A path of no length.* On `w₀` (JS and Swift; recommended), or
       the behavior does nothing below a length of 0.001 (the Bevy
@@ -548,6 +599,11 @@ schema's wording.
       recommended: the schema says "toward movement direction"), or
       the path's order, travelling backwards (the Bevy renderer; JS
       never returns). Pinned by `pacer`.
+
+    **Decided (2026-12-03):** a path of no length holds the entity on
+    its first waypoint, a negative speed wraps around the path, and a
+    ping-pong faces the way it goes on its return.
+
 12. **Degenerate look-ats** (two Bevy differences):
     - *A target on top of the entity.* Face world +Z when `d` is zero
       (JS and Swift; recommended), or do nothing within 0.01 m (the
@@ -556,6 +612,10 @@ schema's wording.
       three.js's rule; recommended: stated exactly), or a roll fixed by
       the Bevy renderer's maths library. Pinned by `skyward` and
       `downcast`.
+
+    **Decided (2026-12-03):** face world +Z for a target on the entity,
+    and nudge a look straight up or down.
+
 13. **Degenerate bounces** (two Bevy differences):
     - *A damping above 1.* Clamped to 1 (Swift; recommended: the
       schema gives its range as 0.0-1.0), or each bounce higher than
@@ -563,6 +623,10 @@ schema's wording.
       limit).
     - *A gravity of 0 or less.* Held at the top (Swift, and JS at 0;
       recommended), or on the surface (the Bevy renderer).
+
+    **Decided (2026-12-03):** a damping above 1 clamped to 1, and a
+    gravity of 0 or less held at the top.
+
 14. **Precision and non-finite numbers** (one Bevy difference). Double
     precision as a SHOULD, with outcomes whose tolerance a float32
     pipeline meets (recommended), against the Bevy renderer's float32
@@ -570,75 +634,81 @@ schema's wording.
     behavior with a non-finite field SHOULD NOT run; no renderer checks
     today.
 
+    **Decided (2026-12-03):** double precision as a SHOULD, outcomes
+    with a tolerance a float32 pipeline meets, and a behavior with a
+    non-finite field SHOULD NOT run.
+
 ## What each implementation changes
 
-- **The JS reference renderer** (a minor npm release), to pass the
-  outcomes:
+- **The JS reference renderer** (`js/src/render.js`), made in the same
+  branch as the decisions, so that it passes the outcomes:
   - `path_follow` and `bounce` in closed form from `t`; `ping_pong`
     reverses; `once` stops at the last waypoint; a negative speed
-    wraps; `orient_to_path` faces the way it goes, on the way back
-    too, through the parent's posed transform — today it hands
+    wraps; `orient_to_path` faces `σ` times the segment, on the way
+    back too, through the parents' posed rotation — it used to hand
     three.js's world-space `lookAt` a parent-local point, which is
     wrong under a moved or turned parent;
-  - the bounce takes the schema's defaults (3 and 0.7, where it reads
+  - the bounce takes the schema's defaults (3 and 0.7, where it read
     2 and 0.8), keeps `damping` of the energy (rebound speed times
-    √damping, where it multiplies the speed by `damping`), clamps it,
+    √damping, where it multiplied the speed by `damping`), clamps it,
     holds at the top for a gravity of 0 or less, and relaunches as
     above;
-  - `look_at` locates its target at `t` with `look_at`s left out,
-    whatever the entity order, and resets to the rotation the
-    behaviors before it left when its target is gone (today it keeps
-    the last aim, never resetting the rotation);
-  - `orbit` falls back to +Y for an axis of no length (today the
-    entity sits on the centre) and reads `center_point` only without
-    `center` (decision 5);
-  - `bob` normalizes its axis (today the amplitude scales with the
+  - `look_at` locates its target at `t` with every `look_at` left out,
+    whatever the entity order, builds its facing against world +Y
+    through the parents' posed rotation, and starts each frame from the
+    rotation the behaviors before it left (it used to keep the last
+    aim when its target was gone);
+  - `orbit` tips its plane by `tilt` (it used to shear the circle along
+    Y), falls back to +Y for an axis of no length (the entity used to
+    sit on the centre) and reads `center_point` only without `center`;
+  - `bob` normalizes its axis (the amplitude used to scale with the
     axis's length);
-  - a behavior with a non-finite field does not run (a SHOULD);
-  - the comment above the behavior code that calls all eight functions
-    of folded time becomes true.
+  - an ext-cinematography camera turns its −Z for `look_at` and
+    `orient_to_path`;
+  - a behavior with a non-finite field does not run.
   `js/test/motion-outcomes.test.mjs` runs both outcome files against
-  the renderer's behavior code, marked `todo` so CI stays green while
-  it fails: 45 of 91 assertions today (below). This RFC MUST NOT merge
-  before that fix lands and the `todo` comes off.
-- **The Swift package:** passes every outcome here but two, which
-  `swift/Tests/OpenWorldFormatTests/MotionOutcomesTests.swift` skips
-  as known gaps until the first change below lands. It changes in four places, none made in this draft: a look-at target
-  located with `look_at`s left out (today an ancestor's aim counts, and
-  a cycle depends on which member is posed first); `center_point` only
-  without `center` (decision 5); skipping a behavior with a non-finite
-  field (a SHOULD); and the basis line, if the inclination is chosen.
-- **The Bevy renderer** (raised with its maintainers once this is
-  accepted), per the recommendations: the start direction, the tilt,
-  the facing axis, world origins for `look_at`, `orient_to_path` built
+  the renderer's behavior code as the viewer's frame loop ticks it;
+  its `todo` is off.
+- **The Swift package** (`swift/Sources/OpenWorldFormat/Behaviors.swift`),
+  in four places: a look-at target located with every `look_at` left
+  out (an ancestor's aim used to count, and a cycle depended on which
+  member was posed first); `center_point` only without `center`; the
+  tilt's inclination; and a camera entity turning its −Z. It passes
+  every outcome, nothing skipped. A behavior with a non-finite field
+  does not run.
+- **The Bevy renderer** (raised with its maintainers), per the
+  decisions: the start direction, the tilt, the facing axis and the
+  camera's −Z, world origins for `look_at`, `orient_to_path` built
   against world +Y through the parents and nudged when a segment is
-  vertical, the centre read at its
-  authored position, the loop's closing leg, the bounce's start and
-  relaunch; a path of no length on its first waypoint, a negative speed
-  that wraps, the facing on a ping-pong's return; a look-at that aims
-  at a target within 0.01 m and nudges straight up and down; a damping
-  clamped to 1 and a gravity of 0 or less held at the top; double
-  precision (a SHOULD: at least the time and the angles derived from
-  it); skipping non-finite fields (a SHOULD); and `once` landing on the
-  last waypoint (its single-precision path walk can miss the end and
-  put the entity back on the first waypoint).
+  vertical, the centre read at its authored position, the loop's
+  closing leg, the bounce's start and relaunch; a path of no length on
+  its first waypoint, a negative speed that wraps, the facing on a
+  ping-pong's return; a look-at that aims at a target within 0.01 m and
+  nudges straight up and down; a damping clamped to 1 and a gravity of
+  0 or less held at the top; double precision (a SHOULD: at least the
+  time and the angles derived from it); skipping non-finite fields (a
+  SHOULD); and `once` landing on the last waypoint (its
+  single-precision path walk can miss the end and put the entity back
+  on the first waypoint).
 - **Rust, Python, Kotlin:** unchanged. They parse and carry behaviors
   and never pose them. worldwalk on Android draws the world at rest.
-- **ext-cinematography:** step 4 of "Exact track evaluation" now
-  defers to the core's replace and compose, and says a look-at target
-  is read with its track sampled and an orbit centre without it.
+- **ext-cinematography:** step 4 of "Exact track evaluation" defers to
+  the core's replace and compose, and says a look-at target is read
+  with its track sampled and an orbit centre without it; a camera
+  entity turns its −Z for `LookAt` and an oriented `PathFollow`.
 
 ## Field descriptions
 
 The schema is generated from the doc comments on `BehaviorDef` in
-`rust/src/behavior.rs`; four shipped copies follow it. These must
-change once the decisions are taken, and are not changed in this draft:
+`rust/src/behavior.rs`; four shipped copies follow it. The decisions
+are taken; these change, and the schema is regenerated, before the RFC
+is accepted (step 4 of "Landing condition"):
 
 | Field | Today | Should say |
 |---|---|---|
 | `Orbit.center` | "mutually exclusive with `center_point`" | that, and that the centre is its authored position, the origin when it does not resolve |
-| `Orbit.center_point` | "used if `center` is None" | used when `center` is absent (unchanged under the recommendation; under the JS and Swift reading, "absent or does not resolve") |
-| `Orbit.tilt` | "inclination from the axis plane" | the decided reading; under the recommendation, the inclination as constructed above |
+| `Orbit.center_point` | "used if `center` is None" | used when `center` is absent (unchanged in meaning) |
+| `Orbit.tilt` | "inclination from the axis plane" | the inclination as constructed above: the plane tips about `−forward`, keeping the radius |
 | `Orbit.axis` | "(normalized). Default: Y-up." | any length, normalized when read; in the parent frame; where the orbit starts |
 | `LookAt` | "Continuously look at / follow another entity" | turns local +Z toward the target's origin; replaces the rotation |
 | `PathFollow.waypoints` | "Ordered waypoints" | absolute positions in the parent frame |
@@ -658,9 +728,8 @@ and its return (at t = 3.5, the one time where a path that walks its
 first segment again stands elsewhere; at 4, 6 and 7 the two coincide),
 `once` before and after its end, a bounce mid-fall, during its first
 rebound rising and falling, at its apex, late in the cycle and after
-the relaunch, and the orbit about +X backwards. It leaves out
-`orbiter_entity` (tilt 15°) and `watcher` (which aims at it) until the
-tilt is decided.
+the relaunch, the orbit about +X backwards, and `orbiter_entity`,
+tilted 15°, with the `watcher` that aims at it.
 
 [`conformance/motion.json`](../../conformance/motion.json) is a new
 world for the harder cases, and
@@ -678,9 +747,10 @@ ping-pong, forwards and at a negative speed; the look-at target rule —
 `player`, so the barrel is read on the turret's authored rotation, and
 `lead` (orbiting, listed first) and `follower` aiming at each other;
 `tilted_bob`, a bob along `[2, 0, 0]` with a phase on an entity turned
-90°, which moves 0.5 m along the parent's X and not its own; and
-`axisless_orbit`, an orbit about `[0, 0, 0]`, which falls back to
-+Y.
+90°, which moves 0.5 m along the parent's X and not its own;
+`axisless_orbit`, an orbit about `[0, 0, 0]`, which falls back to +Y;
+and two ext-cinematography cameras that turn their −Z, `slate_cam`
+aiming at the moving runner and `dolly_cam` on an oriented loop.
 
 The assertions are two new kinds, defined in
 [`conformance/README.md`](../../conformance/README.md): `posed` and
@@ -691,21 +761,21 @@ triple naming the same rotation passes; positions and scales compare
 component by component. Their tolerance is 1e-4 m (and 1e-4 of scale)
 and 1e-3°: the generator's float32 mode, which rounds the fields, the
 time and every operation to float32, measures a worst error of
-3.0e-6 m and 1.3e-5° over all 91 assertions, so the tolerance leaves a
-float32 renderer a margin of over thirty, while every JS defect below
-is at least 1.8 mm or 2.9° off. The expected numbers come from
+3.0e-6 m and 1.3e-5° over all 103 assertions, so the tolerance leaves
+a float32 renderer a margin of over thirty, while every defect the JS
+renderer had before its fix was at least 1.8 mm or 2.9° off. The expected numbers come from
 [`conformance/outcomes/generate-motion.mjs`](../../conformance/outcomes/generate-motion.mjs),
 an evaluator written from this RFC's formulas, sharing no code with any
 reference; it regenerates both files byte for byte.
 
-The Swift package passes 89 and skips two as known gaps: `spotter` at
-t = 1 and t = 2.5, because Swift does not yet locate a look-at target
-with every `look_at` left out (it reads the barrel on the turned
-turret, 18.7° and 16.5° off). The test fails if either starts to pass,
-so the list comes off with the change. `lead` and `follower` pass in
-both references today; they pin the rule against an order-dependent
-read. The JS renderer's behavior code, ticked at 60 frames a second as
-its frame loop ticks it, fails 45:
+The Swift package and the JS renderer, ticked at 60 frames a second as
+its frame loop ticks it, pass all 103. `lead` and `follower` passed in
+both references before their changes; they pin the rule against an
+order-dependent read. Before its changes the Swift package missed
+`spotter` at t = 1 and t = 2.5 (it read the barrel on the turned turret,
+18.7° and 16.5° off) and drew the tilt as a shear, and the JS renderer
+failed 45 of the 91 assertions there were before the tilt and the
+cameras joined:
 
 - 20 `path_follow` poses: 8 off by the overshoot it drops at each
   waypoint (2 mm to 10 cm); 3 where `ping_pong` walks its first segment
@@ -755,17 +825,18 @@ are listed above, for its maintainers.
 
 Per [CONTRIBUTING](../../CONTRIBUTING.md), two implementers' sign-off:
 
-1. The maintainer decides the thirteen open points above; the text and
-   the outcomes follow each decision, and the tilt's and the camera's
-   outcomes join them.
-2. The JS reference renderer passes both outcome files in CI: the
-   `todo` comes off `js/test/motion-outcomes.test.mjs`. The change MUST
-   NOT merge before then.
-3. A second renderer draws it: the Swift package with its four changes
-   passing the outcomes, drawn by worldwalk on Apple; the Bevy renderer
-   follows through its maintainers.
+1. The maintainer decides the open points — done on 2026-12-03, every
+   recommendation taken; the text and the outcomes follow, the tilt's
+   and the camera's outcomes among them.
+2. The JS reference renderer passes both outcome files in CI: done, the
+   `todo` is off `js/test/motion-outcomes.test.mjs`. The JS
+   implementer's sign-off is still to come.
+3. A second renderer draws it: the Swift package passes the outcomes
+   with its four changes; worldwalk on Apple, which draws with it, picks
+   them up in its own release, and that renderer's sign-off is still to
+   come. The Bevy renderer follows through its maintainers.
 4. The field descriptions change and the schema is regenerated, its
-   shipped copies refreshed.
+   shipped copies refreshed: still to do.
 
 Until then the status reads "proposed", as the pivots RFC read until
 a second renderer drew it.
