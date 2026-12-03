@@ -16,10 +16,12 @@ pub enum BehaviorDef {
     /// Orbit around a center entity or point.
     Orbit {
         /// Entity to orbit around (mutually exclusive with `center_point`).
+        /// The centre is that entity's authored position, or the origin when
+        /// it does not resolve.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         #[cfg_attr(feature = "schema", schemars(extend("x-entity-ref" = "bindable")))]
         center: Option<EntityRef>,
-        /// Fixed point to orbit around `[x,y,z]` (used if `center` is None).
+        /// Fixed point to orbit around `[x,y,z]`, used when `center` is absent.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         center_point: Option<[f32; 3]>,
         /// Orbit radius.
@@ -28,13 +30,16 @@ pub enum BehaviorDef {
         /// Orbital speed in degrees per second.
         #[serde(default = "default_orbit_speed")]
         speed: f32,
-        /// Orbit axis (normalized). Default: Y-up.
+        /// Orbit axis, of any length, normalized when read, in the parent
+        /// frame. Default: Y-up, where the orbit starts on +Z of the centre.
         #[serde(default = "default_y_axis")]
         axis: [f32; 3],
         /// Initial phase angle in degrees.
         #[serde(default)]
         phase: f32,
-        /// Orbit tilt in degrees (inclination from the axis plane).
+        /// Orbit tilt in degrees: the inclination of the plane, which tips
+        /// about −forward (the axis crossed with the start direction),
+        /// keeping the radius.
         #[serde(default)]
         tilt: f32,
     },
@@ -72,7 +77,8 @@ pub enum BehaviorDef {
         #[serde(default)]
         phase: f32,
     },
-    /// Continuously look at / follow another entity.
+    /// Turn the entity's local +Z toward the target entity's origin,
+    /// replacing the rotation.
     LookAt {
         /// Entity to look at.
         #[cfg_attr(feature = "schema", schemars(extend("x-entity-ref" = "bindable")))]
@@ -103,27 +109,30 @@ pub enum BehaviorDef {
     },
     /// Follow a path of waypoints in sequence.
     PathFollow {
-        /// Ordered waypoints `[[x,y,z], ...]`.
+        /// Ordered waypoints `[[x,y,z], ...]`, absolute positions in the parent frame.
         waypoints: Vec<[f32; 3]>,
         /// Movement speed in units per second.
         #[serde(default = "default_path_speed")]
         speed: f32,
-        /// Loop mode: "loop" wraps back to start, "ping_pong" reverses.
+        /// Loop mode: "loop" walks the closing leg back to the first
+        /// waypoint, "ping_pong" reverses at each end, "once" stops at the
+        /// last waypoint.
         #[serde(default = "default_path_mode")]
         mode: PathMode,
-        /// Smoothly interpolate rotation toward movement direction.
+        /// Face the way it goes (local +Z), snapping at each corner.
         #[serde(default)]
         orient_to_path: bool,
     },
     /// Bouncing on a surface with gravity.
     Bounce {
-        /// Height of initial/max bounce.
+        /// The height it is dropped from, above `surface_y`.
         #[serde(default = "default_bounce_height")]
         height: f32,
         /// Gravity acceleration (units/s^2).
         #[serde(default = "default_bounce_gravity")]
         gravity: f32,
-        /// Energy retained per bounce (0.0-1.0).
+        /// Energy retained per bounce, clamped to `0..=1`: a rebound's speed
+        /// keeps √damping.
         #[serde(default = "default_bounce_damping")]
         damping: f32,
         /// Surface Y level to bounce on.
@@ -167,9 +176,12 @@ pub enum BehaviorDef {
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(rename_all = "snake_case")]
 pub enum PathMode {
+    /// Round the waypoints and back along the closing leg to the first.
     #[default]
     Loop,
+    /// To the last waypoint and back, reversing at each end.
     PingPong,
+    /// To the last waypoint, and stays there.
     Once,
 }
 
