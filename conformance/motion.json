@@ -2,7 +2,7 @@
   "version": 3,
   "meta": {
     "name": "conformance-motion",
-    "description": "The motion behaviors' harder cases (spec/rfcs/motion-behaviors.md), beside the plain ones in behaviors.json: a look-at under a turned parent, listed before the moving target it aims at; a look-at a spin then rolls; a spin a look-at overrides; an orbit about a centre that bobs, aiming at it; orbits about +Z backwards, an oblique axis and straight down; a loop run backwards; a path that bounces; a bounce that bobs; a bounce on the schema's defaults; paths of one waypoint and of no length, which stand still; look-ats straight up and straight down at distances other than 1; a ping-pong that faces the way it goes, forwards and at a negative speed; a look-at whose target hangs under a turret that itself aims, and two entities that aim at each other, one orbiting; a bob along a non-unit axis on a turned entity, in the parent frame; and an orbit about an axis of no length. both_centres deliberately sets both center and center_point, which a writer must not do, to pin what a reader does with it: the centre entity wins.",
+    "description": "The motion behaviors' harder cases (spec/rfcs/motion-behaviors.md), beside the plain ones in behaviors.json: a look-at under a turned parent, listed before the moving target it aims at; a look-at a spin then rolls; a spin a look-at overrides; an orbit about a centre that bobs, aiming at it; orbits about +Z backwards, an oblique axis and straight down; a loop run backwards; a path that bounces; a bounce that bobs; a bounce on the schema's defaults; paths of one waypoint and of no length, which stand still; look-ats straight up and straight down at distances other than 1; a ping-pong that faces the way it goes, forwards and at a negative speed; a look-at whose target hangs under a turret that itself aims, and two entities that aim at each other, one orbiting; a bob along a non-unit axis on a turned entity, in the parent frame; an orbit about an axis of no length; and two ext-cinematography cameras, one aiming at a moving target and one on an oriented dolly path, which turn their local -Z where any other entity turns +Z. both_centres deliberately sets both center and center_point, which a writer must not do, to pin what a reader does with it: the centre entity wins.",
     "tags": ["conformance"]
   },
   "environment": {
@@ -131,7 +131,13 @@
     { "id": 32, "name": "axisless_orbit", "transform": { "position": [12.0, 1.0, -4.0] },
       "shape": { "Sphere": { "radius": 0.25 } },
       "material": { "color": [0.4, 0.9, 0.9, 1.0] },
-      "behaviors": [ { "Orbit": { "center_point": [12.0, 1.0, -4.0], "radius": 1.0, "speed": 90.0, "axis": [0.0, 0.0, 0.0] } } ] }
+      "behaviors": [ { "Orbit": { "center_point": [12.0, 1.0, -4.0], "radius": 1.0, "speed": 90.0, "axis": [0.0, 0.0, 0.0] } } ] },
+    { "id": 33, "name": "slate_cam", "transform": { "position": [-14.0, 1.6, 2.0] },
+      "behaviors": [ { "LookAt": { "target": "runner" } } ],
+      "ext-cinematography": { "camera": {} } },
+    { "id": 34, "name": "dolly_cam", "transform": { "position": [-14.0, 1.6, -4.0] },
+      "behaviors": [ { "PathFollow": { "waypoints": [[-14.0, 1.6, -4.0], [-14.0, 1.6, -8.0], [-17.0, 1.6, -8.0]], "speed": 1.5, "mode": "loop", "orient_to_path": true } } ],
+      "ext-cinematography": { "camera": {} } }
   ],
-  "next_entity_id": 33
+  "next_entity_id": 35
 }

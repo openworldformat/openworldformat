@@ -21,7 +21,7 @@ the same scene, within the tolerance the format's conventions allow
 | `cinematography.json` | a set with cameras and shots; the `ext-cinematography` extension's outcomes pair with it |
 | `prism.json` | the `Prism` shape: every side count beside a cylinder for scale, a column, a tile, one on its side ([spec/world.md](../spec/world.md), "The geometry of the shapes") |
 | `h3.json` | the `ext-h3` extension: a terrace pinned to H3 cells, drawn flat by a reader without it; the extension's outcomes pair with it |
-| `motion.json` | the motion behaviors' harder cases: a look-at under a turned parent aiming at a moving target listed after it, behaviors composed in array order, an orbit naming both centres (deliberately against the writer rule, to pin the reader), non-Y orbit axes, negative speeds, bounces on a path and on the defaults, paths too short to follow, vertical look-ats, an oriented ping-pong, look-at targets under an aiming turret and in a mutual pair, a bob along a non-unit axis on a turned entity, an orbit about an axis of no length; its outcomes pair with it |
+| `motion.json` | the motion behaviors' harder cases: a look-at under a turned parent aiming at a moving target listed after it, behaviors composed in array order, an orbit naming both centres (deliberately against the writer rule, to pin the reader), non-Y orbit axes, negative speeds, bounces on a path and on the defaults, paths too short to follow, vertical look-ats, an oriented ping-pong, look-at targets under an aiming turret and in a mutual pair, a bob along a non-unit axis on a turned entity, an orbit about an axis of no length, two ext-cinematography cameras that turn their −Z; its outcomes pair with it |
 
 `assets/textures/` holds the checker and grid textures `textures.json`
 references. Worlds referencing `assets/` are packages in miniature: the
@@ -49,8 +49,7 @@ in `rust/`).
 `outcomes/motion.json` with `motion.json`: the poses of `orbit`,
 `path_follow`, `bounce` and `look_at` at stated times, in closed form
 ([spec/rfcs/motion-behaviors.md](../spec/rfcs/motion-behaviors.md),
-proposed). The tilted orbiter and the watcher aiming at it wait for the
-tilt's decision. Their assertions are two kinds of their own, shaped
+proposed, its decisions taken on 2026-12-03). Their assertions are two kinds of their own, shaped
 like `ext-cinematography`'s `pose` and `origin` but not the same: every
 behavior is applied, and rotations compare as rotations.
 
@@ -64,15 +63,15 @@ factors) and `angle_degrees`; an assertion may carry its own. Absent,
 they are 1e-4 and 1e-3. A float32 pipeline meets them: the generator
 below, rounding the fields, the time and every operation to float32,
 measures a worst error of 3.0e-6 m and 1.3e-5° over every assertion,
-while the smallest error of the JS renderer's known defects is 1.8 mm.
+while the smallest error of the defects the JS renderer had before its
+fix was 1.8 mm.
 `outcomes/generate-motion.mjs` writes both files, the same bytes every
 run, from an evaluator written from the RFC's formulas
 (`node conformance/outcomes/generate-motion.mjs`; `--check` fails if a
 file is stale, `--f32` prints the float32 measurement). The Swift
-package runs them (`swift test`), skipping two `spotter` poses as known
-gaps until it follows the look-at target rule; the JS renderer runs
-them as a `todo` (`js/test/motion-outcomes.test.mjs`) until its
-behaviors are fixed.
+package runs them (`swift test`), and so does the JS renderer
+(`js/test/motion-outcomes.test.mjs`, ticking its behaviors as the
+viewer's frame loop does); both pass every one.
 
 `geometry/shapes.json` is the geometry parity fixture
 ([spec/world.md](../spec/world.md), "The geometry of the shapes"): for
