@@ -16,17 +16,29 @@
 //! 3. **Read strictly** — no key the format would drop.
 //! 4. **Apply** — to the trial.
 //!
+//! Before the bind, every asset reference the op itself sends
+//! ([`walk_op_assets`], `RemoveAudioEmitter`'s undo record exempt) must
+//! be a safe path relative to `assets/`, not prefixed with `assets/`,
+//! with a recorded mesh `sha256` in digest form that a hash-named path
+//! agrees with (spec/package.md, "Verifying"). A claimed `sha256` with a
+//! `sha256:` prefix or in upper case is normalised to the bare lowercase
+//! digest first, and committed so. References the document already
+//! holds are not checked here: they are a verifying reader's to report.
+//!
 //! A structural failure at any step refuses the whole batch. The world
 //! the batch makes is then validated: budget limits (an entity's extent,
 //! a chunk's entity or triangle count, an entity's behavior or
 //! modulation count) are this authority's policy, not the format's, so
 //! they come back on the result as warnings and never refuse a batch.
-//! Asset files are the host's: the crate does no I/O.
+//! Asset files are the host's: the crate does no I/O, so storing a
+//! hash-named copy and checking bytes against a name stay with it.
 
 use std::collections::BTreeMap;
 
 use serde_json::{Value, json};
 
+use crate::asset::{AssetError, is_digest, normalize_digest};
+use crate::asset_refs::walk_op_assets;
 use crate::doc::WorldDoc;
 use crate::entity_refs::{EntityRefKind, EntityRefScope, refs_of, refs_of_kind, walk_ref_path};
 use crate::history::EditOp;
@@ -120,6 +132,9 @@ struct State {
 
 impl State {
     fn op(&mut self, mut raw: Value) -> Result<EditOp, String> {
+        // The asset references the op itself sends, before the merge
+        // folds in references the document already holds.
+        validate_assets(&mut raw)?;
         self.bind(&mut raw)?;
         validate_tracks(&raw)?;
         let mut op: EditOp = serde_json::from_value(raw.clone()).map_err(|e| e.to_string())?;
@@ -313,6 +328,40 @@ fn validate_tracks(raw: &Value) -> Result<(), String> {
         }
         _ => Ok(()),
     }
+}
+
+/// Every asset reference the op itself sends, checked without its file
+/// (spec/package.md, "Verifying"): run on the raw op before the merge, so
+/// a reference the document already holds — left to a verifying reader —
+/// never blocks an edit that does not send it. `RemoveAudioEmitter`'s
+/// carried `audio` is an undo record the fold ignores, so it is exempt. A
+/// claimed `sha256` is normalised first (an authority MAY, and stores the
+/// normalised form); a malformed one is reported at its own pointer.
+fn validate_assets(raw: &mut Value) -> Result<(), String> {
+    walk_op_assets(raw, |mut reference| {
+        if reference.pointer.contains("/RemoveAudioEmitter/") {
+            return Ok(());
+        }
+        let normalized = match reference.sha256() {
+            Ok(Some(claim)) if !is_digest(claim) => normalize_digest(claim),
+            _ => None,
+        };
+        if let Some(digest) = normalized {
+            reference.set_sha256(digest);
+        }
+        match (reference.check(), reference.field.sha256) {
+            (Ok(()), _) => Ok(()),
+            // A malformed record is the sha256 field's fault, not the path's.
+            (Err(error @ AssetError::NotADigest(_)), Some(key)) => {
+                let parent = reference
+                    .pointer
+                    .rsplit_once('/')
+                    .map_or("", |(parent, _)| parent);
+                Err(format!("{parent}/{key}: {error}"))
+            }
+            (Err(error), _) => Err(format!("{}: {error}", reference.pointer)),
+        }
+    })
 }
 
 fn validate_entity_track(entity: Option<&Value>) -> Result<(), String> {

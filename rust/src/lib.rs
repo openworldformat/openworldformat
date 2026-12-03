@@ -32,6 +32,7 @@
 
 // ---- The document (L0): types and edits ----
 pub mod asset;
+pub mod asset_refs;
 pub mod audio;
 pub mod avatar;
 pub mod behavior;
@@ -70,7 +71,15 @@ pub mod strict;
 
 // The document's data model, at the root the way the format's readers
 // expect it (mirrors the npm and PyPI packages' flat surface).
-pub use asset::{MeshAssetRef, NodeOverride};
+pub use asset::{
+    AssetError, MeshAssetRef, NodeOverride, PathRule, check_asset, check_asset_path,
+    check_reference, check_stored, check_stored_bytes, content_address, is_digest,
+    normalize_digest, stored_name,
+};
+pub use asset_refs::{
+    ASSET_REFS, AssetKind, AssetRef, AssetRefField, AssetRefMut, AssetRefScope, asset_refs,
+    walk_manifest_assets, walk_op_assets,
+};
 pub use audio::{AudioDef, AudioKind, AudioSource, FilterType, Rolloff, WaveformType};
 pub use authoring::{Ingested, Refused, ingest, merge_patch};
 pub use avatar::{AvatarDef, PointOfView};
@@ -81,7 +90,7 @@ pub use entity::{EntityPatch, WorldEntity, WorldTransform, values_close};
 pub use entity_refs::{ENTITY_REFS, EntityRefField, EntityRefKind, EntityRefScope};
 pub use ext_h3::{EXT_H3_KEY, ExtH3Frame, ExtH3Placement, LatLng};
 pub use ext_provenance::{EXT_PROVENANCE_FIELDS, EXT_PROVENANCE_KEY, ExtProvenance};
-pub use hash::{sha256, sha256_hex};
+pub use hash::{Sha256, sha256, sha256_hex};
 pub use history::{AmbienceLayerDef, EditHistory, EditOp, WorldEdit};
 pub use identity::{CreationId, EntityId, EntityName, EntityRef, MAX_ENTITY_ID};
 pub use instance::{
