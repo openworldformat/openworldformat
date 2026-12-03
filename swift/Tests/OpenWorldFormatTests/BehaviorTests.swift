@@ -360,7 +360,10 @@ final class BehaviorTests: XCTestCase {
     func testABehaviorWithANonFiniteFieldDoesNotRun() throws {
         // A reader may parse an out-of-range literal as infinity; such a
         // behavior does not run, and the pose stays as the behaviors before
-        // it left it (spec/world.md "The motion behaviors").
+        // it left it (spec/world.md "The motion behaviors"). This package
+        // never reads one from a document: Foundation's JSONDecoder refuses
+        // a literal like 1e400, so parseManifest rejects the whole world.
+        // The guard is for in-memory values, built here by hand.
         let bob = Behavior.bob(axis: SIMD3(0, 1, 0), amplitude: .infinity, frequency: 0.5, phase: 0)
         XCTAssertFalse(bob.isFinite)
         XCTAssertTrue(Behavior.bob(axis: SIMD3(0, 1, 0), amplitude: 1, frequency: 0.5, phase: 0).isFinite)

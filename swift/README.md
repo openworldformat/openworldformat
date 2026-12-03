@@ -158,8 +158,12 @@ when the schema changes. (The entity-reference list,
   tips the orbit plane, a look-at target is located with every look_at
   left out, `center_point` counts only without `center`, a camera
   entity turns its −Z, and a behavior with a non-finite field does not
-  run. `MotionOutcomesTests` holds the package to every numeric
-  outcome.
+  run. That last guards in-memory values only: Foundation's
+  `JSONDecoder` refuses an out-of-range literal such as `1e400`, so
+  `parseManifest` rejects a document holding one, where the JS renderer
+  reads infinity and skips that one behavior. `MotionOutcomesTests`
+  holds the package to every numeric outcome, the ext-cinematography
+  cameras' among them.
 - **The draw rules a renderer needs typed** — `drawnAlphaMode` (a
   colour below 1 with no `alpha_mode` draws blended; spec/world.md
   "Conventions"), `unlit`, `reflectance`, and a spot light's
