@@ -19,7 +19,7 @@ too, with the same entity counts pinned in its tests.
 ```swift
 // Package.swift
 dependencies: [
-    .package(url: "https://github.com/openworldformat/openworldformat", from: "0.5.0")
+    .package(url: "https://github.com/openworldformat/openworldformat", from: "0.6.0")
 ],
 targets: [
     .target(name: "YourTarget", dependencies: [
