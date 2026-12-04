@@ -29,6 +29,7 @@ pub const REGISTERED_EXTENSIONS: &[&str] = &[
     "ext-provenance",
     "ext-h3",
     "ext-game",
+    "ext-npc",
 ];
 
 /// The keys a manifest's top level may carry (schema v3, post-pruning:

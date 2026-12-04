@@ -162,17 +162,19 @@ those shapes rather than more shapes, so the prism is not a one-off.
   `world.schema.json` in the generated core.
 - The **extension registry** holds two experimental extensions,
   [`ext-physics`](extensions/physics.md) and
-  [`ext-cinematography`](extensions/cinematography.md), and five
-  proposed ones:
-  [`ext-strict-determinism`](extensions/strict-determinism.md),
+  [`ext-cinematography`](extensions/cinematography.md), and six proposed
+  ones: [`ext-strict-determinism`](extensions/strict-determinism.md),
   [`ext-visibility`](extensions/visibility.md),
   [`ext-provenance`](extensions/provenance.md),
-  [`ext-h3`](extensions/h3.md) and [`ext-game`](extensions/game.md),
-  which makes a board or tick game a log of moves under named rule
-  sets ([`rfcs/ext-game.md`](rfcs/ext-game.md)). A proposed extension
-  reserves its name; it becomes experimental with a reference
-  implementation and conformance cases, and leaves experimental when a
-  producer ships a package using it.
+  [`ext-h3`](extensions/h3.md), [`ext-game`](extensions/game.md), which
+  makes a board or tick game a log of moves under named rule sets
+  ([`rfcs/ext-game.md`](rfcs/ext-game.md)), and
+  [`ext-npc`](extensions/npc.md), which marks an entity as a non-player
+  character and holds its walk and its dialogue
+  ([`rfcs/ext-npc.md`](rfcs/ext-npc.md), its decisions taken on
+  2026-12-04). A proposed extension reserves its name; it becomes
+  experimental with a reference implementation and conformance cases,
+  and leaves experimental when a producer ships a package using it.
 - Branching histories are specified and implemented in the reference
   fold ([rfcs/branching-histories.md](rfcs/branching-histories.md));
   [`examples/speedrun-fork`](../examples/speedrun-fork/) is the first

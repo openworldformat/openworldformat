@@ -104,6 +104,7 @@ REGISTERED_EXTENSIONS = (
     "ext-provenance",
     "ext-h3",
     "ext-game",
+    "ext-npc",
 )
 
 #: The edit kinds in the spec's own order — the order error messages

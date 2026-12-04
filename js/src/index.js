@@ -51,6 +51,7 @@ export const REGISTERED_EXTENSIONS = [
   "ext-provenance",
   "ext-h3",
   "ext-game",
+  "ext-npc",
 ];
 
 // ---------------------------------------------------------------------------
