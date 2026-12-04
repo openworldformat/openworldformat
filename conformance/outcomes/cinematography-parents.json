@@ -1,0 +1,12 @@
+{
+  "comment": "Outcome assertions for conformance/cinematography-parents.json, ext-cinematography cases proposed for 0.5 by spec/rfcs/camera-parents.md (not 0.3 or 0.4 cases): an unaimed camera looks down its own -Z composed through its parents' rotations, and a parent's scale never turns, skews or mirrors the view. The kinds are the 0.3 static ones of outcomes/cinematography.json, so every camera evaluator runs them. cam_r, on a rig turned 90 degrees, centres ahead_r and not local_r, which its local rotation alone would look at; cam_m, on a parent turned 30 degrees and mirrored, centres ahead_m and frames neither local_m (its local rotation alone, 30 degrees off) nor mirror_m (the view mirrored through the scale, 40 degrees off); cam_q, on a parent stretched along X, centres ahead_q, which a view pushed through the scale puts 18.4 degrees off, still inside the frame. A renderer without the extension skips this file.",
+  "world": "conformance/cinematography-parents.json",
+  "expect": [
+    { "centred": { "camera": "cam_r", "entity": "ahead_r", "tolerance": 0.001 } },
+    { "out_of_frame": { "camera": "cam_r", "entity": "local_r" } },
+    { "centred": { "camera": "cam_m", "entity": "ahead_m", "tolerance": 0.001 } },
+    { "out_of_frame": { "camera": "cam_m", "entity": "local_m" } },
+    { "out_of_frame": { "camera": "cam_m", "entity": "mirror_m" } },
+    { "centred": { "camera": "cam_q", "entity": "ahead_q", "tolerance": 0.001 } }
+  ]
+}
