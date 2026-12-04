@@ -11,8 +11,10 @@
 //!   and the normative crop math (Unreal's crop-to-aspect rule written
 //!   out: cropping never widens the frame past the sensor, it trims);
 //! - [`view_of`] / [`view_in`] / [`project`] — the aim look-at (+Y up,
-//!   else the entity's local −Z) and a pinhole projection, so "is it in
-//!   frame" is a predicate; `view_in` resolves `aim_entity` in a world;
+//!   else the entity's −Z, which `view_in` composes through its parents'
+//!   rotations as proposed for extension 0.5) and a pinhole projection,
+//!   so "is it in frame" is a predicate; `view_in` resolves `aim_entity`
+//!   in a world;
 //! - [`world_origin`] — an entity's origin composed through its
 //!   parents, the point every assertion projects and the point
 //!   `aim_entity` and `focus_entity` resolve to ([`aim_point_of`],
@@ -582,7 +584,9 @@ pub struct CameraComponent {
     #[cfg_attr(feature = "schema", schemars(schema_with = "positive_number_schema"))]
     pub squeeze: f64,
     /// Look at this world point, +Y up; absent looks down the entity's
-    /// local −Z (the glTF / three.js / Bevy convention).
+    /// −Z (the glTF / three.js / Bevy convention): local in 0.4, and
+    /// composed through its parents' rotations, as its origin is, as
+    /// proposed for 0.5 (spec/rfcs/camera-parents.md).
     pub aim: Option<[f64; 3]>,
     /// Look at this entity's origin, over `aim`, while it exists — an
     /// entity reference: the id in a document, a name at intake (bound
@@ -949,7 +953,7 @@ pub fn world_origin(entity: &wt::WorldEntity, manifest: &wt::WorldManifest) -> [
 
 /// The point a camera aims at: `aim_entity`'s world origin while that
 /// entity exists in the world, else `aim`, else `None` (the camera
-/// looks down its local −Z).
+/// looks down its −Z composed through its parents — see [`view_in`]).
 pub fn aim_point_of(camera: &CameraComponent, manifest: &wt::WorldManifest) -> Option<[f64; 3]> {
     if let Some(target) = camera
         .aim_entity
@@ -985,29 +989,64 @@ pub fn focus_distance_of(
 
 /// A camera's view from its own transform alone: with `aim`, the camera
 /// looks at the world point, +Y up; without it, it looks down the
-/// entity's local −Z, its frame carried by the entity's rotation. An
-/// `aim_entity` needs the world to resolve — see [`view_in`].
+/// entity's local −Z, its frame carried by the entity's own rotation.
+/// With no world there are no parents: this view stays local, and is
+/// the view in a world only for an unparented camera. An `aim_entity`
+/// and the parents need the world to resolve — see [`view_in`].
 pub fn view_of(entity: &wt::WorldEntity, camera: &CameraComponent) -> CameraView {
     let position: [f64; 3] = entity.transform.position.map(|p| p as f64);
-    view_from(entity, position, camera.aim)
+    view_from(position, camera.aim, |v| {
+        rotate_intrinsic_xyz(v, entity.transform.rotation_degrees.map(|r| r as f64))
+    })
 }
 
 /// A camera's view in a world: the camera stands at its world origin
 /// and looks at its aim point — `aim_entity`'s origin while that entity
-/// exists, else `aim` — +Y up; with neither, down its local −Z.
+/// exists, else `aim` — +Y up; with neither, down its own −Z composed
+/// through the rotations of its parents, from the root down, as its
+/// origin is (proposed for ext-cinematography 0.5,
+/// spec/rfcs/camera-parents.md). Orientation takes the parents'
+/// rotations only: a parent's scale, negative or non-uniform included,
+/// moves the origin and never turns, skews or mirrors the view. On a
+/// manifest from [`sample_world_at`] every parent is sampled at that
+/// time, so a camera on a tracked rig turns with the rig.
 pub fn view_in(
     entity: &wt::WorldEntity,
     camera: &CameraComponent,
     manifest: &wt::WorldManifest,
 ) -> CameraView {
     view_from(
-        entity,
         world_origin(entity, manifest),
         aim_point_of(camera, manifest),
+        |v| world_rotate(v, entity, manifest),
     )
 }
 
-fn view_from(entity: &wt::WorldEntity, position: [f64; 3], aim: Option<[f64; 3]>) -> CameraView {
+/// Turn a direction by an entity's rotation composed through its
+/// parents' rotations (the world rotation `R_root·…·R_parent·R_entity`),
+/// scale left out. A parent the world doesn't hold ends the chain, as in
+/// [`world_origin`].
+fn world_rotate(v: [f64; 3], entity: &wt::WorldEntity, manifest: &wt::WorldManifest) -> [f64; 3] {
+    let mut v = rotate_intrinsic_xyz(v, entity.transform.rotation_degrees.map(|r| r as f64));
+    let mut current = entity;
+    for _ in 0..4096 {
+        let Some(parent_id) = current.parent else {
+            break;
+        };
+        let Some(parent) = manifest.entities.iter().find(|e| e.id == parent_id) else {
+            break;
+        };
+        v = rotate_intrinsic_xyz(v, parent.transform.rotation_degrees.map(|r| r as f64));
+        current = parent;
+    }
+    v
+}
+
+fn view_from(
+    position: [f64; 3],
+    aim: Option<[f64; 3]>,
+    rotate: impl Fn([f64; 3]) -> [f64; 3],
+) -> CameraView {
     if let Some(aim) = aim {
         let forward = norm(sub(aim, position));
         let right = norm(cross(forward, [0.0, 1.0, 0.0]));
@@ -1019,12 +1058,11 @@ fn view_from(entity: &wt::WorldEntity, position: [f64; 3], aim: Option<[f64; 3]>
             up,
         };
     }
-    let rotation: [f64; 3] = entity.transform.rotation_degrees.map(|r| r as f64);
     CameraView {
         position,
-        forward: rotate_intrinsic_xyz([0.0, 0.0, -1.0], rotation),
-        right: rotate_intrinsic_xyz([1.0, 0.0, 0.0], rotation),
-        up: rotate_intrinsic_xyz([0.0, 1.0, 0.0], rotation),
+        forward: rotate([0.0, 0.0, -1.0]),
+        right: rotate([1.0, 0.0, 0.0]),
+        up: rotate([0.0, 1.0, 0.0]),
     }
 }
 
@@ -1700,7 +1738,7 @@ mod tests {
     }
 
     #[test]
-    fn view_of_looks_at_the_aim_with_plus_y_up_else_down_the_local_minus_z() {
+    fn view_of_looks_at_the_aim_with_plus_y_up_else_down_its_own_minus_z() {
         let manifest = cinema_world();
         let wide = view_of(
             by_name(&manifest, "1A"),
@@ -1713,8 +1751,8 @@ mod tests {
         assert!(wide.forward[0].abs() < 1e-9 && wide.forward[2] < 0.0 && wide.forward[1] < 0.0);
         assert!(wide.up[1].abs() > 0.9); // +Y up
 
-        // No aim: local −Z carried by the entity's rotation. A camera
-        // yawed 90° right (intrinsic XYZ) looks down −X.
+        // No aim and no world: −Z carried by the entity's own rotation.
+        // A camera yawed 90° right (intrinsic XYZ) looks down −X.
         let mut turned_entity = entity(9, "t", serde_json::json!({"camera": {}}));
         turned_entity.transform.rotation_degrees = [0.0, 90.0, 0.0];
         let turned = view_of(
@@ -1812,6 +1850,76 @@ mod tests {
             (view.forward[2] + 1.0).abs() < 1e-9,
             "looks down −Z at the aim point"
         );
+    }
+
+    #[test]
+    fn view_in_turns_an_unaimed_camera_with_its_parents_rotations_not_their_scale() {
+        // Proposed for 0.5 (spec/rfcs/camera-parents.md): a rig turned 90°
+        // carries its child camera's −Z with it, as it carries its origin.
+        let mut world = WorldManifest::new("t");
+        let mut rig = WorldEntity::new(1, "rig");
+        rig.transform.rotation_degrees = [0.0, 90.0, 0.0];
+        let mut cam = entity(2, "cam", serde_json::json!({"camera": {}}));
+        cam.parent = Some(crate::EntityId(1));
+        world.entities.push(rig);
+        world.entities.push(cam.clone());
+        let camera = CameraComponent::of(&cam).unwrap();
+        let view = view_in(&cam, &camera, &world);
+        assert!((view.forward[0] + 1.0).abs() < 1e-9 && view.forward[2].abs() < 1e-9);
+        assert!((view.right[2] + 1.0).abs() < 1e-9 && (view.up[1] - 1.0).abs() < 1e-9);
+        // Without the world there are no parents: view_of stays local.
+        assert!((view_of(&cam, &camera).forward[2] + 1.0).abs() < 1e-9);
+        // A mirroring scale on the rig moves the origin, never the view:
+        // the frame stays right-handed, right = forward × up.
+        world.entities[0].transform.scale = [-1.0, 2.0, 1.0];
+        let mirrored = view_in(&cam, &camera, &world);
+        for i in 0..3 {
+            assert!((mirrored.forward[i] - view.forward[i]).abs() < 1e-9);
+            assert!((mirrored.up[i] - view.up[i]).abs() < 1e-9);
+        }
+        let handed = cross(mirrored.forward, mirrored.up);
+        for (h, r) in handed.iter().zip(mirrored.right) {
+            assert!((h - r).abs() < 1e-9);
+        }
+    }
+
+    #[test]
+    fn view_in_stops_at_a_missing_parent_and_returns_on_a_cycle_as_world_origin_does() {
+        // The rig's own parent (99) is not in the world: the chain ends
+        // there, the camera still turned by its own tilt and the rig's pan.
+        let mut world = WorldManifest::new("t");
+        let mut rig = WorldEntity::new(1, "rig");
+        rig.transform.rotation_degrees = [0.0, 90.0, 0.0];
+        rig.parent = Some(crate::EntityId(99));
+        let mut cam = entity(2, "cam", serde_json::json!({"camera": {}}));
+        cam.parent = Some(crate::EntityId(1));
+        cam.transform.rotation_degrees = [-10.0, 0.0, 0.0];
+        world.entities.push(rig);
+        world.entities.push(cam.clone());
+        let camera = CameraComponent::of(&cam).unwrap();
+        let view = view_in(&cam, &camera, &world);
+        let expected = [-0.984807753012208, -0.17364817766693033, 0.0];
+        for (got, want) in view.forward.iter().zip(expected) {
+            assert!((got - want).abs() < 1e-6, "{:?}", view.forward);
+        }
+        // A two-entity parent cycle: the chain runs 4096 parent steps and
+        // returns, as world_origin does — 4096 quarter-turns are whole
+        // turns, so the camera looks down its own −Z.
+        let mut world = WorldManifest::new("t");
+        for (id, parent) in [(1, 2), (2, 1)] {
+            let mut e = WorldEntity::new(id, if id == 1 { "a" } else { "b" });
+            e.transform.rotation_degrees = [0.0, 90.0, 0.0];
+            e.parent = Some(crate::EntityId(parent));
+            world.entities.push(e);
+        }
+        let mut cam = entity(3, "cam", serde_json::json!({"camera": {}}));
+        cam.parent = Some(crate::EntityId(1));
+        world.entities.push(cam.clone());
+        let view = view_in(&cam, &camera, &world);
+        for (got, want) in view.forward.iter().zip([0.0, 0.0, -1.0]) {
+            assert!((got - want).abs() < 1e-9, "{:?}", view.forward);
+        }
+        assert!(world_origin(&cam, &world).iter().all(|v| v.is_finite()));
     }
 
     #[test]
