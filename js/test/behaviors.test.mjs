@@ -166,3 +166,164 @@ test('a bob adds to what the behaviors before it left, so a wheel can bob on its
   near(frame(alone, 1).position, new THREE.Vector3(2, 3.5, 4));
   near(frame(alone, 3).position, new THREE.Vector3(2, 2.5, 4));
 });
+
+test('a behavior with a non-finite field does not run', () => {
+  // JSON.parse reads an out-of-range literal as Infinity (spec/world.md
+  // "The motion behaviors": the pose stays as the behaviors before it left it).
+  const rec = record([1, 2, 3]);
+  assert.equal(makeBehavior(JSON.parse('{"Bob": {"amplitude": 1e400}}'), rec, new Map(), new Map()), null);
+  assert.equal(makeBehavior(JSON.parse('{"Orbit": {"center_point": [0, -1e999, 0]}}'), rec, new Map(), new Map()), null);
+  assert.ok(makeBehavior({ Bob: { amplitude: 1 } }, rec, new Map(), new Map()));
+});
+
+test('a bounce that barely loses height is posed at once, however far into the loop', async () => {
+  const { bounceHeight } = await import('../src/render.js');
+  // Within about 1e-15 of 1 the rebound count passes 2^53, where a step
+  // of one rounds away: the estimate's nudges are bounded, so it returns.
+  for (const damping of [0.9999, 0.99999999, 0.9999999999999999, 1 - 2 ** -51]) {
+    const started = performance.now();
+    for (const t of [0.5, 10, 1e3, 1e6]) {
+      const y = bounceHeight(2, 9.81, damping, 0, t);
+      assert.ok(Number.isFinite(y) && y >= 0 && y <= 2, `damping ${damping} at ${t}: ${y}`);
+    }
+    assert.ok(performance.now() - started < 50, `damping ${damping} took ${performance.now() - started} ms`);
+  }
+  // Exactly 1 never loses height: the drop repeats from the top.
+  const unit = 2 * Math.sqrt(2 * 9.81 * 2) / 9.81;
+  assert.ok(Math.abs(bounceHeight(2, 9.81, 1, 0, Math.sqrt(4 / 9.81) + unit * 7 + unit / 2) - 2) < 1e-9);
+});
+
+/** An orbiter about entity 1, with the viewer's lookup maps it reads each tick. */
+function orbiting(centre) {
+  const byName = new Map();
+  const byId = new Map();
+  if (centre) { byName.set('hub', centre); byId.set('1', centre); }
+  const moon = record([0, 0, 0]);
+  const fn = makeBehavior({ Orbit: { center: 1, radius: 2, speed: 0 } }, moon, byName, byId);
+  moon.behaviors.push(fn);
+  return { moon, byName, byId };
+}
+
+test('an orbit reads its centre each tick: moved, deleted, or spawned after the orbiter', () => {
+  const hub = record([0, 0, 0]);
+  const { moon, byName, byId } = orbiting(hub);
+  // It starts at +Z of its centre (spec/world.md, Orbit).
+  const firstSpot = frame(moon, 0).position.clone();
+  near(firstSpot, new THREE.Vector3(0, 0, 2));
+  // A ModifyEntity moves the hub's authored position: the moon follows.
+  hub.base.position.set(10, 0, 0);
+  near(frame(moon, 0).position, firstSpot.clone().add(new THREE.Vector3(10, 0, 0)));
+  // A DeleteEntity of the hub: the centre no longer resolves, so the origin.
+  byName.delete('hub'); byId.delete('1');
+  near(frame(moon, 0).position, firstSpot);
+  // A hub spawned after the moon is picked up.
+  const late = record([0, 5, 0]);
+  byId.set('1', late);
+  near(frame(moon, 0).position, firstSpot.clone().add(new THREE.Vector3(0, 5, 0)));
+});
+
+test('an orbit whose centre is never there circles the origin; a wrong-typed centre reads as absent', () => {
+  const { moon } = orbiting(null);
+  const spot = frame(moon, 0).position.clone();
+  near(spot, new THREE.Vector3(spot.x, 0, spot.z));
+  assert.ok(Math.abs(spot.length() - 2) < 1e-9);
+  const rec = record([0, 0, 0]);
+  rec.behaviors.push(makeBehavior({ Orbit: { center: [1], center_point: [3, 0, 0], radius: 2, speed: 0 } }, rec, new Map(), new Map()));
+  near(frame(rec, 0).position, spot.clone().add(new THREE.Vector3(3, 0, 0)));
+});
+
+test('a look-at through a loop of parents is cut, not followed', async () => {
+  const { poseContext } = await import('../src/render.js');
+  const byName = new Map();
+  const byId = new Map();
+  const [a, b, eye] = [record([0, 0, -3]), record([0, 0, -1]), record([0, 0, 0])];
+  a.def = { id: 1, parent: 2 };
+  b.def = { id: 2, parent: 1 };
+  eye.def = { id: 3, parent: 1 };
+  for (const rec of [a, b, eye]) byId.set(String(rec.def.id), rec);
+  for (const rec of [a, b]) rec.behaviors.push(makeBehavior({ LookAt: { target: 3 } }, rec, byName, byId));
+  eye.behaviors.push(makeBehavior({ LookAt: { target: 1 } }, eye, byName, byId));
+  const ctx = poseContext();
+  for (const rec of [a, b, eye]) for (const fn of rec.behaviors) fn(1 / 60, 0, ctx);
+  for (const rec of [a, b, eye]) {
+    assert.ok(rec.object.quaternion.toArray().every(Number.isFinite), 'a finite rotation');
+  }
+});
+
+test('a path_follow whose mode is not one it knows walks the loop, closing leg and all', () => {
+  const path = { waypoints: [[0, 0, 0], [4, 0, 0], [4, 0, 3]], speed: 2 };
+  const typo = attach(record([0, 0, 0]), { PathFollow: { ...path, mode: 'pingpong' } });
+  const loop = attach(record([0, 0, 0]), { PathFollow: { ...path, mode: 'loop' } });
+  for (const t of [1, 3, 5.1]) near(frame(typo, t).position, frame(loop, t).position.clone());
+});
+
+test('only an object counts as a camera: an array does not turn the entity\'s -Z', () => {
+  const byName = new Map();
+  const byId = new Map();
+  const floor = record([0, 0, 0]);
+  floor.def = { id: 1 };
+  byId.set('1', floor);
+  const turned = (camera) => {
+    const rec = record([0, 0, 5]);
+    rec.def = { id: 2, 'ext-cinematography': { camera } };
+    rec.behaviors.push(makeBehavior({ LookAt: { target: 1 } }, rec, byName, byId));
+    return new THREE.Vector3(0, 0, 1).applyQuaternion(frame(rec, 0).quaternion);
+  };
+  near(turned([]), new THREE.Vector3(0, 0, -1));
+  near(turned({}), new THREE.Vector3(0, 0, 1));
+});
+
+/** The bounce rebound by rebound, its times summed with Neumaier
+ *  compensation: the text's definition, to hold the closed form to. */
+function bounceBySum(h, g, damping, t) {
+  const v0 = Math.sqrt(2 * g * h), fall = v0 / g, r = Math.sqrt(damping);
+  if (t < fall) return h - (g * t * t) / 2;
+  const tau = t - fall;
+  let sum = 0, c = 0;
+  for (let k = 1; ; k++) {
+    const v = v0 * r ** k, span = (2 * v) / g;
+    const total = sum + c;
+    if (total + span > tau) { const local = tau - total; return Math.max(0, v * local - (g * local * local) / 2); }
+    const y = sum + span;
+    c += Math.abs(sum) >= Math.abs(span) ? (sum - y) + span : (span - y) + sum;
+    sum = y;
+  }
+}
+
+test('a bounce a hair under damping 1 keeps to the rebound-by-rebound sum', async () => {
+  const { bounceHeight } = await import('../src/render.js');
+  const damping = 1 - 1e-11;
+  let worst = 0;
+  for (let t = 1; t < 6000; t += 37.3) worst = Math.max(worst, Math.abs(bounceHeight(3, 9.8, damping, 0, t) - bounceBySum(3, 9.8, damping, t)));
+  assert.ok(worst < 1e-6, `worst ${worst} m from the summed rebounds`);
+});
+
+test('a numeric field that is not a number reads as absent and takes its default', () => {
+  for (const damping of ['abc', {}, null, [0.5]]) {
+    const odd = attach(record([0, 0, 0]), { Bounce: { damping } });
+    const plain = attach(record([0, 0, 0]), { Bounce: {} });
+    for (const t of [0.5, 2, 5]) near(frame(odd, t).position, frame(plain, t).position.clone());
+  }
+  const odd = attach(record([0, 0, 0]), { Orbit: { radius: '3', speed: true } });
+  const plain = attach(record([0, 0, 0]), { Orbit: {} });
+  near(frame(odd, 1.5).position, frame(plain, 1.5).position.clone());
+});
+
+test('a 2000-deep chain of oriented paths, deepest listed first, poses without exhausting the stack', async () => {
+  const { poseContext } = await import('../src/render.js');
+  const byName = new Map();
+  const byId = new Map();
+  const links = [];
+  for (let i = 2000; i >= 1; i--) {
+    const rec = record([0.3, 0.1, 0.2]);
+    rec.def = { id: i, parent: i > 1 ? i - 1 : undefined };
+    byId.set(String(i), rec);
+    links.push(rec);
+  }
+  for (const rec of links) {
+    rec.behaviors.push(makeBehavior({ PathFollow: { waypoints: [[0, 0, 0], [1, 0, 0]], orient_to_path: true } }, rec, byName, byId));
+  }
+  const ctx = poseContext();
+  for (const rec of links) for (const fn of rec.behaviors) fn(1 / 60, 1.25, ctx);
+  for (const rec of links) assert.ok(rec.object.quaternion.toArray().every(Number.isFinite));
+});

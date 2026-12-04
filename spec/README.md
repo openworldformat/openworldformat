@@ -140,6 +140,23 @@ those shapes rather than more shapes, so the prism is not a one-off.
   `conformance/asset-addressing/cases.json` pins them, and the Rust
   reference runs it; the JS, Python, Swift and Kotlin references still
   have to.
+- **Motion behaviors in closed form** (proposed, 2026-12-03): `orbit`,
+  `look_at`, `path_follow` and `bounce` as exact functions of folded
+  time — which part of the pose each replaces, the frame its numbers
+  live in, where it stands at t = 0 and every degenerate case — with
+  the JS reference renderer and the Swift package as the baseline and
+  the schema winning where it speaks ([the world document](world.md),
+  "The motion behaviors"; [rfcs/motion-behaviors.md](rfcs/motion-behaviors.md)).
+  Poses at stated times pin it, in
+  [`conformance/outcomes/behaviors.json`](../conformance/outcomes/behaviors.json)
+  and, for a new world of harder cases,
+  [`conformance/outcomes/motion.json`](../conformance/outcomes/motion.json),
+  with the cameras' −Z, proposed for ext-cinematography 0.5, in
+  [`conformance/outcomes/cinematography-motion.json`](../conformance/outcomes/cinematography-motion.json);
+  the JS reference renderer and the Swift package pass them all. The
+  maintainer decided its thirteen open points on 2026-12-03, each as
+  recommended, the orbit's tilt tipping the plane among them; it stays
+  proposed until its implementers sign off.
 - The state document is now pinned with its own
   [`schema/state.schema.json`](../schema/state.schema.json); it joins
   `world.schema.json` in the generated core.

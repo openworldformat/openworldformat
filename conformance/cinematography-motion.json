@@ -1,0 +1,43 @@
+{
+  "version": 3,
+  "meta": {
+    "name": "conformance-cinematography-motion",
+    "description": "ext-cinematography cameras under the core motion behaviors (spec/extensions/cinematography.md, the -Z sentence proposed for 0.5 by spec/rfcs/motion-behaviors.md): an entity carrying camera takes the rotation the core LookAt construction builds from the reversed direction, so it turns its local -Z where any other entity turns +Z. slate_cam aims at a moving runner; dolly_cam rides an oriented loop; crane_cam aims straight down, where the vertical nudge applies to the reversed direction; blind_cam aims at a target on its own origin, the coincident case. A renderer without the extension draws the set and poses these as any entity.",
+    "tags": ["conformance"]
+  },
+  "environment": {
+    "background_color": [0.6, 0.72, 0.85, 1.0],
+    "ambient_intensity": 250.0
+  },
+  "camera": { "position": [0.0, 10.0, 20.0], "look_at": [-6.0, 1.0, 0.0] },
+  "entities": [
+    { "id": 1, "name": "ground",
+      "shape": { "Plane": { "x": 40.0, "z": 40.0 } },
+      "material": { "color": [0.4, 0.5, 0.35, 1.0], "roughness": 0.95 } },
+    { "id": 2, "name": "sun", "transform": { "position": [0.0, 20.0, 0.0] },
+      "light": { "light_type": "directional", "intensity": 10000.0, "direction": [-0.5, -1.0, -0.3] } },
+    { "id": 3, "name": "runner", "transform": { "position": [6.0, 1.0, -3.0] },
+      "shape": { "Sphere": { "radius": 0.3 } },
+      "material": { "color": [0.9, 0.3, 0.3, 1.0] },
+      "behaviors": [ { "PathFollow": { "waypoints": [[6.0, 1.0, -3.0], [6.0, 1.0, 3.0]], "speed": 2.0, "mode": "ping_pong" } } ] },
+    { "id": 4, "name": "slate_cam", "transform": { "position": [-14.0, 1.6, 2.0] },
+      "behaviors": [ { "LookAt": { "target": "runner" } } ],
+      "ext-cinematography": { "camera": {} } },
+    { "id": 5, "name": "dolly_cam", "transform": { "position": [-14.0, 1.6, -4.0] },
+      "behaviors": [ { "PathFollow": { "waypoints": [[-14.0, 1.6, -4.0], [-14.0, 1.6, -8.0], [-17.0, 1.6, -8.0]], "speed": 1.5, "mode": "loop", "orient_to_path": true } } ],
+      "ext-cinematography": { "camera": {} } },
+    { "id": 6, "name": "mark", "transform": { "position": [-6.0, 0.05, 4.0] },
+      "shape": { "Cylinder": { "radius": 0.3, "height": 0.1 } },
+      "material": { "color": [0.9, 0.9, 0.4, 1.0] } },
+    { "id": 7, "name": "crane_cam", "transform": { "position": [-6.0, 6.0, 4.0] },
+      "behaviors": [ { "LookAt": { "target": "mark" } } ],
+      "ext-cinematography": { "camera": {} } },
+    { "id": 8, "name": "pin", "transform": { "position": [-10.0, 1.6, 6.0] },
+      "shape": { "Sphere": { "radius": 0.1 } },
+      "material": { "color": [0.4, 0.4, 0.9, 1.0] } },
+    { "id": 9, "name": "blind_cam", "transform": { "position": [-10.0, 1.6, 6.0] },
+      "behaviors": [ { "LookAt": { "target": "pin" } } ],
+      "ext-cinematography": { "camera": {} } }
+  ],
+  "next_entity_id": 10
+}

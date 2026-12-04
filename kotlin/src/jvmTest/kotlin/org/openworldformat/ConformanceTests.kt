@@ -20,6 +20,7 @@ class ConformanceTests {
         "instances" to 7,
         "lights" to 8,
         "materials" to 22,
+        "motion" to 32,
         "physics" to 5,
         "prism" to 12,
         "shapes" to 13,

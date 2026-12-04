@@ -152,11 +152,18 @@ when the schema changes. (The entity-reference list,
   and `swing` about their pivot, a kind it doesn't know carried and
   never run. The spin, swing, pulse, bob and pivot tests mirror the
   reference renderer's (`js/test/behaviors.test.mjs`) number for
-  number. Where the spec leaves a motion to "as their fields say" —
-  orbit, look_at, path_follow, bounce — it follows that renderer, in
-  closed form where the renderer steps frame by frame, and the schema
-  where the two disagree (bounce's `damping` is energy); each case says
-  what it chose.
+  number. The motion behaviors — orbit, look_at, path_follow, bounce —
+  follow the proposed spec/world.md "The motion behaviors" with the
+  decisions of spec/rfcs/motion-behaviors.md (2026-12-03): the tilt
+  tips the orbit plane, a look-at target is located with every look_at
+  left out, `center_point` counts only without `center`, a camera
+  entity turns its −Z, and a behavior with a non-finite field does not
+  run. That last guards in-memory values only: Foundation's
+  `JSONDecoder` refuses an out-of-range literal such as `1e400`, so
+  `parseManifest` rejects a document holding one, where the JS renderer
+  reads infinity and skips that one behavior. `MotionOutcomesTests`
+  holds the package to every numeric outcome, the ext-cinematography
+  cameras' among them.
 - **The draw rules a renderer needs typed** — `drawnAlphaMode` (a
   colour below 1 with no `alpha_mode` draws blended; spec/world.md
   "Conventions"), `unlit`, `reflectance`, and a spot light's

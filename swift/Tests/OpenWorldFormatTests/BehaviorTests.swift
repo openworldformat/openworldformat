@@ -221,9 +221,9 @@ final class BehaviorTests: XCTestCase {
         XCTAssertNotEqual(first[2], first[3])
     }
 
-    // MARK: - What the spec leaves to "as their fields say"
+    // MARK: - The motion behaviors (spec/world.md, proposed; MotionOutcomesTests runs their numbers)
 
-    func testAnOrbitIsTheReferenceRenderersCircle() throws {
+    func testAnOrbitIsTheDecidedCircle() throws {
         let world = try behaviorsWorld()
         let motion = WorldMotion(world.entities)
         let id = { (name: String) in world.entities.first { $0.name == name }!.id }
@@ -232,19 +232,25 @@ final class BehaviorTests: XCTestCase {
         // At −60°/s, 1.5 s later the phase is spent: on −Z.
         near(motion.pose(id("orbiter_point"), at: 1.5)!.position, SIMD3(0, 4, -2))
         // About +Y around the hub (named, as the conformance world writes it):
-        // the circle starts on +Z, lifted by the tilt there, and passes +X
-        // at a quarter turn, where the tilt lifts it no more.
-        let tilt = sin(15 * Double.pi / 180)
-        near(motion.pose(id("orbiter_entity"), at: 0)!.position, SIMD3(0, 1.5 + 3 * tilt, 3))
+        // the circle starts on +Z, its plane tipped 15° toward the axis so
+        // the start rises and draws in, the radius kept, and passes +X at a
+        // quarter turn, on the line the plane tips about.
+        let tilt = 15 * Double.pi / 180
+        near(motion.pose(id("orbiter_entity"), at: 0)!.position, SIMD3(0, 1.5 + 3 * sin(tilt), 3 * cos(tilt)))
         near(motion.pose(id("orbiter_entity"), at: 2.25)!.position, SIMD3(3, 1.5, 0), tolerance: 1e-9)
         // 40°/s comes round every 9 s.
         near(motion.pose(id("orbiter_entity"), at: 9 + 1.1)!.position,
              motion.pose(id("orbiter_entity"), at: 1.1)!.position, tolerance: 1e-9)
-        // A centre that isn't there falls back to the point, then the origin.
+        // A centre that isn't there is the origin: while `center` is set,
+        // `center_point` does not count (the schema's reading, decision 5).
         let lost = try entity(at: [0, 0, 0], behaviors: #"""
             [{"Orbit": {"center": "nobody", "center_point": [1, 2, 3], "radius": 1, "speed": 0}}]
             """#)
-        near(pose(lost, 0).position, SIMD3(1, 2, 4))
+        near(pose(lost, 0).position, SIMD3(0, 0, 1))
+        let pointOnly = try entity(at: [0, 0, 0], behaviors: #"""
+            [{"Orbit": {"center_point": [1, 2, 3], "radius": 1, "speed": 0}}]
+            """#)
+        near(pose(pointOnly, 0).position, SIMD3(1, 2, 4))
     }
 
     func testALookAtTurnsPlusZTowardItsTargetThroughItsParent() throws {
@@ -349,7 +355,60 @@ final class BehaviorTests: XCTestCase {
         XCTAssertEqual(y(drop + 2 * v0 / 10 * 7 + v0 / 10, damping: 1), 1, accuracy: 1e-9)
     }
 
+    func testABounceAHairUnderDampingOneReturnsAndKeepsToTheSummedRebounds() {
+        // Within about 1e-15 of 1 the rebound count passes 2^53, where a
+        // step of one rounds away; the nudges are bounded, so it returns.
+        for damping in [0.9999999999999999, 1 - 0x1p-51, 1 - 0x1p-53] {
+            for t in [1.0, 5, 1000, 1e6] {
+                let y = bounceHeight(height: 2, gravity: 9.8, damping: damping, surfaceY: 0, t: t)
+                XCTAssertTrue(y >= 0 && y <= 2, "damping \(damping) at \(t): \(y)")
+            }
+        }
+        // Against the rebounds summed one by one with Neumaier compensation,
+        // at damping 1 − 1e-11, where 1 − r^m would cancel.
+        let damping = 1 - 1e-11, g = 9.8, h = 3.0
+        let v0 = (2 * g * h).squareRoot(), r = damping.squareRoot()
+        func summed(_ t: Double) -> Double {
+            let tau = t - v0 / g
+            var sum = 0.0, c = 0.0, k = 1.0
+            while true {
+                let v = v0 * pow(r, k), span = 2 * v / g
+                if sum + c + span > tau {
+                    let local = tau - (sum + c)
+                    return max(0, v * local - g * local * local / 2)
+                }
+                let next = sum + span
+                c += abs(sum) >= abs(span) ? (sum - next) + span : (span - next) + sum
+                sum = next
+                k += 1
+            }
+        }
+        for t in stride(from: 1.0, to: 6000, by: 37.3) {
+            XCTAssertEqual(bounceHeight(height: h, gravity: g, damping: damping, surfaceY: 0, t: t), summed(t), accuracy: 1e-6)
+        }
+    }
+
     // MARK: - The convention every pose rests on
+
+    func testABehaviorWithANonFiniteFieldDoesNotRun() throws {
+        // A reader may parse an out-of-range literal as infinity; such a
+        // behavior does not run, and the pose stays as the behaviors before
+        // it left it (spec/world.md "The motion behaviors"). This package
+        // never reads one from a document: Foundation's JSONDecoder refuses
+        // a literal like 1e400, so parseManifest rejects the whole world.
+        // The guard is for in-memory values, built here by hand.
+        let bob = Behavior.bob(axis: SIMD3(0, 1, 0), amplitude: .infinity, frequency: 0.5, phase: 0)
+        XCTAssertFalse(bob.isFinite)
+        XCTAssertTrue(Behavior.bob(axis: SIMD3(0, 1, 0), amplitude: 1, frequency: 0.5, phase: 0).isFinite)
+        var wild = try entity(at: [1, 2, 3])
+        wild.fields["behaviors"] = .array([
+            .object(["Bob": .object(["amplitude": .number(.infinity)])]),
+            .object(["Spin": .object(["speed": .number(90)])]),
+        ])
+        let posed = pose(wild, 1)
+        near(posed.position, SIMD3(1, 2, 3))
+        near(posed.rotation.act(SIMD3(1, 0, 0)), SIMD3(0, 0, -1))
+    }
 
     func testTheEulerConventionIsIntrinsicXyzAsTheRotationsWorldPinsIt() throws {
         let world = try parseManifest(try read(root.appendingPathComponent("conformance/hierarchy_rotations.json")))

@@ -11,14 +11,11 @@
 // says, and two renderers agree.
 //
 // Where the spec states the motion — spin, swing, pulse, bob, the pivot —
-// this follows it. Where it leaves the motion to "as their fields say" —
-// orbit, look_at, path_follow, bounce — this follows the format's
-// reference renderer (js/src/render.js), in closed form where that
-// renderer steps frame by frame (path_follow, bounce): a behavior is a
-// function of time, not of the frames that happened to be drawn. Where the
-// schema documents a field that renderer reads otherwise, the schema wins
-// (bounce's `damping` is the energy a bounce keeps). Each case says what
-// it chose.
+// this follows it. For orbit, look_at, path_follow and bounce it follows
+// spec/world.md "The motion behaviors", proposed, with the decisions of
+// spec/rfcs/motion-behaviors.md taken on 2026-12-03: each a closed form in
+// time, not the frames that happened to be drawn, and
+// conformance/outcomes/ pins the numbers. Each case says what it does.
 //
 // Reading is lenient, as a viewer's must be: a field of the wrong type or
 // an unknown value reads as absent, and the schema's default applies.
@@ -53,27 +50,30 @@ public enum PathMode: String, Equatable, Sendable {
 /// One behavior, its defaults applied — the schema's `BehaviorDef`.
 /// Angles are degrees, frequencies hertz, distances metres.
 public enum Behavior: Equatable, Sendable {
-    /// Circle a centre — the `center` entity's authored position, else
-    /// `centerPoint`, else the origin — `radius` out, `speed` degrees a
-    /// second about `axis` from `phase`, with `tilt` lifting the circle
-    /// toward world +Y where it starts. The reference renderer's
-    /// construction: the circle starts on `normalize(up × axis)`, `up`
-    /// world +Y unless the axis is within 8° of it (then +X).
+    /// Circle a centre — while `center` is set, that entity's authored
+    /// position (the origin when it does not resolve); else `centerPoint`,
+    /// else the origin — `radius` out, `speed` degrees a second about
+    /// `axis` from `phase`. The circle starts on `normalize(up × axis)`,
+    /// `up` world +Y unless the axis is within 8° of it (then +X), and
+    /// `tilt` tips its plane toward the axis, keeping the radius.
     case orbit(
         center: EntityReference?, centerPoint: SIMD3<Double>?, radius: Double,
         speed: Double, axis: SIMD3<Double>, phase: Double, tilt: Double)
     /// Turn about `axis` through `pivot`: the angle at time t is
     /// `speed × t + phase`.
     case spin(axis: SIMD3<Double>, speed: Double, phase: Double, pivot: SIMD3<Double>)
-    /// Move along `axis` by `amplitude × sin(2π × frequency × t + phase)`.
+    /// Move along `axis`, made unit length, by
+    /// `amplitude × sin(2π × frequency × t + phase)`, in the parent frame.
     case bob(axis: SIMD3<Double>, amplitude: Double, frequency: Double, phase: Double)
-    /// Face the `target` entity's origin: local +Z toward it, +Y up.
+    /// Face the `target` entity's origin, located with every look_at left
+    /// out: local +Z toward it (a camera's −Z), +Y as near world +Y as it
+    /// can be.
     case lookAt(target: EntityReference?)
     /// Scale by `min + (max − min) × (sin(2π × frequency × t + phase) + 1) / 2`
     /// about `pivot`.
     case pulse(minScale: Double, maxScale: Double, frequency: Double, phase: Double, pivot: SIMD3<Double>)
     /// Travel the waypoints at `speed` metres a second, facing the way it
-    /// goes when `orientToPath`.
+    /// goes when `orientToPath` (a camera its −Z).
     case pathFollow(waypoints: [SIMD3<Double>], speed: Double, mode: PathMode, orientToPath: Bool)
     /// Drop from `height` above `surfaceY` and bounce, each bounce keeping
     /// `damping` of the energy, under `gravity`.
@@ -156,6 +156,32 @@ public enum Behavior: Equatable, Sendable {
         if case .other = self { return false }
         return true
     }
+
+    /// Whether every number in its fields is finite. One that is not — a
+    /// reader may parse `1e400` as infinity — does not run: the pose stays
+    /// as the behaviors before it left it.
+    public var isFinite: Bool {
+        func ok(_ v: SIMD3<Double>) -> Bool { v.x.isFinite && v.y.isFinite && v.z.isFinite }
+        switch self {
+        case let .orbit(_, centerPoint, radius, speed, axis, phase, tilt):
+            return (centerPoint.map(ok) ?? true) && ok(axis)
+                && [radius, speed, phase, tilt].allSatisfy(\.isFinite)
+        case let .spin(axis, speed, phase, pivot):
+            return ok(axis) && ok(pivot) && speed.isFinite && phase.isFinite
+        case let .bob(axis, amplitude, frequency, phase):
+            return ok(axis) && [amplitude, frequency, phase].allSatisfy(\.isFinite)
+        case .lookAt, .other:
+            return true
+        case let .pulse(minScale, maxScale, frequency, phase, pivot):
+            return ok(pivot) && [minScale, maxScale, frequency, phase].allSatisfy(\.isFinite)
+        case let .pathFollow(waypoints, speed, _, _):
+            return waypoints.allSatisfy(ok) && speed.isFinite
+        case let .bounce(height, gravity, damping, surfaceY):
+            return [height, gravity, damping, surfaceY].allSatisfy(\.isFinite)
+        case let .swing(axis, amplitude, frequency, phase, pivot):
+            return ok(axis) && ok(pivot) && [amplitude, frequency, phase].allSatisfy(\.isFinite)
+        }
+    }
 }
 
 extension WorldEntity {
@@ -179,6 +205,10 @@ public struct WorldMotion: Sendable {
         let parent: Int?
         let authored: Pose
         let behaviors: [Behavior]
+        /// An ext-cinematography camera: it looks down its local −Z, so a
+        /// look-at and an oriented path turn its −Z where they turn any
+        /// other entity's +Z (spec/extensions/cinematography.md).
+        let isCamera: Bool
     }
 
     let nodes: [Int: Node]
@@ -194,7 +224,9 @@ public struct WorldMotion: Sendable {
         var animated: [Int] = []
         for entity in entities {
             let behaviors = entity.behaviors
-            nodes[entity.id] = Node(parent: entity.parent, authored: Pose(entity.transform), behaviors: behaviors)
+            let isCamera = entity.fields["ext-cinematography"]?["camera"]?.object != nil
+            nodes[entity.id] = Node(
+                parent: entity.parent, authored: Pose(entity.transform), behaviors: behaviors, isCamera: isCamera)
             idsByName[entity.name] = entity.id
             if behaviors.contains(where: \.runs) { animated.append(entity.id) }
         }
@@ -243,14 +275,16 @@ public func poseOf(_ entity: WorldEntity, at t: Double, in entities: [WorldEntit
     WorldMotion(entities).pose(entity.id, at: t) ?? Pose(entity.transform)
 }
 
-/// One time `t`'s poses, each computed once. A look-at needs its target's
-/// world origin and its own parents', which may be animated too; a cycle
-/// of those (two entities looking at each other's moving parents) ends at
-/// an authored pose rather than recursing.
+/// One time `t`'s poses, each computed once. A look-at locates its target
+/// with every look_at left out — the target and its whole ancestor chain
+/// posed as if no entity had one — so no reference loops back and no pose
+/// depends on the order entities are posed in. A chain of parents that
+/// loops back on itself (bad data) ends at an authored pose.
 private struct Evaluator {
     let motion: WorldMotion
     let t: Double
-    var cache: [Int: Pose] = [:]
+    /// Poses with every behavior, and poses with every look_at left out.
+    var cache: [Bool: [Int: Pose]] = [false: [:], true: [:]]
     var visiting: Set<Int> = []
 
     init(motion: WorldMotion, t: Double) {
@@ -258,31 +292,32 @@ private struct Evaluator {
         self.t = t
     }
 
-    mutating func pose(_ id: Int) -> Pose? {
-        if let pose = cache[id] { return pose }
+    mutating func pose(_ id: Int, skippingLookAt skip: Bool = false) -> Pose? {
+        if let pose = cache[skip]?[id] { return pose }
         guard let node = motion.nodes[id] else { return nil }
-        if visiting.contains(id) { return node.authored }
-        visiting.insert(id)
-        defer { visiting.remove(id) }
+        let key = skip ? -1 - id : id
+        if visiting.contains(key) { return node.authored }
+        visiting.insert(key)
+        defer { visiting.remove(key) }
         var pose = node.authored
-        for behavior in node.behaviors {
-            apply(behavior, to: &pose, parent: node.parent)
+        for behavior in node.behaviors where behavior.isFinite {
+            apply(behavior, to: &pose, node: node, skippingLookAt: skip)
         }
-        cache[id] = pose
+        cache[skip, default: [:]][id] = pose
         return pose
     }
 
-    mutating func worldOrigin(_ id: Int) -> SIMD3<Double>? {
-        guard let node = motion.nodes[id], let pose = pose(id) else { return nil }
-        return toWorld(pose.position, through: chain(above: node.parent))
+    mutating func worldOrigin(_ id: Int, skippingLookAt skip: Bool = false) -> SIMD3<Double>? {
+        guard let node = motion.nodes[id], let pose = pose(id, skippingLookAt: skip) else { return nil }
+        return toWorld(pose.position, through: chain(above: node.parent, skippingLookAt: skip))
     }
 
     /// The posed ancestors, nearest first.
-    mutating func chain(above parent: Int?) -> [Pose] {
+    mutating func chain(above parent: Int?, skippingLookAt skip: Bool) -> [Pose] {
         var poses: [Pose] = []
         var current = parent
         while let id = current, poses.count < 4096, let node = motion.nodes[id] {
-            poses.append(pose(id) ?? node.authored)
+            poses.append(pose(id, skippingLookAt: skip) ?? node.authored)
             current = node.parent
         }
         return poses
@@ -299,13 +334,14 @@ private struct Evaluator {
     }
 
     /// Turn the pose to face `direction`, a world-space direction: local
-    /// +Z toward it, +Y up, through the parent's rotation.
-    func face(_ direction: SIMD3<Double>, pose: inout Pose, parentRotation: Quaternion) {
-        pose.rotation = parentRotation.inverse * Quaternion(lookingAlong: direction)
+    /// +Z toward it (a camera's −Z), +Y up, through the parent's rotation.
+    func face(_ direction: SIMD3<Double>, pose: inout Pose, parentRotation: Quaternion, camera: Bool) {
+        pose.rotation = parentRotation.inverse * Quaternion(lookingAlong: camera ? -direction : direction)
     }
 
-    mutating func apply(_ behavior: Behavior, to pose: inout Pose, parent: Int?) {
+    mutating func apply(_ behavior: Behavior, to pose: inout Pose, node: WorldMotion.Node, skippingLookAt skip: Bool) {
         let t = self.t
+        let parent = node.parent
         switch behavior {
         case let .spin(axis, speed, phase, pivot):
             let q0 = pose.rotation
@@ -332,36 +368,41 @@ private struct Evaluator {
                 * (amplitude * sin(2 * .pi * frequency * t + radians(phase)))
 
         case let .orbit(center, centerPoint, radius, speed, axis, phase, tilt):
-            // The centre entity's authored position, as the reference
-            // renderer reads it; a centre that isn't there falls back to
-            // the point, then the origin.
-            let c = center.flatMap { motion.id(of: $0) }.flatMap { motion.nodes[$0]?.authored.position }
-                ?? centerPoint ?? SIMD3(0, 0, 0)
+            // While `center` is set it wins, at the centre entity's
+            // authored position, the origin when it does not resolve;
+            // `centerPoint` only without `center` (decision 5).
+            let c: SIMD3<Double>
+            if let center {
+                c = motion.id(of: center).flatMap { motion.nodes[$0]?.authored.position } ?? SIMD3(0, 0, 0)
+            } else {
+                c = centerPoint ?? SIMD3(0, 0, 0)
+            }
             let a = unit(axis, or: SIMD3(0, 1, 0))
             let up: SIMD3<Double> = abs(a.y) < 0.99 ? SIMD3(0, 1, 0) : SIMD3(1, 0, 0)
             let right = unit(cross3(up, a), or: SIMD3(1, 0, 0))
             let forward = unit(cross3(a, right), or: SIMD3(0, 0, 1))
+            // The tilt tips the plane about −forward, keeping the radius:
+            // the start leans toward +a (decision 2).
+            let start = right * cos(radians(tilt)) + a * sin(radians(tilt))
             let angle = radians(speed * t + phase)
-            var d = right * cos(angle) + forward * sin(angle)
-            d.y += sin(radians(tilt)) * cos(angle)
-            pose.position = c + d * radius
+            pose.position = c + (start * cos(angle) + forward * sin(angle)) * radius
 
         case let .lookAt(target):
             // A target that isn't there — never bound, or deleted since —
             // leaves the pose as it was (spec/session.md: the behavior has
             // nothing to look at until it is retargeted or dropped).
-            guard let target, let targetId = motion.id(of: target),
-                  let aim = worldOrigin(targetId) else { break }
-            let ancestors = chain(above: parent)
+            guard !skip, let target, let targetId = motion.id(of: target),
+                  let aim = worldOrigin(targetId, skippingLookAt: true) else { break }
+            let ancestors = chain(above: parent, skippingLookAt: skip)
             let eye = toWorld(pose.position, through: ancestors)
-            face(aim - eye, pose: &pose, parentRotation: rotation(of: ancestors))
+            face(aim - eye, pose: &pose, parentRotation: rotation(of: ancestors), camera: node.isCamera)
 
         case let .pathFollow(waypoints, speed, mode, orientToPath):
             guard let at = pathPoint(waypoints, speed: speed, mode: mode, t: t) else { break }
             pose.position = at.position
             if orientToPath, let direction = at.direction {
-                let parentRotation = rotation(of: chain(above: parent))
-                face(parentRotation.act(direction), pose: &pose, parentRotation: parentRotation)
+                let parentRotation = rotation(of: chain(above: parent, skippingLookAt: skip))
+                face(parentRotation.act(direction), pose: &pose, parentRotation: parentRotation, camera: node.isCamera)
             }
 
         case let .bounce(height, gravity, damping, surfaceY):
@@ -459,17 +500,22 @@ func bounceHeight(height h: Double, gravity g: Double, damping: Double, surfaceY
     }
 
     // Arcs 1…K rebound at v0·r^k ≥ the minimum; then the cycle repeats.
-    var arcs = max(1, Int(floor(log(BOUNCE_MIN_REBOUND / v0) / log(r))))
-    while v0 * pow(r, Double(arcs + 1)) >= BOUNCE_MIN_REBOUND { arcs += 1 }
-    while arcs > 1 && v0 * pow(r, Double(arcs)) < BOUNCE_MIN_REBOUND { arcs -= 1 }
-    // The time the first m arcs take: unit·r·(1 − r^m)/(1 − r).
-    func elapsed(_ m: Int) -> Double { unit * r * (1 - pow(r, Double(m))) / (1 - r) }
+    // The log estimates are nudged a few steps at most: past 2^53 a step
+    // rounds away, and an unbounded nudge would never end.
+    let lr = log(r)
+    let estimate = floor(log(BOUNCE_MIN_REBOUND / v0) / lr)
+    var arcs = estimate.isFinite ? max(1, Int(min(estimate, 0x1p62))) : 1
+    for _ in 0..<4 where v0 * pow(r, Double(arcs + 1)) >= BOUNCE_MIN_REBOUND { arcs += 1 }
+    for _ in 0..<4 where arcs > 1 && v0 * pow(r, Double(arcs)) < BOUNCE_MIN_REBOUND { arcs -= 1 }
+    // The time the first m arcs take, unit·r·(1 − r^m)/(1 − r), through
+    // expm1 so a damping near 1 loses nothing to cancellation.
+    func elapsed(_ m: Int) -> Double { unit * r * -expm1(Double(m) * lr) / (1 - r) }
     tau = tau.truncatingRemainder(dividingBy: elapsed(arcs))
     // The arc holding tau: the largest m < K with elapsed(m) ≤ tau.
-    var m = Int(floor(log(max(1e-300, 1 - tau * (1 - r) / (unit * r))) / log(r)))
-    m = min(max(m, 0), arcs - 1)
-    while m > 0 && elapsed(m) > tau { m -= 1 }
-    while m + 1 < arcs && elapsed(m + 1) <= tau { m += 1 }
+    let guess = floor(log1p(-(tau * (1 - r)) / (unit * r)) / lr)
+    var m = guess.isFinite ? Int(min(max(guess, 0), Double(arcs - 1))) : arcs - 1
+    for _ in 0..<4 where m > 0 && elapsed(m) > tau { m -= 1 }
+    for _ in 0..<4 where m + 1 < arcs && elapsed(m + 1) <= tau { m += 1 }
     return arc(v0 * pow(r, Double(m + 1)), tau - elapsed(m))
 }
 
