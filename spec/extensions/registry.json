@@ -84,6 +84,13 @@
       "spec": "spec/extensions/game.md",
       "rfc": "spec/rfcs/ext-game.md",
       "notes": "Board and tick games as logs: a move op (seat, move, notation; tick for ticked rule sets, event for what the rules made happen), a rule set named on meta (go, chess, snake in version 1, each pinned on the page \u2014 never code in the package), a cell-and-piece component on entities, and a reserved game. state namespace (turn, over, winner, reason, position, score, seat, ply). The one invariant: the moves are authoritative, the pieces and the state are derived from them by the authority in the move's entry; an authority that knows the rule set refuses illegal moves at intake. Proposed with the page and its RFC; it becomes experimental with a reference implementation of one rule set and that rule set's outcome assertions, and leaves experimental when two implementers sign off and a producer ships a package using it."
+    },
+    "ext-npc": {
+      "version": "0.1.0",
+      "status": "proposed",
+      "spec": "spec/extensions/npc.md",
+      "rfc": "spec/rfcs/ext-npc.md",
+      "notes": "Non-player characters: a block on an entity marks it as a character and holds its walk (idle, turning to the visitor within a radius; patrol, points in the parent frame with a speed, a wait at each point, loop, ping-pong or once; wander, a centre, a radius, a speed and a wait range, in a seeded round of bounded length), whether it follows the ground, and an optional dialogue tree (nodes with an id, text, an optional speaker and choices leading to other nodes; a start node; a click or proximity trigger in the core's shapes). The body and the name stay core fields, so a reader without the extension draws the body where it was saved; an authoring authority that implements the extension refuses a malformed block with a JSON pointer, and one that does not admits the registered name and carries the block. Proposed with the page and its RFC, its decisions taken on 2026-12-04, every recommendation taken: patrol and wander are pure functions of time and idle only turns, patrol is its own definition aligned with path_follow plus waits, a wander repeats after a round of legs, and dialogue progress is not stored, the npc. state namespace reserved. It becomes experimental with a reference implementation and pose and dialogue outcome assertions, and leaves experimental when two implementers sign off and a producer ships a package using it."
     }
   }
 }
