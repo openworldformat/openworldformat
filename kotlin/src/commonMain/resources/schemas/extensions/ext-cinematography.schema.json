@@ -5,7 +5,7 @@
       "description": "One entity's `ext-cinematography.camera` component, parsed from\n`WorldEntity::extra` with every default applied.",
       "properties": {
         "aim": {
-          "description": "Look at this world point, +Y up; absent looks down the entity's\nlocal −Z (the glTF / three.js / Bevy convention).",
+          "description": "Look at this world point, +Y up; absent looks down the entity's\n−Z (the glTF / three.js / Bevy convention): local in 0.4, and\ncomposed through its parents' rotations, as its origin is, as\nproposed for 0.5 (spec/rfcs/camera-parents.md).",
           "items": {
             "format": "double",
             "type": "number"

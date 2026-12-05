@@ -118,7 +118,7 @@ class FrameTest(unittest.TestCase):
 
 
 class ViewTest(unittest.TestCase):
-    def test_view_of_looks_at_the_aim_with_plus_y_up_else_down_the_local_minus_z(self):
+    def test_view_of_looks_at_the_aim_with_plus_y_up_else_down_its_own_minus_z(self):
         manifest = cinema_world()
         wide = view_of(by_name(manifest, "1A"), camera_of(by_name(manifest, "1A")))
         self.assertEqual(wide["position"], [0, 1.6, 6])
@@ -129,8 +129,8 @@ class ViewTest(unittest.TestCase):
         self.assertLess(fy, 0)  # tilted slightly down
         self.assertGreater(abs(wide["up"][1]), 0.9)  # +Y up
 
-        # No aim: local −Z carried by the entity's rotation. A camera
-        # yawed 90° right (intrinsic XYZ) looks down −X.
+        # No aim and no world: −Z carried by the entity's own rotation. A
+        # camera yawed 90° right (intrinsic XYZ) looks down −X.
         turned_entity = {
             "id": 9, "name": "t",
             "transform": {"position": [0, 0, 0], "rotation_degrees": [0, 90, 0]},
@@ -140,6 +140,50 @@ class ViewTest(unittest.TestCase):
         self.assertLess(abs(tx + 1), 1e-9)
         self.assertLess(abs(ty), 1e-9)
         self.assertLess(abs(tz), 1e-9)
+
+    def test_view_of_turns_an_unaimed_camera_with_its_parents_rotations_never_their_scale(self):
+        # Proposed for 0.5 (spec/rfcs/camera-parents.md): a rig turned 90°
+        # carries its child camera's −Z with it, as it carries its origin.
+        rig = {"id": 1, "name": "rig", "transform": {"position": [0, 0, 0], "rotation_degrees": [0, 90, 0]}}
+        cam = {"id": 2, "name": "cam", "parent": 1, "transform": {"position": [0, 0, 0]}, EXTENSION_NAME: {"camera": {}}}
+        camera = camera_of(cam)
+        view = view_of(cam, camera, {"entities": [rig, cam]})
+        self.assertLess(abs(view["forward"][0] + 1), 1e-9)
+        self.assertLess(abs(view["forward"][2]), 1e-9)
+        self.assertLess(abs(view["right"][2] + 1), 1e-9)
+        self.assertLess(abs(view["up"][1] - 1), 1e-9)
+        # Without the world there are no parents: the view stays the entity's own.
+        self.assertLess(abs(view_of(cam, camera)["forward"][2] + 1), 1e-9)
+        # A mirroring scale on the rig moves the origin, never the view.
+        mirrored_rig = {**rig, "transform": {**rig["transform"], "scale": [-1, 2, 1]}}
+        mirrored = view_of(cam, camera, {"entities": [mirrored_rig, cam]})
+        for key in ("forward", "right", "up"):
+            for a, b in zip(mirrored[key], view[key]):
+                self.assertLess(abs(a - b), 1e-9)
+
+    def test_view_of_stops_at_a_missing_parent_and_returns_on_a_cycle_as_world_origin_does(self):
+        # The rig's own parent (99) is not in the world: the chain ends
+        # there, the camera still turned by its own tilt and the rig's pan.
+        rig = {"id": 1, "name": "rig", "parent": 99,
+               "transform": {"position": [0, 0, 0], "rotation_degrees": [0, 90, 0]}}
+        cam = {"id": 2, "name": "cam", "parent": 1,
+               "transform": {"position": [0, 0, 0], "rotation_degrees": [-10, 0, 0]},
+               EXTENSION_NAME: {"camera": {}}}
+        camera = camera_of(cam)
+        view = view_of(cam, camera, {"entities": [rig, cam]})
+        for got, want in zip(view["forward"], [-0.984807753012208, -0.17364817766693033, 0]):
+            self.assertLess(abs(got - want), 1e-9, view["forward"])
+        # A two-entity parent cycle: the chain runs 4096 parent steps and
+        # returns, as world_origin does — 4096 quarter-turns are whole
+        # turns, so the camera looks down its own −Z.
+        a = {"id": 1, "name": "a", "parent": 2, "transform": {"rotation_degrees": [0, 90, 0]}}
+        b = {"id": 2, "name": "b", "parent": 1, "transform": {"rotation_degrees": [0, 90, 0]}}
+        looped = {"id": 3, "name": "cam", "parent": 1, EXTENSION_NAME: {"camera": {}}}
+        world = {"entities": [a, b, looped]}
+        cycle = view_of(looped, camera, world)
+        for got, want in zip(cycle["forward"], [0, 0, -1]):
+            self.assertLess(abs(got - want), 1e-9, cycle["forward"])
+        self.assertTrue(all(math.isfinite(v) for v in world_origin(looped, world)))
 
 
 class ProjectTest(unittest.TestCase):
@@ -171,6 +215,18 @@ class ConformanceTest(unittest.TestCase):
     def test_the_cinematography_conformance_outcomes_pass_under_the_reference_math(self):
         outcomes = json.loads((ROOT / "conformance" / "outcomes" / "cinematography.json").read_text())
         result = run_outcomes(cinema_world(), outcomes)
+        self.assertEqual(result["failures"], [])
+        self.assertTrue(result["ok"])
+
+    def test_the_proposed_camera_parents_outcomes_pass_under_the_reference_math(self):
+        # Proposed for ext-cinematography 0.5 (spec/rfcs/camera-parents.md),
+        # not a 0.3 or 0.4 case: an unaimed camera looks down its −Z
+        # composed through its parents' rotations, and a parent's scale
+        # never turns the view.
+        world = parse_manifest((ROOT / "conformance" / "cinematography-parents.json").read_text())
+        outcomes = json.loads((ROOT / "conformance" / "outcomes" / "cinematography-parents.json").read_text())
+        self.assertEqual(len(outcomes["expect"]), 6)
+        result = run_outcomes(world, outcomes)
         self.assertEqual(result["failures"], [])
         self.assertTrue(result["ok"])
 
