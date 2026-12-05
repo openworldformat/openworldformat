@@ -883,7 +883,8 @@ Per [CONTRIBUTING](../../CONTRIBUTING.md), two implementers' sign-off:
    LocalGPT side, once this lands.
 5. ext-cinematography takes the version step to 0.5 carrying the −Z
    sentence and `conformance/outcomes/cinematography-motion.json`,
-   when this RFC lands; until then the sentence reads "proposed" on
+   when this RFC lands, together with
+   [rfcs/camera-parents.md](camera-parents.md), once both land; until then the sentence reads "proposed" on
    the 0.4 page.
 
 Until then the status reads "proposed", as the pivots RFC read until
