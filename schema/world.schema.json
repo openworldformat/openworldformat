@@ -1091,6 +1091,12 @@
           },
           "x-entity-ref": "id"
         },
+        "extra": {
+          "description": "Extension fields (`ext-*`), namespaced and must-ignored: what a\nreader doesn't understand rides along unchanged. An empty map\nserializes to nothing.",
+          "type": "object",
+          "additionalProperties": true,
+          "default": {}
+        },
         "id": {
           "description": "Unique creation identifier.",
           "$ref": "#/$defs/CreationId"
@@ -3003,6 +3009,12 @@
         },
         "ext-provenance": {
           "description": "LLM lineage, under the `ext-provenance` extension's namespace —\nthe one extension the core types carry, because generation tools\nwere already writing these fields and must not silently lose\nthem in the move. In the generated core schema the block is\nfree-form (`true`): an extension's shape belongs to its registry\nentry, not the core."
+        },
+        "extra": {
+          "description": "Extension fields (`ext-*`) other than `ext-provenance`, which is\nthe typed field above and never held here: namespaced and\nmust-ignored, what a reader doesn't understand rides along\nunchanged. An empty map serializes to nothing.",
+          "type": "object",
+          "additionalProperties": true,
+          "default": {}
         },
         "name": {
           "description": "World name (used as skill name / directory name).",

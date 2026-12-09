@@ -291,6 +291,46 @@
           {"entity": "crate", "path": "/transform/position", "equals": [0, 0.5, 0]}
         ]
       }
+    },
+    {
+      "name": "a registered extension key on meta is set, replaced and cleared through ModifyWorld, and the committed op carries the merged meta",
+      "batch": [
+        {"ModifyWorld": {"patch": {"meta": {"ext-game": {"rules": "go", "version": 1, "params": {"size": 9}}}}}},
+        {"ModifyWorld": {"patch": {"meta": {"ext-game": {"rules": "go", "version": 1, "params": {"size": 13}}}}}},
+        {"ModifyWorld": {"patch": {"meta": {"ext-game": null}}}}
+      ],
+      "expect": {
+        "result": "committed",
+        "ops": [
+          {"op": 0, "path": "/ModifyWorld/patch/meta", "equals": {"name": "yard", "description": "the authoring suite's yard", "ext-game": {"rules": "go", "version": 1, "params": {"size": 9}}}},
+          {"op": 1, "path": "/ModifyWorld/patch/meta/ext-game", "equals": {"rules": "go", "version": 1, "params": {"size": 13}}},
+          {"op": 2, "path": "/ModifyWorld/patch/meta", "equals": {"name": "yard", "description": "the authoring suite's yard"}}
+        ]
+      }
+    },
+    {
+      "name": "a registered extension key on a creation is carried by ModifyWorld, and a creations list without it clears it",
+      "batch": [
+        {"ModifyWorld": {"patch": {"creations": [{"id": 1, "name": "post", "bbox_half": [0.1, 0.5, 0.1], "entities": [], "ext-provenance": {"model": "conformance-fixture", "generation_duration_ms": 0}}]}}},
+        {"ModifyWorld": {"patch": {"creations": [{"id": 1, "name": "post", "bbox_half": [0.1, 0.5, 0.1], "entities": []}]}}}
+      ],
+      "expect": {
+        "result": "committed",
+        "ops": [
+          {"op": 0, "path": "/ModifyWorld/patch/creations/0", "equals": {"id": 1, "name": "post", "bbox_half": [0.1, 0.5, 0.1], "entities": [], "ext-provenance": {"model": "conformance-fixture", "generation_duration_ms": 0}}},
+          {"op": 1, "path": "/ModifyWorld/patch/creations/0", "equals": {"id": 1, "name": "post", "bbox_half": [0.1, 0.5, 0.1], "entities": []}}
+        ]
+      }
+    },
+    {
+      "name": "an unregistered extension key on meta refuses with a JSON pointer to it",
+      "batch": [{"ModifyWorld": {"patch": {"meta": {"ext-gmae": {"rules": "go", "version": 1}}}}}],
+      "expect": {"result": "refused", "errors_contain": ["/ModifyWorld/patch/meta/ext-gmae"]}
+    },
+    {
+      "name": "a key on meta that is neither a field nor an extension refuses with a JSON pointer to it",
+      "batch": [{"ModifyWorld": {"patch": {"meta": {"weather": "rain"}}}}],
+      "expect": {"result": "refused", "errors_contain": ["/ModifyWorld/patch/meta/weather"]}
     }
   ]
 }

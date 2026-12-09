@@ -456,6 +456,7 @@ mod tests {
             bbox_half: [0.0; 3],
             entities: vec![EntityId(2)],
             parts: Vec::new(),
+            extra: Default::default(),
         };
         for (path, visited) in visits(&mut creation) {
             assert!(visited > 0, "creation path {path} visited nothing");

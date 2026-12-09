@@ -48,6 +48,49 @@ file is named and recognised, a reference with or without its file's
 digest, and the one list of fields that name a file, walked over raw
 JSON or the typed manifest; the `schema` feature generates `world.schema.json`.
 
+## 0.7.0 (unreleased): `meta` and creation definitions keep their extension keys
+
+Breaking for a consumer that builds `WorldMeta` or `CreationDef` field
+by field: two public types gain a field, `extra`, so a struct literal
+that names every field no longer compiles. Add `extra:
+Default::default()`. A breaking change to the binding takes a minor bump
+(spec/versioning.md, rule 6), so this ships as 0.7.0 when it is released.
+The crate's version is unchanged until then. World schema version 3 and
+package format 2 stay; the generated schema gains the two maps, and no
+fold changes its list of core fields. This is the first step of
+spec/rfcs/descriptions-and-setting.md's landing condition, before
+`ext-about`.
+
+- **`WorldMeta::extra`** holds every `ext-*` key on `meta` but
+  `ext-provenance`, which stays the typed field and is never held or
+  written twice. Before, the typed read dropped such a key: a `meta`
+  holding `ext-game` round-tripped to its name alone, though the strict
+  read admitted it. Serde is hand-written, like `EnvironmentDef`'s. The
+  map holds only `ext-*` keys, so a key that is neither a field nor
+  `ext-*` is still dropped on read.
+- **`CreationDef::extra`** holds every `ext-*` key on a creation
+  definition, the same way. No reference has a strict key list for a
+  creation, and none is added: any `ext-*` key rides along.
+- **`ModifyWorld`** reads its `meta` and `creations` through the same
+  types, so the fold carries the keys. `authoring::ingest` commits a
+  registered `ext-*` key on `meta`, where it refused one before ("is not
+  a field of the format"); a `null` in the patch clears it by the merge.
+  It still refuses an unregistered `ext-*` key on `meta`, now by an
+  explicit registry check, and a key that is neither a field nor `ext-*`,
+  as before. This is what the JS, Python, Swift and Kotlin authorities
+  already do.
+- **Regenerated**: `world.schema.json` gains an `extra` property on
+  `WorldMeta` and on `CreationDef`, the form the entity's and the
+  environment's maps already take; the shipped copies in the js, python,
+  swift and kotlin packages are refreshed to match.
+- **Tests**: `conformance/extension-keys.json` (a `meta` and a creation
+  each carrying an `ext-*` key) folds back to itself in all five
+  references. `tests/conformance.rs` now also checks every scene field of
+  each world's file against the fold, since a typed-against-typed
+  comparison cannot see a key the read drops. `conformance/authoring/cases.json`
+  sets, replaces and clears a key on `meta`, sets and clears one on a
+  creation, and refuses an unregistered and an unknown key on `meta`.
+
 ## 0.6.1: `ext-npc` in strict mode
 
 A patch release (2026-12-11): no API, type or field changes, and world
