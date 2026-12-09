@@ -1,0 +1,718 @@
+{
+  "comment": "ext-atmosphere's authority cases (spec/extensions/atmosphere.md, \"Intake\"; the RFC's case 12), in the format of cases.json and its README, over their own base: the sketch's world with its copies true, a point light and a second directional light. Run only by an authority that implements ext-atmosphere: one that does not admits the registered name and commits what these refuse. Each refusal case trips the one rule its name gives.",
+  "base": {
+    "version": 3,
+    "meta": {
+      "name": "atmosphere-authority",
+      "description": "The ext-atmosphere authority cases' base: the sketch's world (conformance/atmosphere.json), its copies true at its start hour, with a point light and a second directional light that carry no sun block.",
+      "time_of_day": 17
+    },
+    "environment": {
+      "background_color": [0.85, 0.55, 0.35, 1],
+      "ambient_color": [1, 0.6, 0.3, 1],
+      "ambient_intensity": 400,
+      "fog_color": [0.8, 0.75, 0.7, 1],
+      "fog_density": 0.012,
+      "ext-atmosphere": {
+        "sky": {
+          "preset": "sunset",
+          "zenith_color": [0.25, 0.3, 0.6, 1],
+          "horizon_color": [0.85, 0.55, 0.35, 1]
+        },
+        "time_of_day": {
+          "start_hour": 17,
+          "rate": 60
+        },
+        "keys": [
+          {
+            "hour": 0,
+            "ambient_intensity": 50,
+            "fog_density": 0,
+            "sun_illuminance": 0
+          },
+          {
+            "hour": 6,
+            "ambient_intensity": 200,
+            "fog_density": 0.02,
+            "sun_illuminance": 2000
+          },
+          {
+            "hour": 12,
+            "ambient_intensity": 300,
+            "fog_density": 0,
+            "sun_illuminance": 10000
+          },
+          {
+            "hour": 17,
+            "ambient_intensity": 400,
+            "fog_density": 0.012,
+            "sun_illuminance": 8000
+          }
+        ]
+      }
+    },
+    "entities": [
+      {
+        "id": 1,
+        "name": "ground",
+        "transform": {
+          "position": [0, 0, 0]
+        },
+        "shape": {
+          "Plane": {
+            "x": 20,
+            "z": 20
+          }
+        },
+        "material": {
+          "color": [0.45, 0.5, 0.4, 1],
+          "roughness": 0.9
+        }
+      },
+      {
+        "id": 12,
+        "name": "sun",
+        "light": {
+          "light_type": "directional",
+          "intensity": 8000,
+          "direction": [0.9659258262890683, -0.2241438680420134, -0.12940952255126034]
+        },
+        "ext-atmosphere": {
+          "sun": {
+            "latitude_deg": 30,
+            "declination_deg": 0,
+            "illuminance": 10000
+          }
+        }
+      },
+      {
+        "id": 13,
+        "name": "lamp",
+        "transform": {
+          "position": [3, 1, 3]
+        },
+        "light": {
+          "light_type": "point",
+          "intensity": 800
+        }
+      },
+      {
+        "id": 14,
+        "name": "fill",
+        "light": {
+          "light_type": "directional",
+          "intensity": 500,
+          "direction": [0, -1, 0]
+        }
+      }
+    ],
+    "next_entity_id": 15
+  },
+  "cases": [
+    {
+      "name": "a misspelt key inside the time_of_day block refuses at its pointer",
+      "batch": [
+        {
+          "ModifyWorld": {
+            "patch": {
+              "environment": {
+                "ext-atmosphere": {
+                  "time_of_day": {
+                    "rtae": 30
+                  }
+                }
+              }
+            }
+          }
+        }
+      ],
+      "expect": {
+        "result": "refused",
+        "errors_contain": [
+          "op 0: /environment/ext-atmosphere/time_of_day/rtae: unknown ext-atmosphere field"
+        ],
+        "manifest": [
+          {
+            "path": "/environment/ext-atmosphere/time_of_day",
+            "equals": {
+              "start_hour": 17,
+              "rate": 60
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "a start_hour of 25 refuses at its pointer",
+      "batch": [
+        {
+          "ModifyWorld": {
+            "patch": {
+              "environment": {
+                "ext-atmosphere": {
+                  "time_of_day": {
+                    "start_hour": 25
+                  }
+                }
+              }
+            }
+          }
+        }
+      ],
+      "expect": {
+        "result": "refused",
+        "errors_contain": [
+          "op 0: /environment/ext-atmosphere/time_of_day/start_hour: expected a number in [0, 24]"
+        ],
+        "manifest": [
+          {
+            "path": "/environment/ext-atmosphere/time_of_day",
+            "equals": {
+              "start_hour": 17,
+              "rate": 60
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "a rate of the wrong type refuses at its pointer",
+      "batch": [
+        {
+          "ModifyWorld": {
+            "patch": {
+              "environment": {
+                "ext-atmosphere": {
+                  "time_of_day": {
+                    "rate": "fast"
+                  }
+                }
+              }
+            }
+          }
+        }
+      ],
+      "expect": {
+        "result": "refused",
+        "errors_contain": [
+          "op 0: /environment/ext-atmosphere/time_of_day/rate: expected a finite number"
+        ],
+        "manifest": [
+          {
+            "path": "/environment/ext-atmosphere/time_of_day",
+            "equals": {
+              "start_hour": 17,
+              "rate": 60
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "a sun block without illuminance refuses at its pointer",
+      "batch": [
+        {
+          "ModifyEntity": {
+            "id": "sun",
+            "patch": {
+              "ext-atmosphere": {
+                "sun": {
+                  "latitude_deg": 30,
+                  "declination_deg": 0
+                }
+              }
+            }
+          }
+        }
+      ],
+      "expect": {
+        "result": "refused",
+        "errors_contain": [
+          "op 0: /ext-atmosphere/sun/illuminance: illuminance is required"
+        ],
+        "world": [
+          {
+            "entity": "sun",
+            "path": "/ext-atmosphere",
+            "equals": {
+              "sun": {
+                "latitude_deg": 30,
+                "declination_deg": 0,
+                "illuminance": 10000
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "keys with no time_of_day block refuse, the batch having removed the block from under them",
+      "batch": [
+        {
+          "ModifyEntity": {
+            "id": "sun",
+            "patch": {
+              "ext-atmosphere": {
+                "sun": {
+                  "altitude_deg": 45,
+                  "azimuth_deg": 90,
+                  "illuminance": 500
+                }
+              }
+            }
+          }
+        },
+        {
+          "ModifyWorld": {
+            "patch": {
+              "environment": {
+                "ext-atmosphere": {
+                  "time_of_day": null
+                }
+              }
+            }
+          }
+        }
+      ],
+      "expect": {
+        "result": "refused",
+        "errors_contain": [
+          "op 1: /environment/ext-atmosphere/time_of_day: keys need a time_of_day block"
+        ],
+        "world": [
+          {
+            "entity": "sun",
+            "path": "/ext-atmosphere",
+            "equals": {
+              "sun": {
+                "latitude_deg": 30,
+                "declination_deg": 0,
+                "illuminance": 10000
+              }
+            }
+          }
+        ],
+        "manifest": [
+          {
+            "path": "/environment/ext-atmosphere/time_of_day",
+            "equals": {
+              "start_hour": 17,
+              "rate": 60
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "keys out of order refuse at the second key's hour",
+      "batch": [
+        {
+          "ModifyWorld": {
+            "patch": {
+              "environment": {
+                "ext-atmosphere": {
+                  "keys": [
+                    {
+                      "hour": 12,
+                      "ambient_intensity": 300
+                    },
+                    {
+                      "hour": 6,
+                      "ambient_intensity": 200
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        }
+      ],
+      "expect": {
+        "result": "refused",
+        "errors_contain": [
+          "op 0: /environment/ext-atmosphere/keys/1/hour: key hours must be strictly increasing"
+        ],
+        "manifest": [
+          {
+            "path": "/environment/ext-atmosphere/keys",
+            "equals": [
+              {
+                "hour": 0,
+                "ambient_intensity": 50,
+                "fog_density": 0,
+                "sun_illuminance": 0
+              },
+              {
+                "hour": 6,
+                "ambient_intensity": 200,
+                "fog_density": 0.02,
+                "sun_illuminance": 2000
+              },
+              {
+                "hour": 12,
+                "ambient_intensity": 300,
+                "fog_density": 0,
+                "sun_illuminance": 10000
+              },
+              {
+                "hour": 17,
+                "ambient_intensity": 400,
+                "fog_density": 0.012,
+                "sun_illuminance": 8000
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "a fixed-form sun block carrying latitude_deg refuses at its pointer",
+      "batch": [
+        {
+          "ModifyEntity": {
+            "id": "sun",
+            "patch": {
+              "ext-atmosphere": {
+                "sun": {
+                  "altitude_deg": 60,
+                  "azimuth_deg": 180,
+                  "latitude_deg": 30,
+                  "illuminance": 10000
+                }
+              }
+            }
+          }
+        }
+      ],
+      "expect": {
+        "result": "refused",
+        "errors_contain": [
+          "op 0: /ext-atmosphere/sun/latitude_deg: a fixed-form sun block takes no latitude_deg"
+        ],
+        "world": [
+          {
+            "entity": "sun",
+            "path": "/ext-atmosphere",
+            "equals": {
+              "sun": {
+                "latitude_deg": 30,
+                "declination_deg": 0,
+                "illuminance": 10000
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "a sun block on a point light refuses",
+      "batch": [
+        {
+          "ModifyEntity": {
+            "id": "sun",
+            "patch": {
+              "ext-atmosphere": null
+            }
+          }
+        },
+        {
+          "ModifyEntity": {
+            "id": "lamp",
+            "patch": {
+              "ext-atmosphere": {
+                "sun": {
+                  "altitude_deg": 45,
+                  "azimuth_deg": 90,
+                  "illuminance": 500
+                }
+              }
+            }
+          }
+        }
+      ],
+      "expect": {
+        "result": "refused",
+        "errors_contain": [
+          "op 1: /ext-atmosphere/sun: a sun block needs a directional light"
+        ],
+        "world": [
+          {
+            "entity": "sun",
+            "path": "/ext-atmosphere",
+            "equals": {
+              "sun": {
+                "latitude_deg": 30,
+                "declination_deg": 0,
+                "illuminance": 10000
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "a ModifyEntity that turns the sun into a point light refuses at its light_type",
+      "batch": [
+        {
+          "ModifyEntity": {
+            "id": "sun",
+            "patch": {
+              "light": {
+                "light_type": "point"
+              }
+            }
+          }
+        }
+      ],
+      "expect": {
+        "result": "refused",
+        "errors_contain": [
+          "op 0: /light/light_type: a sun block needs a directional light"
+        ],
+        "world": [
+          {
+            "entity": "sun",
+            "path": "/light/light_type",
+            "equals": "directional"
+          }
+        ]
+      }
+    },
+    {
+      "name": "a second light with a sun block refuses",
+      "batch": [
+        {
+          "ModifyEntity": {
+            "id": "fill",
+            "patch": {
+              "ext-atmosphere": {
+                "sun": {
+                  "altitude_deg": 45,
+                  "azimuth_deg": 90,
+                  "illuminance": 500
+                }
+              }
+            }
+          }
+        }
+      ],
+      "expect": {
+        "result": "refused",
+        "errors_contain": [
+          "op 0: /ext-atmosphere/sun: a second sun block: entity 12 already carries one"
+        ],
+        "world": [
+          {
+            "entity": "fill",
+            "path": "/light/intensity",
+            "equals": 500
+          }
+        ]
+      }
+    },
+    {
+      "name": "a key carrying background_color beside the sky's horizon_color refuses at its pointer",
+      "batch": [
+        {
+          "ModifyWorld": {
+            "patch": {
+              "environment": {
+                "ext-atmosphere": {
+                  "keys": [
+                    {
+                      "hour": 0,
+                      "ambient_intensity": 50,
+                      "fog_density": 0,
+                      "sun_illuminance": 0,
+                      "background_color": [0.1, 0.1, 0.2, 1]
+                    },
+                    {
+                      "hour": 6,
+                      "ambient_intensity": 200,
+                      "fog_density": 0.02,
+                      "sun_illuminance": 2000
+                    },
+                    {
+                      "hour": 12,
+                      "ambient_intensity": 300,
+                      "fog_density": 0,
+                      "sun_illuminance": 10000
+                    },
+                    {
+                      "hour": 17,
+                      "ambient_intensity": 400,
+                      "fog_density": 0.012,
+                      "sun_illuminance": 8000
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        }
+      ],
+      "expect": {
+        "result": "refused",
+        "errors_contain": [
+          "op 0: /environment/ext-atmosphere/keys/0/background_color: a key carries no background_color while the sky or a key carries horizon_color"
+        ],
+        "manifest": [
+          {
+            "path": "/environment/ext-atmosphere/keys",
+            "equals": [
+              {
+                "hour": 0,
+                "ambient_intensity": 50,
+                "fog_density": 0,
+                "sun_illuminance": 0
+              },
+              {
+                "hour": 6,
+                "ambient_intensity": 200,
+                "fog_density": 0.02,
+                "sun_illuminance": 2000
+              },
+              {
+                "hour": 12,
+                "ambient_intensity": 300,
+                "fog_density": 0,
+                "sun_illuminance": 10000
+              },
+              {
+                "hour": 17,
+                "ambient_intensity": 400,
+                "fog_density": 0.012,
+                "sun_illuminance": 8000
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "a start_hour of 24 commits, and reads as 0",
+      "batch": [
+        {
+          "ModifyWorld": {
+            "patch": {
+              "meta": {
+                "time_of_day": 0
+              },
+              "environment": {
+                "ext-atmosphere": {
+                  "time_of_day": {
+                    "start_hour": 24
+                  }
+                }
+              }
+            }
+          }
+        }
+      ],
+      "expect": {
+        "result": "committed",
+        "ops": [
+          {
+            "op": 0,
+            "path": "/ModifyWorld/patch/environment/ext-atmosphere/time_of_day",
+            "equals": {
+              "start_hour": 24,
+              "rate": 60
+            }
+          }
+        ],
+        "manifest": [
+          {
+            "path": "/environment/ext-atmosphere/time_of_day",
+            "equals": {
+              "start_hour": 24,
+              "rate": 60
+            }
+          },
+          {
+            "path": "/meta/time_of_day",
+            "equals": 0
+          }
+        ]
+      }
+    },
+    {
+      "name": "a batch that changes start_hour and not its copies commits, and the receipt names each untrue copy",
+      "batch": [
+        {
+          "ModifyWorld": {
+            "patch": {
+              "environment": {
+                "ext-atmosphere": {
+                  "time_of_day": {
+                    "start_hour": 9
+                  }
+                }
+              }
+            }
+          }
+        }
+      ],
+      "expect": {
+        "result": "committed",
+        "warnings_contain": [
+          "meta.time_of_day is 17",
+          "environment.ambient_intensity is 400",
+          "environment.fog_density is 0.012",
+          "entity 'sun' light.direction is",
+          "entity 'sun' light.intensity is 8000"
+        ],
+        "manifest": [
+          {
+            "path": "/environment/ext-atmosphere/time_of_day",
+            "equals": {
+              "start_hour": 9,
+              "rate": 60
+            }
+          },
+          {
+            "path": "/meta/time_of_day",
+            "equals": 17
+          }
+        ]
+      }
+    },
+    {
+      "name": "keys carrying sun_illuminance in a world with no sun block commit, and the receipt warns",
+      "batch": [
+        {
+          "ModifyEntity": {
+            "id": "sun",
+            "patch": {
+              "ext-atmosphere": null
+            }
+          }
+        }
+      ],
+      "expect": {
+        "result": "committed",
+        "warnings_contain": [
+          "a key carries sun_illuminance, but no light carries a sun block"
+        ],
+        "manifest": [
+          {
+            "path": "/environment/ext-atmosphere/keys/3/sun_illuminance",
+            "equals": 8000
+          }
+        ]
+      }
+    },
+    {
+      "name": "a fixed-form sun with untrue copies, in a world whose environment carries no ext-atmosphere block, commits, and the receipt names the sun's copies",
+      "batch": [
+        {"ModifyWorld": {"patch": {"environment": {"ext-atmosphere": null}}}},
+        {"ModifyEntity": {"id": "sun", "patch": {"ext-atmosphere": {"sun": {"altitude_deg": 30, "azimuth_deg": 90, "illuminance": 500}}}}}
+      ],
+      "expect": {
+        "result": "committed",
+        "warnings_contain": ["entity 'sun' light.direction is", "entity 'sun' light.intensity is 8000"],
+        "world": [{"entity": "sun", "path": "/light/intensity", "equals": 8000}]
+      }
+    }
+  ]
+}

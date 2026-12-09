@@ -52,6 +52,16 @@ getting wrong — a behavior target sent by name committed as the name, and
 the package stopped verifying against its own history — which no earlier
 suite could have caught, since none exercised authoring.
 
+`ext-atmosphere.json` holds the `ext-atmosphere` authority cases (the
+environment-state RFC's case 12), in this format over a base of its
+own, for an authority that implements the extension: it refuses what
+the page's "Intake" refuses, with a JSON pointer, and warns about
+untrue at-rest copies. An authority that does not implement it admits
+the registered name and commits what these refuse, so only an
+implementing authority runs the file: today the JS package's
+(`js/test/authoring-outcomes.test.mjs`). Case 11, the blocks' round
+trip, is in `cases.json` and runs everywhere.
+
 The `ext-cinematography.track` cases are validation-only for every strict
 authority: a valid track preserves the authored base transform, every 0.4
 malformed shape and semantic rule refuses at its field pointer, and one

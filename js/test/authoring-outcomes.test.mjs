@@ -15,7 +15,12 @@ import path from "node:path";
 import { computeInverse, foldLog, ingest, parseManifest, toManifest } from "../src/index.js";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
-const suite = JSON.parse(readFileSync(path.join(root, "conformance/authoring/cases.json"), "utf8"));
+/** The suites this reference runs: the shared one, and the cases for an
+ *  authority that implements ext-atmosphere, which this one does. */
+const suites = ["cases.json", "ext-atmosphere.json"].map((file) => ({
+  file,
+  suite: JSON.parse(readFileSync(path.join(root, "conformance/authoring", file), "utf8")),
+}));
 
 /** A JSON pointer into a value (`/a/0/b`), or undefined where it leads
  * nowhere. An array segment is a non-negative integer with no sign and no
@@ -122,7 +127,7 @@ function checkManifest(name, state, predicates, where) {
   }
 }
 
-test("the authoring outcomes hold", () => {
+for (const { file, suite } of suites) test(`the authoring outcomes hold: ${file}`, () => {
   const base = foldLog(parseManifest(JSON.stringify(suite.base)), []);
   assert.ok(suite.cases.length > 0);
   for (const c of suite.cases) {

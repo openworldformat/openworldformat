@@ -3,12 +3,12 @@
 **Status: proposed.** This page reserves the name and states the shape;
 [`schema/extensions/ext-atmosphere.schema.json`](../../schema/extensions/ext-atmosphere.schema.json)
 pins the fields. The JS reference package evaluates the hour, the sun
-and the keys, and the conformance machinery and cases 1 to 10 of its
-RFC pin them, with case 11, the round trip in all five references
-("Conformance"); the extension becomes experimental with
-an implementing authority for the authoring cases and case 12, and leaves experimental when two implementers sign off and a
-producer ships a package using it ([CONTRIBUTING](../../CONTRIBUTING.md),
-[the registry](registry.json)). The RFC is
+and the keys and is an implementing authority, and the conformance
+machinery and cases 1 to 12 of its RFC pin them ("Conformance"); every
+condition this page names for experimental is met, and the registry
+still lists the extension as proposed. It leaves experimental when two
+implementers sign off and a producer ships a package using it
+([CONTRIBUTING](../../CONTRIBUTING.md), [the registry](registry.json)). The RFC is
 [`rfcs/environment-state.md`](../rfcs/environment-state.md).
 
 This page states the 24 decisions of version 0.1, taken on 2026-12-05,
@@ -515,7 +515,17 @@ through two `ModifyEntity` ops, the second replacing the block whole,
 and the inverse of the second; they use the suite's `manifest` and
 `undo_last` predicates
 ([`conformance/authoring/README.md`](../../conformance/authoring/README.md)).
-Owed: case 12, with the implementing authority.
+Case 12, the authority cases, is
+[`conformance/authoring/ext-atmosphere.json`](../../conformance/authoring/ext-atmosphere.json),
+in the same format over a base of its own (the sketch's world with a
+point light and a second directional light), run only by an authority
+that implements the extension: each refusal named under "Intake" that
+the RFC lists, with its pointer, and the commits of a `start_hour` of
+24, a changed `start_hour` with a warning naming each untrue copy, sun
+keys with no sun block with theirs, and a fixed-form sun with untrue
+copies in a world whose environment carries no block, whose copies are
+still named. The JS package's authority
+runs it (`js/test/authoring-outcomes.test.mjs`).
 
 A case for renderers — a directional light of intensity 0 draws no
 light — is recorded with the RFC for the lights question; it is not a
@@ -527,9 +537,17 @@ experimental.
 The JS package's `openworldformat/atmosphere` evaluates the block:
 `environmentAt` gives the hour, the sun and the keyed values at a time
 `t`, and passes the conformance outcomes of cases 1 to 10
-(`js/test/atmosphere-outcomes.test.mjs`). The five references admit the
-name in strict mode and carry both blocks through the fold untouched;
-none reads the block strictly or warns about a copy.
+(`js/test/atmosphere-outcomes.test.mjs`). The JS package's `ingest` is
+an implementing authority: it reads the block strictly as "Intake"
+says, on the block each `SetEnvironment`, `ModifyWorld` carrying
+`environment`, `SpawnEntity` and `ModifyEntity` carrying the key
+commits, refuses the three cross-field rules on what the batch changed,
+and warns on the receipt about each untrue or absent covered copy of
+the driven sun and the environment, and about sun keys with no sun
+block (`js/test/atmosphere-authority.test.mjs`, and case 12). The
+Rust, Python, Swift and Kotlin references admit the name in strict
+mode and carry both blocks through the fold untouched; none of them
+reads the block strictly or warns about a copy.
 
 ## The path to core
 
