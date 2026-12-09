@@ -52,6 +52,7 @@ export const REGISTERED_EXTENSIONS = [
   "ext-h3",
   "ext-game",
   "ext-npc",
+  "ext-about",
 ];
 
 // ---------------------------------------------------------------------------
@@ -1814,6 +1815,37 @@ function validateCinematographyTrack(block) {
   }
 }
 
+/** The fields an `ext-about` block holds on an entity and on a creation
+ * definition (spec/extensions/about.md). */
+const EXT_ABOUT_DESCRIPTION_FIELDS = ["description"];
+/** The fields an `ext-about` block holds on `meta`: the world's setting. */
+const EXT_ABOUT_SETTING_FIELDS = ["era", "region", "genre", "tone", "naming", "notes"];
+
+/** Strict authoring for an `ext-about` block: a key the page does not
+ * name for where the block sits is refused at its pointer, relative to
+ * the entity or patch the op carries; values are carried unchecked, and
+ * a block that is not an object holds no key.
+ * @param {any} host @param {string[]} allowed @param {string} at */
+function validateAbout(host, allowed, at) {
+  const block = host?.["ext-about"];
+  if (block === null || typeof block !== "object" || Array.isArray(block)) return;
+  for (const key of Object.keys(block)) {
+    if (!allowed.includes(key)) throw new Error(`${at}/ext-about/${key}: unknown ext-about field`);
+  }
+}
+
+/** The `ext-about` check on an entity or entity patch at `at`, and on each
+ * override patch its `instance_of` carries, which takes the entity's rule.
+ * @param {any} entity @param {string} at */
+function validateAboutEntity(entity, at) {
+  validateAbout(entity, EXT_ABOUT_DESCRIPTION_FIELDS, at);
+  const overrides = entity?.instance_of?.overrides;
+  if (!Array.isArray(overrides)) return;
+  overrides.forEach((/** @type {any} */ o, /** @type {number} */ k) => {
+    validateAboutEntity(o?.patch, `${at}/instance_of/overrides/${k}/patch`);
+  });
+}
+
 /** Refuse keys the format would drop, with a path to each.
  * @param {any} op */
 function strictOp(op) {
@@ -1837,6 +1869,7 @@ function strictOp(op) {
     check(entity?.material, MATERIAL_KEYS, `${path}/material`);
     check(entity?.light, LIGHT_KEYS, `${path}/light`);
     validateCinematographyTrack(entity?.["ext-cinematography"]);
+    validateAboutEntity(entity, "");
   };
   const [kind] = Object.keys(op);
   const body = op[kind];
@@ -1863,6 +1896,19 @@ function strictOp(op) {
       check(body?.patch?.meta, META_KEYS, `/${kind}/patch/meta`);
       check(body?.patch?.environment, ENVIRONMENT_KEYS, `/${kind}/patch/environment`);
       check(body?.patch?.camera, CAMERA_KEYS, `/${kind}/patch/camera`);
+      validateAbout(body?.patch?.meta, EXT_ABOUT_SETTING_FIELDS, "/meta");
+      if (Array.isArray(body?.patch?.creations)) {
+        body.patch.creations.forEach((/** @type {any} */ creation, /** @type {number} */ i) => {
+          if (creation !== null && typeof creation === "object") {
+            validateAbout(creation, EXT_ABOUT_DESCRIPTION_FIELDS, `/creations/${i}`);
+            if (Array.isArray(creation.parts)) {
+              creation.parts.forEach((/** @type {any} */ part, /** @type {number} */ j) => {
+                validateAboutEntity(part, `/creations/${i}/parts/${j}`);
+              });
+            }
+          }
+        });
+      }
       break;
     case "Batch":
       for (const inner of body?.ops ?? []) strictOp(inner);

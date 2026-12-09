@@ -91,6 +91,24 @@
       "spec": "spec/extensions/npc.md",
       "rfc": "spec/rfcs/ext-npc.md",
       "notes": "Non-player characters: a block on an entity marks it as a character and holds its walk (idle, turning to the visitor within a radius; patrol, points in the parent frame with a speed, a wait at each point, loop, ping-pong or once; wander, a centre, a radius, a speed and a wait range, in a seeded round of bounded length), whether it follows the ground, and an optional dialogue tree (nodes with an id, text, an optional speaker and choices leading to other nodes; a start node; a click or proximity trigger in the core's shapes). The body and the name stay core fields, so a reader without the extension draws the body where it was saved; an authoring authority that implements the extension refuses a malformed block with a JSON pointer, and one that does not admits the registered name and carries the block. Proposed with the page and its RFC, its decisions taken on 2026-12-04, every recommendation taken: patrol and wander are pure functions of time and idle only turns, patrol is its own definition aligned with path_follow plus waits, a wander repeats after a round of legs, and dialogue progress is not stored, the npc. state namespace reserved. It becomes experimental with a reference implementation and pose and dialogue outcome assertions, and leaves experimental when two implementers sign off and a producer ships a package using it."
+    },
+    "ext-about": {
+      "version": "0.1.0",
+      "status": "experimental",
+      "spec": "spec/extensions/about.md",
+      "rfc": "spec/rfcs/descriptions-and-setting.md",
+      "implementations": [
+        "rust/src/ext_about.rs (crates.io openworldformat; the check authoring::ingest runs)",
+        "js/src/index.js (npm openworldformat; the check ingest runs)",
+        "python/openworldformat/__init__.py (PyPI openworldformat; the check ingest runs)",
+        "swift/Sources/OpenWorldFormat/Authoring.swift (SwiftPM OpenWorldFormat; the check ingest runs)",
+        "kotlin/src/commonMain/kotlin/org/openworldformat/Authoring.kt (Maven org.openworldformat; the check ingest runs)"
+      ],
+      "conformance": [
+        "conformance/extension-keys.json",
+        "conformance/authoring/cases.json"
+      ],
+      "notes": "Text about the world for people and agents that read it: a plain-text description on an entity and on a creation definition, and the world's setting on meta (era, region, genre, tone, naming and notes, all optional free text; the world's summary stays meta.description). Metadata only: nothing a renderer draws changes. An authority that implements the extension refuses a key inside the block that the page does not name for where it sits, with a JSON pointer, and carries every value; tools that publish a package SHOULD warn that descriptions and settings travel with it. Its RFC's decisions were taken on 2026-12-04. Experimental with the five references' check, which reaches the block on entities, entity patches and their instance override patches, meta, creation definitions and their parts, and the round-trip test (the conformance world and the authoring cases above); it leaves experimental when two implementers sign off and a producer ships a package using it."
     }
   }
 }

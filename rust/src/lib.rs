@@ -68,6 +68,8 @@ pub mod physics;
 pub mod session;
 pub mod state;
 pub mod strict;
+// The ext-about block's strict check, for `authoring::ingest`.
+mod ext_about;
 
 // The document's data model, at the root the way the format's readers
 // expect it (mirrors the npm and PyPI packages' flat surface).
