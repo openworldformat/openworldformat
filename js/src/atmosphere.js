@@ -1,4 +1,4 @@
-// The ext-atmosphere evaluator (extension version 0.1, proposed).
+// The ext-atmosphere evaluator (extension version 0.1, experimental).
 //
 // Spec: spec/extensions/atmosphere.md. The environment's `ext-atmosphere`
 // block holds a sky, a `time_of_day` block and keys by hour; one

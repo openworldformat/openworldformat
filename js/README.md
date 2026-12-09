@@ -189,7 +189,7 @@ is vendored.
 ## The atmosphere extension (`openworldformat/atmosphere`)
 
 The reference evaluator of [`ext-atmosphere`](../spec/extensions/atmosphere.md)
-0.1 (proposed): what a reader that claims the extension draws from at a
+0.1 (experimental): what a reader that claims the extension draws from at a
 time `t`, the seconds of folded time since load — the same `t` the
 motion behaviors use. One pure function: no clock, no state, no
 stepping.

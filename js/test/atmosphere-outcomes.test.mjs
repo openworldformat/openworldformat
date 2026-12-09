@@ -1,5 +1,5 @@
 // The ext-atmosphere outcomes (spec/extensions/atmosphere.md, version 0.1,
-// proposed; the RFC's cases 1 to 10): conformance/outcomes/atmosphere.json,
+// experimental; the RFC's cases 1 to 10): conformance/outcomes/atmosphere.json,
 // atmosphere-day.json and atmosphere-keys.json, run against
 // `environmentAt`. Each assertion's `ops` are folded with this package's
 // own fold, as the ops of one entry over the paired world, and the result

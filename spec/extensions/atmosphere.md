@@ -1,14 +1,14 @@
 # The atmosphere extension (`ext-atmosphere`), version 0.1
 
-**Status: proposed.** This page reserves the name and states the shape;
+**Status: experimental.** This page states the shape;
 [`schema/extensions/ext-atmosphere.schema.json`](../../schema/extensions/ext-atmosphere.schema.json)
 pins the fields. The JS reference package evaluates the hour, the sun
-and the keys and is an implementing authority, and the conformance
-machinery and cases 1 to 12 of its RFC pin them ("Conformance"); every
-condition this page names for experimental is met, and the registry
-still lists the extension as proposed. It leaves experimental when two
-implementers sign off and a producer ships a package using it
-([CONTRIBUTING](../../CONTRIBUTING.md), [the registry](registry.json)). The RFC is
+and the keys and is an implementing authority, the conformance
+machinery and cases 1 to 12 of its RFC pin them ("Conformance"), and
+the five references carry both blocks through the round trip. The
+extension leaves experimental when two implementers sign off and a
+producer ships a package using it ([CONTRIBUTING](../../CONTRIBUTING.md),
+[the registry](registry.json)). The RFC is
 [`rfcs/environment-state.md`](../rfcs/environment-state.md).
 
 This page states the 24 decisions of version 0.1, taken on 2026-12-05,
