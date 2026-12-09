@@ -34,6 +34,12 @@ the form its JSON takes. An object written with its one member on
 the opening line (`{ "Sphere": {`) holds that member; `optional`
 marks one that need not be there.
 
+"Rules among its members", under a block, lists what the schema
+asks of the members together: "`a` needs `b`" for a member that
+needs another, and for any other rule the first sentence of each
+description in it, or a line that names the rule as not shown and
+links its schema.
+
 ## Outline
 
 The manifest's members and, one level down, theirs; the state
@@ -968,6 +974,146 @@ The typed state document (state.json): what a world's game state is and its init
 An extension rides under its namespaced key, `ext-<name>`, the name
 of its schema file. Its sections start at the definitions nothing
 else in that file refers to.
+
+### ext-atmosphere
+
+The ext-atmosphere extension, version 0.1 (proposed): the sky's label and colours, the hour and how it moves, values by hour, and a sun that can follow the hour.
+
+From [`ext-atmosphere.schema.json`](../schema/extensions/ext-atmosphere.schema.json).
+
+#### EntityBlock (ext-atmosphere)
+
+What an entity carries under 'ext-atmosphere': the sun block, on a directional light only.
+
+```jsonc
+LightBlock
+```
+
+Refers to [LightBlock](#lightblock-ext-atmosphere).
+
+#### LightBlock (ext-atmosphere)
+
+A light entity's ext-atmosphere block.
+
+```jsonc
+{  // no other members
+  "sun": Sun
+}
+```
+
+Refers to [Sun](#sun-ext-atmosphere).
+
+#### Sun (ext-atmosphere)
+
+The sun block, on a directional light.
+
+```jsonc
+{  // no other members
+  "illuminance": number,  // required; ≥ 0; The sun's brightness, lux, 0 or more.
+  "color": Color,  // The sun's colour; absent, the light's own colour stands.
+  "altitude_deg": Degrees90,  // Fixed form: degrees above the horizon, in -90..=90.
+  "azimuth_deg": number,  // Fixed form: degrees clockwise from north seen from above.
+  "latitude_deg": Degrees90,  // default 0; Hour form: degrees, north positive, in -90..=90.
+  "declination_deg": Degrees90  // default 0; Hour form: the sun's angle north of the sky's equator, degrees in -90..=90; 0 at an equinox.
+}
+```
+
+Rules among its members:
+
+- The fixed form: both angles, and neither of the hour form's fields.
+- The hour form: latitude_deg is required.
+
+Refers to [Color](#color-ext-atmosphere), [Degrees90](#degrees90-ext-atmosphere).
+
+#### Color (ext-atmosphere)
+
+sRGB-encoded RGBA, four components in 0..=1, as the core's colours.
+
+```jsonc
+[number, number, number, number]  // each 0 to 1
+```
+
+#### Degrees90 (ext-atmosphere)
+
+```jsonc
+number  // -90 to 90
+```
+
+#### EnvironmentBlock (ext-atmosphere)
+
+What the environment carries under 'ext-atmosphere'.
+
+```jsonc
+Environment
+```
+
+Refers to [Environment](#environment-ext-atmosphere).
+
+#### Environment (ext-atmosphere)
+
+The environment's ext-atmosphere block.
+
+```jsonc
+{  // no other members
+  "sky": Sky,
+  "time_of_day": TimeOfDay,
+  "keys": [Key]  // Values by hour, strictly increasing by hour (which this schema cannot check).
+}
+```
+
+Rules among its members:
+
+- `keys` needs `time_of_day`.
+- With a horizon_color on the sky, no key carries background_color.
+- With a horizon_color on any key, no key carries background_color.
+
+Refers to [Sky](#sky-ext-atmosphere), [TimeOfDay](#timeofday-ext-atmosphere), [Key](#key-ext-atmosphere).
+
+#### Sky (ext-atmosphere)
+
+The sky's label and its two stops, both optional and keyable.
+
+```jsonc
+{  // no other members
+  "preset": string,  // The name of the tool choice that produced these values, free text.
+  "zenith_color": Color,  // The sky's upper stop.
+  "horizon_color": Color  // The sky's lower stop.
+}
+```
+
+Refers to [Color](#color-ext-atmosphere).
+
+#### TimeOfDay (ext-atmosphere)
+
+The time_of_day block: hour(t) = wrap(start_hour + rate * t / 3600), t the seconds of folded time since load, wrap(x) = x - 24 * floor(x / 24) with a result of 24 read as 0.
+
+```jsonc
+{  // no other members
+  "start_hour": number,  // required; default 12; 0 to 24; The hour at t = 0, in 0..=24; 24 reads as 0.
+  "rate": number  // default 0; Hours of the day per hour of folded time: 0 stands still, 1 is real time, 60 is a 24-minute day, negative runs backwards.
+}
+```
+
+#### Key (ext-atmosphere)
+
+Values at one hour.
+
+```jsonc
+{  // no other members
+  "hour": number,  // required; ≥ 0; < 24; The hour the key's values hold at, in 0..24 (24 excluded).
+  "background_color": Color,  // Keys the core background_color; refused while the sky or a key carries horizon_color.
+  "zenith_color": Color,  // Keys the sky's upper stop.
+  "horizon_color": Color,  // Keys the sky's lower stop.
+  "ambient_color": Color,  // Keys the core ambient_color.
+  "ambient_intensity": number,  // Keys the core ambient_intensity, in its units.
+  "fog_color": Color,  // Keys the core fog_color.
+  "fog_density": number,  // Keys the core fog_density, in its meaning.
+  "sun_illuminance": number,  // ≥ 0; Replaces the sun block's illuminance by hour; lux, 0 or more.
+  "sun_color": Color  // Replaces the sun block's color by hour.
+}
+```
+
+Refers to [Color](#color-ext-atmosphere).
 
 ### ext-cinematography
 
