@@ -4,9 +4,9 @@
 [`schema/extensions/ext-atmosphere.schema.json`](../../schema/extensions/ext-atmosphere.schema.json)
 pins the fields. The JS reference package evaluates the hour, the sun
 and the keys, and the conformance machinery and cases 1 to 10 of its
-RFC pin them ("Conformance"); the extension becomes experimental with
-an implementing authority for the authoring cases and cases 11 and
-12, and leaves experimental when two implementers sign off and a
+RFC pin them, with case 11, the round trip in all five references
+("Conformance"); the extension becomes experimental with
+an implementing authority for the authoring cases and case 12, and leaves experimental when two implementers sign off and a
 producer ships a package using it ([CONTRIBUTING](../../CONTRIBUTING.md),
 [the registry](registry.json)). The RFC is
 [`rfcs/environment-state.md`](../rfcs/environment-state.md).
@@ -505,10 +505,17 @@ unrounded), `conformance/atmosphere-day.json` and
 with them under `conformance/outcomes/`; the generator is
 `conformance/outcomes/generate-atmosphere.mjs`, whose float32
 measurement keeps the figures above (the hour's worst error over
-|rate × t| ≤ 432 000 is 1.95e-5 h); the JS package is the runner. Owed:
-case 11, the round trip in all five references, which needs authoring
-predicates the suite does not have yet (the environment after the fold,
-and an inverse), and case 12 with the implementing authority.
+|rate × t| ≤ 432 000 is 1.95e-5 h); the JS package is the runner. Case 11,
+the round trip, is two cases in
+[`conformance/authoring/cases.json`](../../conformance/authoring/cases.json)
+that every reference's authoring runner runs: the environment's block
+through a `SetEnvironment`, a `ModifyWorld` changing only
+`time_of_day.rate`, that op's inverse and the fold, and the sun block
+through two `ModifyEntity` ops, the second replacing the block whole,
+and the inverse of the second; they use the suite's `manifest` and
+`undo_last` predicates
+([`conformance/authoring/README.md`](../../conformance/authoring/README.md)).
+Owed: case 12, with the implementing authority.
 
 A case for renderers — a directional light of intensity 0 draws no
 light — is recorded with the RFC for the lights question; it is not a

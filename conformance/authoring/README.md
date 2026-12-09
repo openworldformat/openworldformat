@@ -14,6 +14,27 @@ JSON, `world[].path` one into the named entity as JSON (`absent` says the
 entity must not exist); numbers compare by value. A refused batch changes
 nothing, so its `world` predicates hold against the base.
 
+`manifest[].path` is a JSON pointer into the world the batch left,
+written as its manifest, for what is not an entity's: the environment,
+`meta`, the camera. A runner checks it twice: against the world its
+ingest returned, and against the base folded with the committed ops as
+one log entry (the fold); for a refused batch, against the base.
+`undo_last` holds `world` and `manifest` predicates against the world
+the batch left after the inverse of its last committed op is applied to
+it as a log entry, the inverse computed against the world before that
+op as [spec/session.md](../../spec/session.md) defines it ("The op
+kinds": every edit has a computable inverse, and undo is appending it).
+A runner fails a case whose `expect` holds a member it does not
+implement, rather than passing it unread; one whose member has the wrong
+shape (a list of predicates or strings that is not an array, `spawned`
+or `undo_last` not an object, a predicate without the `path` and
+`equals` it needs, or a `world` predicate without `entity`); and one
+carrying a member its result never reads (a refused case with `ops`,
+`spawned`, `warnings_contain` or `undo_last`). Every runner reads a path
+and equality alike: an array segment is a non-negative integer with no
+sign and no leading zero, a JSON `null` at a path is a value and not a
+path that leads nowhere, and an array equals only an array.
+
 Runners: every reference's `ingest` — the Rust crate's
 `rust/tests/authoring_outcomes.rs` (the normative runner, over
 `openworldformat::authoring::ingest`), `js/test/authoring-outcomes.test.mjs`,
