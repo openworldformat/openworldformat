@@ -1520,18 +1520,22 @@ const CAMERA_KEYS = new Set(["fov_degrees", "look_at", "position"]);
 
 /**
  * JSON merge patch (RFC 7396): objects merge key by key, `null` removes,
- * anything else replaces.
+ * anything else replaces. An object merged into a value that is not one
+ * (absent, `null`, a number, an array) merges into an empty object, so a
+ * `null` is stripped at every depth, also where the current value has no
+ * such member; arrays are replaced whole.
  * @param {any} current
  * @param {any} change
  * @returns {any}
  */
 export function mergePatch(current, change) {
   const isObject = (/** @type {any} */ v) => v !== null && typeof v === "object" && !Array.isArray(v);
-  if (!isObject(current) || !isObject(change)) return structuredClone(change);
-  const out = structuredClone(current);
+  if (!isObject(change)) return structuredClone(change);
+  /** @type {Record<string, any>} */
+  const out = isObject(current) ? structuredClone(current) : {};
   for (const [key, value] of Object.entries(change)) {
     if (value === null) delete out[key];
-    else out[key] = key in out ? mergePatch(out[key], value) : structuredClone(value);
+    else out[key] = mergePatch(Object.hasOwn(out, key) ? out[key] : undefined, value);
   }
   return out;
 }
@@ -1675,11 +1679,11 @@ function bindOp(trial, op, spawned) {
       const patch = body.patch;
       if (patch && typeof patch === "object") {
         bindTopLevelRefs(patch);
-        if (current) {
-          for (const field of ["transform", "material", "light"]) {
-            if (patch[field] && typeof patch[field] === "object" && current[field] && typeof current[field] === "object") {
-              patch[field] = mergePatch(current[field], patch[field]);
-            }
+        // Merged even where the entity holds no such field: a patch
+        // merged into nothing loses its nulls at every depth (RFC 7396).
+        for (const field of ["transform", "material", "light"]) {
+          if (patch[field] && typeof patch[field] === "object" && !Array.isArray(patch[field])) {
+            patch[field] = mergePatch(current?.[field], patch[field]);
           }
         }
       }
@@ -1689,7 +1693,7 @@ function bindOp(trial, op, spawned) {
       body.id = resolve(body.id);
       return;
     case "SetEnvironment":
-      if (body?.env && typeof body.env === "object" && trial.environment) {
+      if (body?.env && typeof body.env === "object" && !Array.isArray(body.env)) {
         body.env = mergePatch(trial.environment, body.env);
       }
       return;
@@ -1703,7 +1707,7 @@ function bindOp(trial, op, spawned) {
         }
         const now = toManifest(trial);
         for (const field of ["meta", "environment", "camera", "avatar", "soundtrack"]) {
-          if (patch[field] && typeof patch[field] === "object" && now[field] && typeof now[field] === "object") {
+          if (patch[field] && typeof patch[field] === "object" && !Array.isArray(patch[field])) {
             patch[field] = mergePatch(now[field], patch[field]);
           }
         }

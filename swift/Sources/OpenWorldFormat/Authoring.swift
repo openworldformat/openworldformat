@@ -242,12 +242,11 @@ func bindOp(_ trial: FoldState, _ op: inout JSONValue, _ spawned: inout [String:
             var patchValue = JSONValue.object(patch)
             try bindTopLevelRefs(&patchValue)
             if case let .object(o) = patchValue { patch = o }
-            if let current {
-                for field in ["transform", "material", "light"] {
-                    if case .object(let change)? = patch[field],
-                       case .object(let now)? = current[field] {
-                        patch[field] = mergePatch(.object(now), .object(change))
-                    }
+            // Merged even where the entity holds no such field: a patch
+            // merged into nothing loses its nulls at every depth (RFC 7396).
+            for field in ["transform", "material", "light"] {
+                if case .object(let change)? = patch[field] {
+                    patch[field] = mergePatch(current?[field] ?? .null, .object(change))
                 }
             }
             bodyO["patch"] = .object(patch)
@@ -260,8 +259,8 @@ func bindOp(_ trial: FoldState, _ op: inout JSONValue, _ spawned: inout [String:
         bodyO["id"] = try resolve(reference)
 
     case "SetEnvironment":
-        if case .object(let change)? = bodyO["env"], let now = trial.environment {
-            bodyO["env"] = mergePatch(now.json, .object(change))
+        if case .object(let change)? = bodyO["env"] {
+            bodyO["env"] = mergePatch(trial.environment?.json ?? .null, .object(change))
         }
 
     case "ModifyWorld":
@@ -277,9 +276,8 @@ func bindOp(_ trial: FoldState, _ op: inout JSONValue, _ spawned: inout [String:
             }
             let now = (try? toManifest(trial))?.json.object ?? [:]
             for field in ["meta", "environment", "camera", "avatar", "soundtrack"] {
-                if case .object(let change)? = patch[field],
-                   case .object(let current)? = now[field] {
-                    patch[field] = mergePatch(.object(current), .object(change))
+                if case .object(let change)? = patch[field] {
+                    patch[field] = mergePatch(now[field] ?? .null, .object(change))
                 }
             }
             bodyO["patch"] = .object(patch)
@@ -493,17 +491,21 @@ func strictOp(_ op: JSONValue) throws {
 
 /// JSON merge patch (RFC 7396): objects merge key by key, `null`
 /// removes, anything else replaces — the rule ingestion merges a patch's
-/// struct fields by.
+/// struct fields by. An object merged into a value that is not one
+/// (`null`, a number, an array) merges into an empty object, so a `null`
+/// is stripped at every depth, also where the current value has no such
+/// member; arrays are replaced whole.
 public func mergePatch(_ current: JSONValue, _ change: JSONValue) -> JSONValue {
-    guard case let .object(now) = current, case let .object(delta) = change else {
+    guard case let .object(delta) = change else {
         return change
     }
-    var out = now
+    var out: [String: JSONValue]
+    if case let .object(now) = current { out = now } else { out = [:] }
     for (key, value) in delta {
         if value == .null {
             out.removeValue(forKey: key)
         } else {
-            out[key] = out[key].map { mergePatch($0, value) } ?? value
+            out[key] = mergePatch(out[key] ?? .null, value)
         }
     }
     return .object(out)
