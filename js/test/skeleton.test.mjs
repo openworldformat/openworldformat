@@ -6,8 +6,9 @@
 
 import test from "node:test";
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
-import { readFileSync, readdirSync } from "node:fs";
+import { execFileSync, spawnSync } from "node:child_process";
+import { readFileSync, readdirSync, mkdtempSync, symlinkSync, rmSync } from "node:fs";
+import os from "node:os";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
 
@@ -26,6 +27,27 @@ test("--check passes on the committed page", () => {
     stdio: "pipe",
     timeout: 10_000,
   });
+});
+
+test("run through a symlinked path, the script still reads its arguments", (t) => {
+  const dir = mkdtempSync(path.join(os.tmpdir(), "skeleton-link-"));
+  try {
+    const link = path.join(dir, "repo");
+    try {
+      symlinkSync(root, link, "dir");
+    } catch (e) {
+      t.skip(`no symlink here: ${e.code}`);
+      return;
+    }
+    const run = spawnSync(process.execPath, [path.join(link, "schema/generate-skeleton.mjs"), "--bogus"], {
+      encoding: "utf8",
+      timeout: 10_000,
+    });
+    assert.equal(run.status, 2, `exit ${run.status}, stderr ${run.stderr}`);
+    assert.match(run.stderr, /usage: node schema\/generate-skeleton\.mjs \[--check\]/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 test("two runs give the same bytes, LF only, one trailing newline, no machine path", () => {
@@ -179,6 +201,86 @@ test("every member of every definition occurs in its section, with its enum valu
   assert.ok(members > 300, `walked ${members} members`);
 });
 
+// The notes a reader relies on most, counted per section against the
+// schema: required members (not the one member of their object),
+// `default` keywords, entity-reference markers, and closed objects
+// (not a one-member alternative of a union).
+
+/** The schema node a section is drawn from. */
+const nodeOf = (f, name) =>
+  name === f.schema.title && f.schema.properties ? { ...f.schema, $defs: undefined } : f.schema.$defs[name];
+
+/**
+ * Counts under one node, not following `$ref`, skipping data (defaults,
+ * consts, enums). A one-member object written with its member on the
+ * opening line (`{ "Tag": ` in the block) says neither "required" nor,
+ * for a member that need not be there, anything but "optional"; written
+ * across lines, its member reads like any other.
+ */
+function schemaCounts(node, code) {
+  const c = { required: 0, optional: 0, default: 0, marker: 0, closed: 0 };
+  const walk = (n, isAlternative) => {
+    if (Array.isArray(n)) { n.forEach((x) => walk(x, false)); return; }
+    if (!n || typeof n !== "object") return;
+    if (n.default !== undefined) c.default++;
+    if (n["x-entity-ref"] !== undefined) c.marker++;
+    if (n.properties) {
+      const names = Object.keys(n.properties);
+      const sole = names.length === 1 && !(n.additionalProperties && typeof n.additionalProperties === "object");
+      const opening = sole && code.includes(`{ ${JSON.stringify(names[0])}: `);
+      const req = n.required ?? [];
+      if (opening) { if (!req.includes(names[0])) c.optional++; } else c.required += req.length;
+      if (n.additionalProperties === false && !(isAlternative && names.length === 1)) c.closed++;
+    }
+    for (const [k, v] of Object.entries(n)) {
+      if (k === "default" || k === "const" || k === "enum" || k === "$defs") continue;
+      if (k === "properties") Object.values(v).forEach((x) => walk(x, false));
+      else if (k === "anyOf" || k === "oneOf") v.forEach((x) => walk(x, true));
+      else walk(v, false);
+    }
+  };
+  walk(node, false);
+  return c;
+}
+
+/** The same counts read from a section's block: its notes, split at "; ". */
+function pageCounts(code) {
+  const c = { required: 0, optional: 0, default: 0, marker: 0, closed: 0 };
+  for (const line of code.split("\n")) {
+    const i = line.indexOf("// ");
+    if (i < 0) continue;
+    for (const note of line.slice(i + 3).replace(/:$/, "").split("; ")) {
+      if (note === "required") c.required++;
+      else if (note === "optional") c.optional++;
+      else if (note.startsWith("default ")) c.default++;
+      else if (note.startsWith("entity reference: ")) c.marker++;
+      else if (note === "no other members") c.closed++;
+    }
+  }
+  return c;
+}
+
+test("required, default, entity-reference and closed-object notes match the schema, section by section", () => {
+  const total = { required: 0, optional: 0, default: 0, marker: 0, closed: 0 };
+  for (const f of files) {
+    for (const name of expectedSections(f)) {
+      const body = sections.get(`${f.file}\0${name}`);
+      const code = body.match(/```jsonc\n([\s\S]*?)```/)[1];
+      const want = schemaCounts(nodeOf(f, name), code);
+      assert.deepEqual(pageCounts(code), want, `${name} (${f.file})`);
+      for (const k of Object.keys(total)) total[k] += want[k];
+    }
+  }
+  // The whole page, as an independent review counted it.
+  assert.equal(total.default, 142);
+  assert.equal(total.marker, 8);
+  assert.equal(total.closed, 15);
+  // 106 required members in the schemas: 62 say "required", 44 are the
+  // one member written on their object's opening line.
+  assert.equal(total.required, 62);
+  assert.equal(total.optional, 0);
+});
+
 test("links between sections resolve to a heading on the page", () => {
   const anchors = new Set(page.split("\n").filter((l) => /^#{1,4} /.test(l))
     .map((l) => l.replace(/^#+ /, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "")));
@@ -224,4 +326,28 @@ test("an unknown keyword fails the generator with the keyword and its path", () 
     (e) => e.message.includes('"if"') && e.message.includes("world.schema.json#/properties/a"));
   assert.throws(() => renderPage(tiny({ a: { type: "object", properties: { b: { not: {} } } } })),
     (e) => e.message.includes('"not"') && e.message.includes("#/properties/a/properties/b"));
+});
+
+test("a description, default or marker the page has no line for stops the generator", () => {
+  const cases = [
+    [{ type: "array", items: { type: "string", description: "x" } }, '"description"', "#/properties/a/items"],
+    [{ type: "array", items: { type: "integer", "x-entity-ref": "id" } }, '"x-entity-ref"', "#/properties/a/items"],
+    [{ type: "array", prefixItems: [{ type: "string", default: "x" }], minItems: 1, maxItems: 1 }, '"default"', "#/properties/a/prefixItems/0"],
+    [{ anyOf: [{ type: "integer", "x-entity-ref": "bindable" }, { type: "string" }] }, '"x-entity-ref"', "#/properties/a/anyOf/0"],
+    [{ oneOf: [{ type: "string", description: "x" }, { type: "null" }] }, '"description"', "#/properties/a/oneOf/0"],
+    [{ anyOf: [{ type: "integer" }, { type: "string", default: "x" }] }, '"default"', "#/properties/a/anyOf/1"],
+  ];
+  for (const [a, keyword, at] of cases) {
+    assert.throws(() => renderPage(tiny({ a })),
+      (e) => e.message.includes(keyword) && e.message.includes(`world.schema.json${at}`), `${keyword} at ${at}`);
+  }
+});
+
+test("a definition name whose anchor GitHub would cut differently stops the generator", () => {
+  const sources = tiny({ a: { $ref: "#/$defs/A_B" } });
+  sources.world.schema.$defs = { A_B: { type: "string" } };
+  assert.throws(() => renderPage(sources), (e) => e.message.includes('"A_B"') && e.message.includes("world.schema.json"));
+  const ext = tiny({ a: { type: "string" } });
+  ext.extensions = [{ file: "extensions/ext_x.schema.json", key: "ext_x", schema: { $defs: { B: { type: "string" } } } }];
+  assert.throws(() => renderPage(ext), (e) => e.message.includes('"ext_x"'));
 });

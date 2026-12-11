@@ -26,9 +26,14 @@ out in place, or the name of a definition, linked below the block.
 `"<key>"` stands for any key of a map. The notes come in this order:
 `required`, the default, `may be absent` (the member may be null or
 left out), the allowed values, the bounds, the entity-reference
-marker, and the first sentence of the member's description. A
+marker, and the first sentence of the member's description.
+`no other members` marks a closed object: a validator refuses a
+member it does not name, where elsewhere an unknown member rides
+along. A
 definition that takes one of several forms lists each, in the form
-its JSON takes.
+its JSON takes. An object written with its one member on the opening
+line (`{ "Sphere": {`) holds that member; `optional` marks one that
+need not be there.
 
 ## Outline
 
@@ -946,10 +951,10 @@ A single stop along a guided tour.
 The typed state document (state.json): what a world's game state is and its initial values — score, inventory, quests, flags.
 
 ```jsonc
-{
+{  // no other members
   "format_version": 1,  // required; The state document's own version.
   "fields": {  // required; The declared fields, keyed by dotted name.
-    "<key>": {
+    "<key>": {  // no other members
       "type": string,  // required; one of "int", "float", "bool", "string", "map", "list", "json"; The field's type.
       "initial": any  // The field's initial value; absent means null (or the empty map, for map fields).
     }
@@ -974,7 +979,7 @@ From [`ext-cinematography.schema.json`](../schema/extensions/ext-cinematography.
 An entity's cinematography block: a camera, shot, and/or entity-local track.
 
 ```jsonc
-{  // at least 1 member
+{  // at least 1 member; no other members
   "camera": CameraComponent,  // A filmback and lens.
   "shot": ShotComponent,  // A setup in the shot list.
   "track": Track  // One entity-local timed TRS track.
@@ -988,7 +993,7 @@ Refers to [CameraComponent](#cameracomponent-ext-cinematography), [ShotComponent
 One entity's `ext-cinematography.camera` component, parsed from `WorldEntity::extra` with every default applied.
 
 ```jsonc
-{
+{  // no other members
   "aim": [double, double, double],  // Look at this world point, +Y up; absent looks down the entity's local −Z (the glTF / three.js / Bevy convention).
   "aim_entity": integer (≥ 0) | string (at least 1 character),  // entity reference: a name is accepted at intake, an id once saved; Look at this entity's origin, over `aim`, while it exists — an entity reference: the id in a document, a name at intake (bound at ingestion, rewritten at merge, like `parent`).
   "aspect_ratio": number,  // > 0; Crop to this frame aspect (w/h); absent keeps the desqueezed sensor's.
@@ -1006,7 +1011,7 @@ One entity's `ext-cinematography.camera` component, parsed from `WorldEntity::ex
 An entity's shot component, as declared on the clock.
 
 ```jsonc
-{
+{  // no other members
   "description": string,  // What the setup is, free text.
   "in_s": double,  // Setup start in seconds; must not exceed `out_s`.
   "order": int64,  // Shot list sort key; ties break by entity id.
@@ -1021,7 +1026,7 @@ An entity's shot component, as declared on the clock.
 One entity-local timed translation/rotation/scale track.
 
 ```jsonc
-{
+{  // no other members
   "channels": TrackChannels,  // required; At least one nonempty channel, with strictly increasing key times.
   "clip": TrackClip,  // Explicit inclusive clip; absent uses the minimum and maximum key times.
   "post": Extrapolation,  // default "hold"; Evaluation strictly after the clip.
@@ -1036,7 +1041,7 @@ Refers to [TrackChannels](#trackchannels-ext-cinematography), [TrackClip](#track
 The three independent channels.
 
 ```jsonc
-{  // at least 1 member
+{  // at least 1 member; no other members
   "rotation": [TrackKey],  // at least 1 item; Intrinsic XYZ Euler degrees, interpolated without angle wrapping.
   "scale": [TrackKey],  // at least 1 item; Component-wise scale, including zero and negative values.
   "translation": [TrackKey]  // at least 1 item; Parent-local translation in world units/metres.
@@ -1050,7 +1055,7 @@ Refers to [TrackKey](#trackkey-ext-cinematography).
 One vec3 key.
 
 ```jsonc
-{
+{  // no other members
   "easing": Easing,  // default "linear"; Interval easing; linear by default and ignored by `step`.
   "interpolation": Interpolation,  // default "linear"; Interval interpolation; linear by default.
   "time_s": double,  // required; Finite key time in seconds.
@@ -1087,7 +1092,7 @@ Interpolation from one key to the next.
 A track's explicit time clip, in seconds.
 
 ```jsonc
-{
+{  // no other members
   "end_s": double,  // required; Inclusive clip end; must not precede `start_s`.
   "start_s": double  // required; Inclusive clip start.
 }
@@ -1125,7 +1130,7 @@ Refers to [Placement](#placement-ext-h3).
 An entity's ext-h3 block: its cell, and its transform relative to the cell's centre in the cell's own frame (+X east, +Y up, +Z south), as integers.
 
 ```jsonc
-{
+{  // no other members
   "cell": Cell,  // required
   "resolution": Resolution,  // required
   "body": Body,
@@ -1182,7 +1187,7 @@ Refers to [Frame](#frame-ext-h3).
 The environment's ext-h3 block: the package's local frame.
 
 ```jsonc
-{
+{  // no other members
   "cell": Cell,  // required
   "resolution": Resolution,  // required
   "body": Body
@@ -1202,7 +1207,7 @@ From [`ext-physics.schema.json`](../schema/extensions/ext-physics.schema.json).
 An entity's ext-physics component: what the body is, never how it moves.
 
 ```jsonc
-{
+{  // no other members
   "body": string,  // required; one of "static", "kinematic", "dynamic"
   "mass": number,  // default 1; > 0
   "collider": Collider,  // default "shape"
@@ -1222,7 +1227,7 @@ The collision volume: derived from the entity's parametric shape, or an explicit
 ```jsonc
 // any of these 2 forms (anyOf):
 "shape"
-{  // exactly 1 member
+{  // exactly 1 member; no other members
   "sphere": number,  // > 0
   "cuboid": [number, number, number]  // each > 0
 }
@@ -1233,7 +1238,7 @@ The collision volume: derived from the entity's parametric shape, or an explicit
 The environment's ext-physics block.
 
 ```jsonc
-{
+{  // no other members
   "gravity": [number, number, number]  // default [0, -9.81, 0]
 }
 ```
@@ -1243,7 +1248,7 @@ The environment's ext-physics block.
 The extension's op kind: sampled transforms of dynamic bodies.
 
 ```jsonc
-{
+{  // no other members
   "t_s": [number],  // required; at least 1 item; each ≥ 0
   "bodies": {  // required; at least 1 member
     "<key>": [[number, number, number]]

@@ -9,13 +9,17 @@
  * crate and never hand-edited; this script only reads them. A note that
  * reads badly is fixed in the Rust doc comment the schema comes from,
  * never here: nothing in this file names a field, a definition or a
- * variant. A schema keyword the walk does not know stops it with the
- * keyword and its path, so the page never drops what the schema says.
+ * variant. The walk stops, naming the keyword and its path, on a schema
+ * keyword it does not know and on a description, default or
+ * entity-reference marker where the page has no line for it (an array's
+ * items, a tuple member, one alternative of a member's union); and,
+ * naming the definition and its file, on a name whose anchor GitHub and
+ * the site would cut differently.
  *
  *   node schema/generate-skeleton.mjs           # write spec/skeleton.md
  *   node schema/generate-skeleton.mjs --check   # exit 1 if it differs
  */
-import { readFileSync, readdirSync, writeFileSync, existsSync } from "node:fs";
+import { readFileSync, readdirSync, writeFileSync, existsSync, realpathSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
@@ -129,6 +133,17 @@ function checkKeywords(node, ptr, isRoot) {
   }
 }
 
+/** The keywords a member's line shows: on a node the page gives no line of its own, the walk stops. */
+const MEMBER_KEYWORDS = ["description", "default", "x-entity-ref"];
+
+function noRoomFor(node, ptr, where) {
+  for (const k of MEMBER_KEYWORDS) {
+    if (node && typeof node === "object" && node[k] !== undefined) {
+      throw new SchemaError(`schema keyword "${k}" on ${where} at ${ptr}: the page has no line for it`);
+    }
+  }
+}
+
 const isNull = (n) => n && typeof n === "object" && n.type === "null" &&
   Object.keys(n).every((k) => k === "type" || k === "description");
 
@@ -222,7 +237,7 @@ class Renderer {
    * @param {string} indent the indent of the line `lines[0]` sits on
    * @returns {Value}
    */
-  value(node, p, indent, isRoot = false) {
+  value(node, p, indent, isRoot = false, isAlternative = false) {
     checkKeywords(node, this.ptr(p), isRoot);
     const union = node.anyOf ?? node.oneOf;
     if (union !== undefined) {
@@ -234,7 +249,10 @@ class Renderer {
       const alts = union.map((a, i) => ({ a, p: `${p}/${kw}/${i}` }));
       const real = alts.filter(({ a }) => !isNull(a));
       const nullable = real.length < alts.length;
-      for (const { a, p: ap } of alts) if (isNull(a)) checkKeywords(a, this.ptr(ap), false);
+      for (const { a, p: ap } of alts) {
+        if (isNull(a)) checkKeywords(a, this.ptr(ap), false);
+        noRoomFor(a, this.ptr(ap), `one alternative of a ${kw}`);
+      }
       if (real.length === 1) {
         const v = this.value(real[0].a, real[0].p, indent);
         return { ...v, notes: [...v.notes, ...boundNotes(node)], nullable: nullable || v.nullable };
@@ -283,7 +301,7 @@ class Renderer {
     const isArray = types === "array" || (types === undefined &&
       (node.items !== undefined || node.prefixItems !== undefined));
     if (isArray) return this.array(node, p, indent, nullable);
-    if (isObject) return this.object(node, p, indent, nullable);
+    if (isObject) return this.object(node, p, indent, nullable, isAlternative);
     if (types === undefined) return { lines: ["any"], notes: boundNotes(node), nullable };
     if (["properties", "items", "prefixItems", "additionalProperties"].some((k) => node[k] !== undefined)) {
       throw new SchemaError(`type "${types}" beside object or array keywords at ${this.ptr(p)}`);
@@ -299,6 +317,7 @@ class Renderer {
     if (node.prefixItems !== undefined) {
       if (node.items !== undefined) throw new SchemaError(`"prefixItems" beside "items" at ${this.ptr(p)}`);
       const words = node.prefixItems.map((it, i) => {
+        noRoomFor(it, this.ptr(`${p}/prefixItems/${i}`), "a tuple member");
         const v = this.value(it, `${p}/prefixItems/${i}`, indent);
         if (v.lines.length !== 1 || v.notes.length || v.nullable) {
           throw new SchemaError(`a tuple member that is not a plain type at ${this.ptr(`${p}/prefixItems/${i}`)}`);
@@ -312,6 +331,7 @@ class Renderer {
       return { lines: [`[${words.join(", ")}]`], notes: [...notes, ...boundNotes(node)], nullable };
     }
     const items = node.items ?? {};
+    noRoomFor(node.items, this.ptr(`${p}/items`), "an array's items");
     const v = node.items !== undefined ? this.value(items, `${p}/items`, indent + "  ") : { lines: ["any"], notes: [], nullable: false };
     const ln = lengthNote(node);
     if (ln) notes.push(ln);
@@ -330,9 +350,12 @@ class Renderer {
     return { lines: [`[${first}`, ...rest, `${last}]`], notes, nullable };
   }
 
-  object(node, p, indent, nullable) {
+  object(node, p, indent, nullable, isAlternative) {
     const notes = boundNotes(node);
     const props = Object.entries(node.properties ?? {});
+    // A closed object refuses members it does not name. A one-member
+    // alternative under a union's header says so by its form.
+    if (node.additionalProperties === false && !(isAlternative && props.length === 1)) notes.push("no other members");
     const required = node.required ?? [];
     for (const r of required) {
       if (!props.some(([k]) => k === r)) throw new SchemaError(`required "${r}" names no property at ${this.ptr(p)}`);
@@ -515,7 +538,7 @@ function definitionBlock(r, node, p, isRoot) {
     union.forEach((a, i) => {
       const ap = `${p}/${kw}/${i}`;
       if (isNull(a)) { checkKeywords(a, r.ptr(ap), false); return; }
-      const v = r.value(a, ap, "");
+      const v = r.value(a, ap, "", false, true);
       const notes = [...(v.nullable ? ["or null"] : []), ...v.notes];
       const mark = a["x-entity-ref"];
       if (mark !== undefined) notes.push(entityRefNote(mark, r.ptr(ap)));
@@ -611,7 +634,13 @@ export function renderPage({ world, state, extensions }) {
     ...extensions.map((e) => anchorOf(e.key ?? ""))]);
   for (const { source, root, order } of plans) {
     const names = [...(root ? [source.schema.title ?? rootTitleMissing(source)] : []), ...order];
+    if (source.key !== undefined && !/^ext-[a-z0-9-]+$/.test(source.key)) {
+      throw new SchemaError(`extension key "${source.key}" (${source.file}) is not ext- and lowercase letters, digits and hyphens: GitHub and the site would cut its anchors differently`);
+    }
     for (const name of names) {
+      if (!/^[A-Za-z0-9]+$/.test(name)) {
+        throw new SchemaError(`definition name "${name}" in ${source.file} is not ASCII letters and digits only: GitHub and the site would cut its anchor differently`);
+      }
       const a = anchorOf(headingOf(source, name));
       if (used.has(a)) throw new SchemaError(`two sections would share the anchor #${a} (${source.file}, ${name})`);
       used.add(a);
@@ -651,9 +680,14 @@ export function renderPage({ world, state, extensions }) {
     "`\"<key>\"` stands for any key of a map. The notes come in this order:",
     "`required`, the default, `may be absent` (the member may be null or",
     "left out), the allowed values, the bounds, the entity-reference",
-    "marker, and the first sentence of the member's description. A",
+    "marker, and the first sentence of the member's description.",
+    "`no other members` marks a closed object: a validator refuses a",
+    "member it does not name, where elsewhere an unknown member rides",
+    "along. A",
     "definition that takes one of several forms lists each, in the form",
-    "its JSON takes.",
+    "its JSON takes. An object written with its one member on the opening",
+    "line (`{ \"Sphere\": {`) holds that member; `optional` marks one that",
+    "need not be there.",
     "",
     "## Outline",
     "",
@@ -773,6 +807,16 @@ function main(argv) {
   return 0;
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {
+/** Run as a script, by any path to this file: a symlinked checkout included. */
+function isMain() {
+  if (!process.argv[1]) return false;
+  try {
+    return realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url));
+  } catch {
+    return false;
+  }
+}
+
+if (isMain()) {
   process.exitCode = main(process.argv);
 }
