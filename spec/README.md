@@ -195,8 +195,8 @@ those shapes rather than more shapes, so the prism is not a one-off.
   of their own restated as one ABNF ([the string forms](grammar.md)),
   with accept and reject cases in `conformance/grammar/` that the JS
   tests run through the grammar itself, and the Rust and Python
-  references through their own functions; four writer rules proposed
+  references through their own functions; five writer rules proposed
   where the pages were silent and every reference already agreed
   (extension names and versions, the integrity hashes, computed entry
-  ids), and the open questions recorded
+  ids, the form of a state key), and the open questions recorded
   ([rfcs/string-forms.md](rfcs/string-forms.md)).

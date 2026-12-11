@@ -4,8 +4,8 @@
 [`spec/grammar.md`](../../spec/grammar.md), strings that MUST match it
 and strings that MUST NOT, each with its reason. The grammar restates in
 ABNF the string syntaxes the spec pages state — asset paths, digests,
-hash-named files, synthesized entry ids, extension names, H3 cells, chess
-squares — and these cases pin what it says, so that any parser of those
+hash-named files, synthesized entry ids, state keys, extension names, H3
+cells, chess squares — and these cases pin what it says, so that any parser of those
 strings can be checked against them. A case is here only when the cited
 page or schema settles its verdict; a string the spec leaves open stays
 out ([`spec/rfcs/string-forms.md`](../../spec/rfcs/string-forms.md)).
@@ -23,8 +23,8 @@ No case holds an unpaired surrogate, which some JSON readers refuse.
 Real strings are not copied here, where they would go stale: the JS
 runner collects, each time it runs, every asset reference, mesh digest,
 `world_sha256` and `log_sha256`, extension name and version, H3 cell and
-body, `line-<n>` or `sha256:` entry id, `rev-<N>` snapshot and merged
-name in `conformance/`, `examples/` and the
+body, `line-<n>` or `sha256:` entry id, `rev-<N>` snapshot, merged
+name, declared state field and key a `state` op writes in `conformance/`, `examples/` and the
 [registry](../../spec/extensions/registry.json), and checks each against
 its rule. Chess squares and Go points have no real string yet.
 
@@ -62,4 +62,7 @@ Runners:
 
 A change that gives a string a syntax of its own adds its rule to the
 grammar, its cases here and a reference that runs them, in the same pull
-request ([`CONTRIBUTING.md`](../../CONTRIBUTING.md)).
+request ([`CONTRIBUTING.md`](../../CONTRIBUTING.md)). A string written in
+a notation another standard defines (FEN, PGN, ABC music notation, an
+SPDX identifier) names that standard on its own page and has cases here
+only when a reference of this format has to parse it.

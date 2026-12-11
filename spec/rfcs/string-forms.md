@@ -5,23 +5,25 @@
 owning each rule and decides nothing; its cases are
 [`conformance/grammar/cases.json`](../../conformance/grammar/cases.json),
 which the JS tests run through the grammar itself and the Rust and Python
-references through their own functions. Four writer rules the pages did
+references through their own functions. Five writer rules the pages did
 not state, and every reference already followed, are added to their
 pages marked proposed: an extension's name and version
 ([profiles](../profiles.md), "Extensions"), the integrity hashes ([the
-package](../package.md), "`package.json`") and an entry id computed from
+package](../package.md), "`package.json`"), an entry id computed from
 content ([the session log](../session.md), "Entry identity, forks and
-branches"). This note states the question, the problem, the alternatives
+branches") and the form of a state key ([the state document](../state.md),
+"Rules"). This note states the question, the problem, the alternatives
 and the cost, per [CONTRIBUTING](../../CONTRIBUTING.md).
 
 ## The question
 
 Should the format be rethought as a more human-readable text with a
 formal grammar — a YAML authoring form, or a language of its own — the
-way a semantic-model interchange format might be? The maintainer
-decided on 2026-12-11: **no second syntax**, and two small additions
-(this note), with a third, a generated skeleton of the world document,
-left to its own change.
+way a semantic-model interchange format might be? This note's answer
+is **no second syntax**; merging it is what would make that the
+format's. On 2026-12-11 the maintainer chose three small additions in
+its place: the two in this note, and a third, a generated skeleton of
+the world document, in a change of its own.
 
 The reasons, each true of this repository:
 
@@ -41,13 +43,16 @@ The reasons, each true of this repository:
   (JS, Rust, Python, Swift, Kotlin). Each would need a parser and a
   writer for the new form, and a corpus to keep the ten equal, for a
   text every one of them can already read as JSON.
-- **YAML's loaders do not agree with each other.** The same four lines —
-  `yes`, `010`, `1e3`, `2026-12-11` — load as `true`, `8`, the string
-  `"1e3"` and a date under a YAML 1.1 loader (Ruby's Psych); as the
-  string `"yes"`, `10`, `1000` and the string `"2026-12-11"` under a 1.2
-  core-schema loader (the `yaml` npm package); and as `"yes"`, `8`, `1000`
-  and a date under js-yaml. A format that used YAML would have to tell its
-  authors to quote, which is JSON's rule with more ways to get it wrong.
+- **YAML's loaders do not agree with each other.** The same four values
+  — `yes`, `010`, `1e3`, `2026-12-11` — load as `true`, `8`, the string
+  `"1e3"` and a date under Ruby's Psych 5, a YAML 1.1 loader; as the
+  string `"yes"`, `10`, `1000` and the string `"2026-12-11"` under the
+  `yaml` npm package 2, a YAML 1.2 core-schema loader; and as `"yes"`,
+  `10`, `1000` and a date under js-yaml 4 — whose previous major, js-yaml
+  3, reads `010` as `8`. Three loaders, three readings, and a fourth
+  between two majors of one of them. A format that used YAML would have
+  to tell its authors to quote, which is JSON's rule with more ways to
+  get it wrong.
 
 What the format does have is strings with a syntax of their own: asset
 paths, digests, hash-named files, entry ids, extension names, H3 cells.
@@ -90,20 +95,21 @@ page and the schema without guessing. **In part**: some of it is open.
 | entry id computed from content | session.md, "Entry identity" | in part → proposed | all five write `sha256:` and lowercase hex |
 | any other entry id | session.md, "Entry identity" | not stated | opaque strings |
 | snapshot `rev-<N>` | session.md, "Snapshots" | stated | all five |
+| an integer in a name (`line-<n>`, `rev-<N>`, `<name>-<n>`) | session.md, "Entry identity", "Snapshots", "The merge rules" | not stated: the grammar's reading (question 11) | all five print an integer; none parses one back |
 | snapshot `entry-<id>` | session.md, "Snapshots" | in part | all five rewrite characters the page does not mention (below) |
 | name a merge gave, `<name>-<n>` | session.md, "The merge rules, exactly" | stated | all five |
 | op kind names | session.md, "Compatibility" | in part | fixed lists (below) |
 | ref and branch names | package.md, "`package.json`", "Git" | not stated | opaque strings |
 | extension name | profiles.md, "Extensions" | in part → proposed | four readers agree, Rust reads more (below) |
 | extension version | registry.json | not stated → proposed | no reference reads it |
-| state field names and dotted keys | state.md, "Rules" | in part | all five split at the first dot (below) |
+| state field names and dotted keys | state.md, "Rules" | in part → proposed (the form); open (which dot) | all five split at the first dot (below) |
 | entity name, instance part `<instance>/<part>` | world.md, "Identity", "Reuse" | free text; the part form constrains nothing | no check |
 | H3 cell, body | h3.md; `ext-h3.schema.json` patterns | stated | JS `frameOf` refuses a malformed cell; Rust carries any string; neither checks the body |
 | chess square, Go point | game.md, "chess", "go" | stated (proposed extension) | none implements `ext-game` |
-| chess notation, FEN | game.md | external (PGN, FEN) | none |
+| chess notation, FEN | game.md | another standard's (PGN, FEN) | none |
 | `game.position` map key, refusal text | game.md | in part | none |
 | `ext-visibility`'s `hidden_from` | visibility.md | not stated | none |
-| ABC notation, SPDX licence | world schema | external | carried |
+| ABC notation, SPDX licence | world schema | another standard's | carried |
 
 Everything else that is a string is an enum the schema lists, a
 vocabulary a page lists (`author.source`, `profiles`, a walk's `kind`),
@@ -114,7 +120,7 @@ export contract's day-coarse time.
 ## What this adds
 
 - **[The string forms](../grammar.md)**: one ABNF (RFC 5234, RFC 7405's
-  `%s` for case), sixteen entry rules for the stated forms, each citing
+  `%s` for case), seventeen entry rules for the stated forms, each citing
   its page, over a string's code points after JSON decoding. It is the
   last page of the reading order, marked as a restatement, and not one
   of the normative definitions: where it and a cited page disagree, the
@@ -125,8 +131,9 @@ export contract's day-coarse time.
   is required, the empty string. Real strings are collected when the
   tests run rather than copied: every asset reference, digest, extension
   name and version, H3 cell and body, entry id of a stated form,
-  `rev-<N>` snapshot and merged name in `conformance/`, `examples/` and
-  the registry.
+  `rev-<N>` snapshot, merged name, declared state field and key a
+  `state` op writes in `conformance/`, `examples/` and the registry.
+  CI's schema job parses the file with the other case files.
 - **A test that runs the grammar.** `js/test/grammar.test.mjs` extracts
   the page's `abnf` blocks, parses them with a small ABNF interpreter
   written for the tests (`js/test/abnf.mjs`, outside the published
@@ -149,21 +156,25 @@ export contract's day-coarse time.
   and Kotlin readers do); the JS reference runs the H3 cell cases through
   `frameOf` and checks that `computeEntryId` and `buildHistory` write the
   two entry id forms. All agree with every case.
-- **Four writer rules, proposed**, each leaving every reader exactly as
+- **Five writer rules, proposed**, each leaving every reader exactly as
   tolerant as it is: an extension's name is `ext-` and one or more
   lowercase ASCII letters, digits and hyphens; its registry version is
   three integers joined by dots; `world_sha256` and `log_sha256` are
   written as digests; an entry id computed from content is `sha256:` and
-  the digest. The evidence for each is under "The open questions".
-- **Two rules for contributors**: conditions are data, and a string form
-  brings its grammar (the grammar page, "Conditions and new string
+  the digest; a state field's name and a `state` op's key are one or more
+  non-empty segments joined by single dots. The evidence for each is under "The open questions".
+- **Two rules for contributors**: conditions are data — never a string
+  a reader has to parse, whether the syntax is the format's own or an
+  expression language's — and a string form brings its grammar, while a
+  notation another standard defines names that standard and gets a rule
+  here only when a reference has to parse it (the grammar page, "Conditions and new string
   forms"; [CONTRIBUTING](../../CONTRIBUTING.md); [profiles](../profiles.md),
   "Extensions").
 
 What it leaves out, on purpose: any second syntax; any `pattern` in the
-normative schema; a rule for any form a page leaves open; the external
-languages the pages defer to (FEN, standard algebraic notation, ABC,
-SPDX); the order of the path rules and which outcome a verifying reader
+normative schema; a rule for any form a page leaves open; the notations
+of other standards the pages defer to (FEN, standard algebraic notation,
+ABC, SPDX, JSON Pointer), which the grammar page lists; the order of the path rules and which outcome a verifying reader
 reports, which stay the asset suite's; and any change to a reference's
 behaviour or API.
 
@@ -241,10 +252,23 @@ as a writer rule, and whether it was added.
    `game.seat.<seat>`, which every reference today folds as undeclared
    keys. Recommended: the state page decides between the first dot (and
    `ext-game` renames its maps) and the longest declared prefix (and the
-   five folds change); either way the field names then get a rule.
-   **Not added**: the page that would hold the rule and the extension
-   that relies on it disagree, and the remedy is a decision, not a
-   restatement.
+   five folds change). **Not added**: the page that would hold the rule
+   and the extension that relies on it disagree, and the remedy is a
+   decision, not a restatement.
+
+   The **lexical form** of a key does not depend on that answer, and
+   **was added**, proposed: *a field's name, and a key of a `state` op,
+   SHOULD be one or more segments joined by single dots, none of them
+   empty.* It is safe under either answer, because neither splits a key
+   into an empty part when no segment is empty; and no key in the
+   repository's data (every declared field and every `state` op's key in
+   `conformance/` and `examples/`, eight strings) or written on the state
+   and game pages has an empty segment. One more reason a writer keeps
+   segments non-empty: on a key that starts with a dot, the Rust fold
+   splits (`split_once('.')` gives an empty map name), where the JS,
+   Python, Swift and Kotlin folds do not (they need the dot after the
+   first character). It shows only when a field named with the empty
+   string is declared as a map, and no fold changes here.
 8. **`result_hash`** ([the session log](../session.md), "The op kinds").
    Not stated beyond the example `"sha256:…"`. The `speedrun-fork`
    example writes `sha256:` and 32 hex characters, `hello-world` 64.
@@ -259,10 +283,26 @@ as a writer rule, and whether it was added.
    name is the one question worth asking the identity rule. **Nothing
    added.**
 10. **`ext-game`'s strings.** Its squares and SGF points are stated and
-    in the grammar; its notation and positions defer to PGN and FEN; its
+    in the grammar. Its chess notation and its positions are another
+    standard's (standard algebraic notation as PGN writes it, and FEN),
+    and by the rule for borrowed notations they bring no rule here; the
+    page names both standards, though not a version of either. Its
     `game.position` keys are "a decimal string key" with leading zeros
     unstated; its refusal reasons (`illegal move: ko`) are text. When it
     becomes experimental, its reference runs the square and point cases.
+11. **Integers in a name.** The session log writes `line-<n>`,
+    `snapshots/rev-<N>.json` and `<name>-<n>`, and stops: neither it nor
+    the package page says how the number is written. The grammar reads
+    it as JSON writes an integer, decimal with no leading zero, because
+    all five references make these names by printing an integer
+    (`line-${n}`, `format!("snapshots/rev-{revision}.json")`,
+    `f"{name}-{n}"` and their kin) and none parses one back. The reject
+    cases `line-01`, `snapshots/rev-042.json` and `lighthouse-02` rest
+    on this reading, not on a stated rule; the grammar page says so
+    where it states the reading. Recommended: one clause on the session
+    page, *written in decimal with no leading zero.* **Not added**: no
+    page asked for it, and nothing reads the number back; it is the
+    owner's to state or leave.
 
 ## Extensions and the two new rules
 
@@ -277,11 +317,16 @@ and new string forms"):
   rules out of the package entirely.
 - **A string form brings its grammar.** [`ext-game`](../extensions/game.md),
   proposed before the rule, gives strings syntaxes of its own — squares,
-  SGF points, decimal map keys, refusal texts, and the PGN and FEN forms
-  it defers to — and brings no cases and no reference that runs them.
-  This change restates its two stated forms in the grammar and does not
-  edit the extension; when it becomes experimental, the rule asks for the
-  rest.
+  SGF points, decimal map keys — and brings no cases and no reference
+  that runs them. This change restates the squares and points in the
+  grammar and does not edit the extension; when it becomes experimental,
+  the rule asks for a reference that runs their cases, and for a rule for
+  its map keys if a reference parses them. Its chess notation and FEN
+  positions are another standard's: the rule asks only that the page
+  name those standards, which it does (without a version), and no
+  grammar for them here unless a reference of this format comes to parse
+  them. The core's `Abc` notation and SPDX licence are in the same case,
+  named in the schema.
 
 ## The alternatives
 
@@ -325,5 +370,5 @@ and checks agreement with the asset suite; the Rust and Python suites
 fail when their functions and the cases part. The interpreter is about
 four hundred lines of test code with no dependency. Nothing changes for
 a reader, a writer or a package: no schema, type, API, version or
-existing conformance file changes, and the four proposed writer rules
+existing conformance file changes, and the five proposed writer rules
 describe what every reference and every package already does.

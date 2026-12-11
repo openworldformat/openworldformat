@@ -248,6 +248,34 @@
         {"string": "", "reason": "empty"}
       ]
     },
+    "state-key": {
+      "cites": "spec/state.md, \"Rules\" (\"Fields are declared, typed, namespaced\")",
+      "status": "proposed",
+      "match": [
+        {"string": "score", "reason": "one segment"},
+        {"string": "score.tour", "reason": "a namespace and a name"},
+        {"string": "quest.lanterns_lit", "reason": "an underscore"},
+        {"string": "inventory.rope", "reason": "a key under a declared map"},
+        {"string": "has_map", "reason": "one segment with an underscore"},
+        {"string": "game.position.40", "reason": "three segments, one of digits"},
+        {"string": "quest.the lanterns", "reason": "a space inside a segment"},
+        {"string": "inv.\u00e9p\u00e9e", "reason": "a non-ASCII letter"},
+        {"string": "x", "reason": "one character"},
+        {"string": "-", "reason": "U+002D, the last code point before the dot"},
+        {"string": "/", "reason": "U+002F, the first code point after the dot"},
+        {"string": "a. b", "reason": "a segment may start with a space"}
+      ],
+      "no_match": [
+        {"string": "", "reason": "no segment"},
+        {"string": ".", "reason": "two empty segments"},
+        {"string": "..", "reason": "three empty segments"},
+        {"string": ".score", "reason": "an empty first segment"},
+        {"string": "score.", "reason": "an empty last segment"},
+        {"string": "score..tour", "reason": "an empty inner segment"},
+        {"string": ".score.tour", "reason": "an empty first segment"},
+        {"string": "a.b.", "reason": "an empty last segment"}
+      ]
+    },
     "extension-name": {
       "cites": "spec/profiles.md, \"Extensions\"",
       "status": "proposed",

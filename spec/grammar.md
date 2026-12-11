@@ -1,8 +1,8 @@
 # The string forms (a restatement)
 
 Some strings in a `.world` package have a syntax of their own: an asset
-path, a digest, a hash-named file, a synthesized entry id, an extension's
-name, an H3 cell. Each is defined in prose on the page that owns it, and
+path, a digest, a hash-named file, a synthesized entry id, a dotted state
+key, an extension's name, an H3 cell. Each is defined in prose on the page that owns it, and
 this page restates those definitions as one grammar, in ABNF
 ([RFC 5234](https://www.rfc-editor.org/rfc/rfc5234), with
 [RFC 7405](https://www.rfc-editor.org/rfc/rfc7405)'s `%s` for
@@ -35,7 +35,10 @@ JS package's tests run this page's ABNF over them.
 - **Integers in a name.** Where a page writes a number into a name
   (`line-<n>`, `rev-<N>`, `<name>-<n>`), the number is written as JSON
   writes an integer ([RFC 8259](https://www.rfc-editor.org/rfc/rfc8259),
-  section 6): decimal digits with no leading zero.
+  section 6): decimal digits with no leading zero. This is this page's
+  reading, not a cited rule: the pages write `<n>` and stop, and every
+  reference makes these names by printing an integer and never parses
+  one back ([rfcs/string-forms.md](rfcs/string-forms.md)).
 - **What is beyond a grammar.** A rule says which strings have the form.
   Whether a hash-named file's bytes hash to its name, whether a cell's
   resolution is the one its index encodes, whether a name is unique or a
@@ -50,6 +53,7 @@ The rules a string is checked against; the others are their parts.
   `stored-name`, `claimed-digest` — assets
 - `synthesized-entry-id`, `content-entry-id`, `snapshot-rev-path`,
   `merged-name` — the session log
+- `state-key` — the state document
 - `extension-name`, `extension-version` — extensions
 - `h3-cell`, `h3-body` — `ext-h3`
 - `chess-square`, `go-point` — `ext-game`
@@ -179,6 +183,22 @@ merged-name = *any-char "-" merge-n
 merge-n     = %x32-39 / %x31-39 1*DIGIT   ; 2 or more
 ```
 
+## The state document
+
+From [the state document](state.md), "Rules", *proposed*
+([rfcs/string-forms.md](rfcs/string-forms.md)): a field's name, and a key
+of a `state` op, is one or more segments joined by single dots, none of
+them empty (`score`, `score.tour`, `game.position.40`). Which dot
+separates a map field's name from the key under it is open, and no rule
+here answers it; whether a key names a declared field is the fold's
+question.
+
+```abnf
+state-key   = key-segment *( "." key-segment )
+key-segment = 1*key-char
+key-char    = %x00-2D / %x2F-10FFFF   ; any code point but "."
+```
+
 ## Extensions
 
 From [profiles and extensions](profiles.md), "Extensions", *proposed*
@@ -215,7 +235,8 @@ letters, column then row ("`go`, version 1", "Cells"). A letter past the
 board's `size` is refused by the rule set, not by the grammar. The page
 defers the other strings it names to their own standards — a move's
 standard algebraic notation and a FEN position to the PGN and FEN
-specifications — and this page does not restate them.
+specifications — and this page does not restate them ("Forms with no
+rule here").
 
 ```abnf
 chess-square = %x61-68 %x31-38     ; a-h, then 1-8
@@ -230,21 +251,48 @@ Two rules keep this page short ([CONTRIBUTING](../CONTRIBUTING.md)):
   condition, a comparison or another small piece of logic — a dialogue
   choice that needs an item, a trigger that waits for a score, a rule of
   a game — you write it as JSON structure that the schema describes and
-  Strict Mode can check key by key, not as a string with a syntax of its
-  own. Every reference reads JSON already; a string syntax needs a parser
-  in each of the five references, and a grammar to keep them equal.
+  Strict Mode can check key by key, never as a string a reader has to
+  parse, whether its syntax is the format's own or borrowed from an
+  expression language (a query filter, JSONPath, CEL, a regular
+  expression). Every reference reads JSON already; a string syntax needs
+  a parser in each of the five references, and a grammar to keep them
+  equal.
 - **A string form brings its grammar.** A change that does give a
   string a syntax of its own MUST add its rule to this page, its accept
   and reject cases to `conformance/grammar/`, and a reference that runs
   them, in the same pull request.
+- **A borrowed notation names its standard.** A string written in a
+  notation another standard defines (FEN, PGN, ABC music notation, an
+  SPDX identifier, a language tag) names that standard, and its version
+  where it has one, on its own page, and brings no rule here. It gets a
+  rule and cases here only when a reference of this format has to parse
+  it.
 
 ## Forms with no rule here
 
 These strings have a syntax the pages leave open, in whole or in part,
 and the grammar does not settle it by writing a rule;
 [rfcs/string-forms.md](rfcs/string-forms.md) records each question and a
-recommendation: the dotted keys of the state document and which dot
-separates a map's name from the key under it; the case rule for op
-kinds; an entry id's characters and the snapshot named after it; a tool
-op's `result_hash`; ref and branch names; entity names. A name is free
-text unless a page gives it a form.
+recommendation: which dot of a state key separates a map field's name
+from the key under it (the form of a key has a rule above); the case
+rule for op kinds; an entry id's characters and the snapshot named after
+it; a tool op's `result_hash`; ref and branch names; entity names. A
+name is free text unless a page gives it a form.
+
+These strings are written in notations other standards define, which
+the pages defer to; no reference of this format parses them, so they
+have no rule here:
+
+- an `Abc` audio source's `notation`, ABC music notation
+  ([`schema/world.schema.json`](../schema/world.schema.json),
+  `AudioSource`);
+- a soundtrack's `license`, an SPDX identifier or free text
+  (`SoundtrackDef`, in the same schema);
+- `ext-game`'s move `notation` in chess, standard algebraic notation as
+  the PGN standard writes it, and its `fen` parameter and chess
+  `game.position`, a FEN record ([the game extension](extensions/game.md),
+  "`chess`, version 1");
+- the JSON pointers an authority's refusals name
+  ([RFC 6901](https://www.rfc-editor.org/rfc/rfc6901); [the session
+  log](session.md), "Authoring"), which are receipt text, not package
+  data.

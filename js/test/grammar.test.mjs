@@ -300,6 +300,25 @@ test("real snapshot names of the rev-<N> form", () => {
   allMatch("snapshot-rev-path", found, 0);
 });
 
+test("real state keys (proposed): every declared field and every key a state op writes", () => {
+  /** @type {{where: string, value: string}[]} */
+  const found = [];
+  for (const { path, value } of corpus) {
+    if (path.endsWith("state.json") && value?.fields) {
+      for (const name of Object.keys(value.fields)) found.push({ where: path, value: name });
+    }
+    eachMember(value, (key, v) => {
+      if (key !== "ops" || !Array.isArray(v)) return;
+      for (const op of v) {
+        if (op?.state !== null && typeof op?.state === "object" && !Array.isArray(op.state)) {
+          for (const k of Object.keys(op.state)) found.push({ where: path, value: k });
+        }
+      }
+    });
+  }
+  allMatch("state-key", found, 4);
+});
+
 test("real merged names: every spawn the merge corpus renamed", () => {
   /** @type {{where: string, value: string}[]} */
   const found = [];
