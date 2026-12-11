@@ -14,6 +14,10 @@ manifest schema version 3, package format 2 (head-first). The normative definiti
 
 ## Reading order
 
+New to the format? [The world document at a glance](skeleton.md) shows
+the whole document on one page, a commented skeleton generated from the
+schema.
+
 1. [The world document](world.md) — L0: what a world *is*.
 2. [The package](package.md) — L2/L3: the folder, assets by hash,
    metadata, integrity.
