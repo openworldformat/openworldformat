@@ -24,6 +24,9 @@ manifest schema version 3, package format 2 (head-first). The normative definiti
    may and must-ignore.
 6. [Versioning policy](versioning.md) — the compatibility contract.
 7. [Security and Privacy](security.md) — parsing robustness and user data.
+8. [The string forms](grammar.md) — a restatement, not a definition:
+   the string syntaxes the pages above state, as one ABNF, with cases
+   in `conformance/grammar/`.
 
 ## The one invariant
 
@@ -188,3 +191,12 @@ those shapes rather than more shapes, so the prism is not a one-off.
   history. Still open: a semantic merge driver for git, and the Authoring
   profile in the Python, Swift and Kotlin references (they read
   everything it writes).
+- **The string forms** (2026-12-11), proposed: the strings with a syntax
+  of their own restated as one ABNF ([the string forms](grammar.md)),
+  with accept and reject cases in `conformance/grammar/` that the JS
+  tests run through the grammar itself, and the Rust and Python
+  references through their own functions; four writer rules proposed
+  where the pages were silent and every reference already agreed
+  (extension names and versions, the integrity hashes, computed entry
+  ids), and the open questions recorded
+  ([rfcs/string-forms.md](rfcs/string-forms.md)).

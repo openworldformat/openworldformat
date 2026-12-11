@@ -1,0 +1,379 @@
+{
+  "meta": {"description": "Strings that MUST and MUST NOT match each entry rule of spec/grammar.md, with a reason each. A rule's `status` is the status of the sentence it restates: a proposed rule's cases hold once its page's proposal does. Real strings of each form are not copied here: the tests collect them from conformance/, examples/ and the registry when they run (conformance/grammar/README.md). Cases are only those the cited page or schema settles."},
+  "rules": {
+    "asset-path": {
+      "cites": "spec/package.md, \"Asset paths\" (rules 1 to 9)",
+      "status": "proposed",
+      "match": [
+        {"string": "brick.png", "reason": "a file at the top of assets/"},
+        {"string": "textures/brick.png", "reason": "a file in a folder"},
+        {"string": ".hidden", "reason": "a segment may start with ."},
+        {"string": "..brick", "reason": "a segment may start with .. when more follows"},
+        {"string": "...", "reason": "three dots is neither . nor .."},
+        {"string": "a/b/c.d", "reason": "several segments"},
+        {"string": "Brick Wall (1).png", "reason": "spaces and brackets are no rule's concern"},
+        {"string": "x ", "reason": "a segment ending in a space is advice to writers (SHOULD NOT), not a path rule"},
+        {"string": "assets/brick.png", "reason": "safe; a prefixed reference is reported, not unsafe"},
+        {"string": " ", "reason": "U+0020, the first code point above the control characters"},
+        {"string": "a\"b", "reason": "U+0022, the last before #"},
+        {"string": "a$b", "reason": "U+0024, between # and %"},
+        {"string": "a&b", "reason": "U+0026, the first after %"},
+        {"string": "a-b", "reason": "U+002D, the last before ."},
+        {"string": "0", "reason": "U+0030, the first after /"},
+        {"string": "9", "reason": "U+0039, the last before :"},
+        {"string": "a;b", "reason": "U+003B, the first after :"},
+        {"string": "a>b", "reason": "U+003E, the last before ?"},
+        {"string": "a@b", "reason": "U+0040, the first after ?"},
+        {"string": "a[b", "reason": "U+005B, the last before \\"},
+        {"string": "a]b", "reason": "U+005D, the first after \\"},
+        {"string": "a~b", "reason": "U+007E, the last before U+007F"},
+        {"string": "a\u0080b", "reason": "U+0080, the first after U+007F: only U+0000-001F and U+007F are control characters here"},
+        {"string": "caf\u00e9.png", "reason": "a non-ASCII letter"},
+        {"string": "\ud83d\ude00.png", "reason": "an astral code point"},
+        {"string": "\udbff\udfff", "reason": "the last code point"}
+      ],
+      "no_match": [
+        {"string": "", "reason": "rule 1: empty"},
+        {"string": "/brick.png", "reason": "rule 2: a leading /"},
+        {"string": "a\u0000b", "reason": "rule 3: U+0000"},
+        {"string": "a\u001fb", "reason": "rule 3: U+001F, the last control character below the space"},
+        {"string": "a\u007fb", "reason": "rule 3: U+007F"},
+        {"string": "a\nb", "reason": "rule 3: a line feed"},
+        {"string": "textures\\brick.png", "reason": "rule 4: a backslash"},
+        {"string": "C:brick.png", "reason": "rule 5: a colon (a drive)"},
+        {"string": "brick.png:s", "reason": "rule 5: a colon (a stream)"},
+        {"string": "a#b", "reason": "rule 6: U+0023 #"},
+        {"string": "100%.png", "reason": "rule 6: U+0025 %"},
+        {"string": "a?b", "reason": "rule 6: U+003F ?"},
+        {"string": "a//b", "reason": "rule 7: an empty segment"},
+        {"string": "textures/", "reason": "rule 7: a trailing /"},
+        {"string": "/", "reason": "rules 2 and 7"},
+        {"string": ".", "reason": "rule 8: a . segment"},
+        {"string": "./brick.png", "reason": "rule 8: a leading . segment"},
+        {"string": "a/./b", "reason": "rule 8: an inner . segment"},
+        {"string": "a/.", "reason": "rule 8: a last . segment"},
+        {"string": "..", "reason": "rule 9: a .. segment"},
+        {"string": "../brick.png", "reason": "rule 9: a leading .. segment"},
+        {"string": "a/../b", "reason": "rule 9: an inner .. segment"},
+        {"string": "a/..", "reason": "rule 9: a last .. segment"}
+      ]
+    },
+    "prefixed-asset-path": {
+      "cites": "spec/package.md, \"The assets/ prefix\"",
+      "status": "proposed",
+      "match": [
+        {"string": "assets", "reason": "the first segment is assets"},
+        {"string": "assets/brick.png", "reason": "a prefixed texture"},
+        {"string": "assets/ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad.wav", "reason": "the old published soundtrack form"},
+        {"string": "assets/assets", "reason": "the first segment is assets"}
+      ],
+      "no_match": [
+        {"string": "Assets/brick.png", "reason": "compared byte for byte: another case is not the prefix"},
+        {"string": "ASSETS/brick.png", "reason": "compared byte for byte"},
+        {"string": "textures/assets/brick.png", "reason": "assets is not the first segment"},
+        {"string": "assetsx/brick.png", "reason": "the first segment is assetsx"},
+        {"string": "asset/brick.png", "reason": "the first segment is asset"},
+        {"string": "brick.png", "reason": "a readable name"},
+        {"string": "assets/", "reason": "not a safe path (an empty segment)"},
+        {"string": "assets/../x", "reason": "not a safe path (a .. segment)"},
+        {"string": "/assets/x", "reason": "not a safe path (a leading /)"},
+        {"string": "", "reason": "not a safe path"}
+      ]
+    },
+    "digest": {
+      "cites": "spec/package.md, \"Hash-named files\" (\"The digest\")",
+      "status": "proposed",
+      "match": [
+        {"string": "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad", "reason": "SHA-256 of abc"},
+        {"string": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855", "reason": "SHA-256 of nothing"},
+        {"string": "0000000000000000000000000000000000000000000000000000000000000000", "reason": "the lowest digits"},
+        {"string": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff", "reason": "the highest letter"}
+      ],
+      "no_match": [
+        {"string": "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015a", "reason": "63 characters"},
+        {"string": "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad0", "reason": "65 characters"},
+        {"string": "BA7816BF8F01CFEA414140DE5DAE2223B00361A396177A9CB410FF61F20015AD", "reason": "upper case"},
+        {"string": "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015aA", "reason": "one upper-case letter"},
+        {"string": "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ag", "reason": "g, just past f"},
+        {"string": "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015a`", "reason": "U+0060, just before a"},
+        {"string": "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015a/", "reason": "U+002F, just before 0"},
+        {"string": "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015a:", "reason": "U+003A, just past 9"},
+        {"string": "sha256:ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad", "reason": "a prefix"},
+        {"string": " ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad", "reason": "a leading space"},
+        {"string": "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad ", "reason": "a trailing space"},
+        {"string": "", "reason": "empty"}
+      ]
+    },
+    "hash-named-reference": {
+      "cites": "spec/package.md, \"Hash-named files\" (\"Recognition\")",
+      "status": "proposed",
+      "match": [
+        {"string": "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad", "reason": "a bare digest"},
+        {"string": "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad.png", "reason": "a digest and an extension"},
+        {"string": "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad.tar.gz", "reason": "the part before the first . is the digest"},
+        {"string": "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad.", "reason": "the part before the first . is the digest"},
+        {"string": "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad.a:b", "reason": "recognition looks at no character after the first . but /; the path rules are a separate check"}
+      ],
+      "no_match": [
+        {"string": "BA7816BF8F01CFEA414140DE5DAE2223B00361A396177A9CB410FF61F20015AD.png", "reason": "upper case is a readable name"},
+        {"string": "meshes/ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad.glb", "reason": "a subfolder is a readable name"},
+        {"string": "assets/ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad.wav", "reason": "holds a /"},
+        {"string": "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad.png/x", "reason": "holds a /"},
+        {"string": "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015a.png", "reason": "63 characters before the first ."},
+        {"string": "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad0.png", "reason": "65 characters before the first ."},
+        {"string": ".ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad", "reason": "nothing before the first ."},
+        {"string": "brick.png", "reason": "a readable name"},
+        {"string": "", "reason": "empty"}
+      ]
+    },
+    "stored-name": {
+      "cites": "spec/package.md, \"Hash-named files\" (\"The name\")",
+      "status": "proposed",
+      "match": [
+        {"string": "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad", "reason": "the bare digest: a source with no usable extension"},
+        {"string": "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad.glb", "reason": "a lowercase extension"},
+        {"string": "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad.mp3", "reason": "letters and digits"},
+        {"string": "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad.7z", "reason": "a digit first"}
+      ],
+      "no_match": [
+        {"string": "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad.GLB", "reason": "the extension is lowercased"},
+        {"string": "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad.", "reason": "an extension is one or more characters"},
+        {"string": "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad.tar.gz", "reason": "only the last extension is kept"},
+        {"string": "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad.w:av", "reason": "only ASCII letters and digits are kept"},
+        {"string": "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad.\u00e4b", "reason": "only ASCII letters and digits are kept"},
+        {"string": "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad.a-b", "reason": "only ASCII letters and digits are kept"},
+        {"string": "BA7816BF8F01CFEA414140DE5DAE2223B00361A396177A9CB410FF61F20015AD.glb", "reason": "the digest is lower case"},
+        {"string": "rock.glb", "reason": "not named by a digest"},
+        {"string": "", "reason": "empty"}
+      ]
+    },
+    "claimed-digest": {
+      "cites": "spec/package.md, \"Verifying\" (an authority MAY normalise)",
+      "status": "proposed",
+      "match": [
+        {"string": "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad", "reason": "a digest"},
+        {"string": "BA7816BF8F01CFEA414140DE5DAE2223B00361A396177A9CB410FF61F20015AD", "reason": "upper case"},
+        {"string": "ba7816bf8f01cfea414140de5dae2223B00361A396177A9CB410FF61F20015AD", "reason": "mixed case"},
+        {"string": "sha256:ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad", "reason": "the sha256: prefix"},
+        {"string": "sha256:BA7816BF8F01CFEA414140DE5DAE2223B00361A396177A9CB410FF61F20015AD", "reason": "the prefix and upper case"}
+      ],
+      "no_match": [
+        {"string": "SHA256:ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad", "reason": "the prefix is sha256:, in lower case"},
+        {"string": "Sha256:ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad", "reason": "the prefix is sha256:, in lower case"},
+        {"string": " ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad", "reason": "a leading space"},
+        {"string": "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad\n", "reason": "a trailing line feed"},
+        {"string": "sha256:ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015a", "reason": "63 hex characters"},
+        {"string": "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad0", "reason": "65 hex characters"},
+        {"string": "sha256:", "reason": "no digest"},
+        {"string": "sha256:sha256:ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad", "reason": "one prefix"},
+        {"string": "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ag", "reason": "not hex"},
+        {"string": "", "reason": "empty"}
+      ]
+    },
+    "synthesized-entry-id": {
+      "cites": "spec/session.md, \"Entry identity, forks and branches\"",
+      "status": "stated",
+      "match": [
+        {"string": "line-0", "reason": "the first line, counting from 0"},
+        {"string": "line-1", "reason": "the second line"},
+        {"string": "line-10", "reason": "two digits"},
+        {"string": "line-1234567", "reason": "a long log"}
+      ],
+      "no_match": [
+        {"string": "line-", "reason": "no number"},
+        {"string": "line-01", "reason": "an integer is written with no leading zero"},
+        {"string": "Line-0", "reason": "line-, in lower case"},
+        {"string": "LINE-0", "reason": "line-, in lower case"},
+        {"string": "line0", "reason": "no -"},
+        {"string": "line--1", "reason": "no sign"},
+        {"string": "line-1a", "reason": "digits only"},
+        {"string": "line-0 ", "reason": "a trailing space"},
+        {"string": "e1", "reason": "an id an author wrote"},
+        {"string": "", "reason": "empty"}
+      ]
+    },
+    "content-entry-id": {
+      "cites": "spec/session.md, \"Entry identity, forks and branches\"",
+      "status": "proposed",
+      "match": [
+        {"string": "sha256:ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad", "reason": "sha256: and a digest"},
+        {"string": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855", "reason": "sha256: and a digest"}
+      ],
+      "no_match": [
+        {"string": "sha256:BA7816BF8F01CFEA414140DE5DAE2223B00361A396177A9CB410FF61F20015AD", "reason": "the digest is lower case"},
+        {"string": "SHA256:ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad", "reason": "the prefix is lower case"},
+        {"string": "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad", "reason": "the prefix is part of the id"},
+        {"string": "sha256:ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015a", "reason": "63 characters"},
+        {"string": "sha256:", "reason": "no digest"},
+        {"string": "e12", "reason": "an id an author wrote has no form of its own"},
+        {"string": "", "reason": "empty"}
+      ]
+    },
+    "snapshot-rev-path": {
+      "cites": "spec/session.md, \"Snapshots\"",
+      "status": "stated",
+      "match": [
+        {"string": "snapshots/rev-0.json", "reason": "revision 0"},
+        {"string": "snapshots/rev-42.json", "reason": "revision 42"}
+      ],
+      "no_match": [
+        {"string": "snapshots/rev-.json", "reason": "no revision"},
+        {"string": "snapshots/rev-042.json", "reason": "an integer is written with no leading zero"},
+        {"string": "snapshots/rev-4.JSON", "reason": ".json, in lower case"},
+        {"string": "Snapshots/rev-4.json", "reason": "snapshots/, in lower case"},
+        {"string": "rev-4.json", "reason": "the folder is part of the path"},
+        {"string": "snapshots/base.json", "reason": "the base, not a keyframe"},
+        {"string": "snapshots/rev-4", "reason": "no .json"},
+        {"string": "", "reason": "empty"}
+      ]
+    },
+    "merged-name": {
+      "cites": "spec/session.md, \"The merge rules, exactly\" (3. Names)",
+      "status": "stated",
+      "match": [
+        {"string": "lighthouse-2", "reason": "the first rename"},
+        {"string": "lighthouse-3", "reason": "the next"},
+        {"string": "lighthouse-10", "reason": "two digits"},
+        {"string": "lighthouse-2-2", "reason": "a merged name merged again"},
+        {"string": "old-lighthouse-2", "reason": "a name that holds a -"}
+      ],
+      "no_match": [
+        {"string": "lighthouse-1", "reason": "n counts from 2"},
+        {"string": "lighthouse-0", "reason": "n counts from 2"},
+        {"string": "lighthouse-02", "reason": "an integer is written with no leading zero"},
+        {"string": "lighthouse", "reason": "no -<n>"},
+        {"string": "lighthouse-", "reason": "no n"},
+        {"string": "lighthouse2", "reason": "no -"},
+        {"string": "lighthouse-2a", "reason": "n is digits"},
+        {"string": "", "reason": "empty"}
+      ]
+    },
+    "extension-name": {
+      "cites": "spec/profiles.md, \"Extensions\"",
+      "status": "proposed",
+      "match": [
+        {"string": "ext-physics", "reason": "a registered name"},
+        {"string": "ext-h3", "reason": "a digit"},
+        {"string": "ext-strict-determinism", "reason": "a hyphen"},
+        {"string": "ext-a", "reason": "one character"},
+        {"string": "ext-0", "reason": "one digit"},
+        {"string": "ext-z9", "reason": "the last letter and the last digit"}
+      ],
+      "no_match": [
+        {"string": "ext-", "reason": "nothing after ext-"},
+        {"string": "EXT-physics", "reason": "ext-, in lower case"},
+        {"string": "Ext-physics", "reason": "ext-, in lower case"},
+        {"string": "ext-Physics", "reason": "lower case only"},
+        {"string": "ext_physics", "reason": "ext- with a hyphen"},
+        {"string": "extphysics", "reason": "ext- with a hyphen"},
+        {"string": "ext-phys ics", "reason": "a space"},
+        {"string": "ext-physics ", "reason": "a trailing space"},
+        {"string": "ext-a`", "reason": "U+0060, just before a"},
+        {"string": "ext-a{", "reason": "U+007B, just past z"},
+        {"string": "ext-a/", "reason": "U+002F, just before 0"},
+        {"string": "ext-a:", "reason": "U+003A, just past 9"},
+        {"string": "ext-a.b", "reason": "a dot"},
+        {"string": "ext-caf\u00e9", "reason": "ASCII only"},
+        {"string": "physics", "reason": "no ext-"},
+        {"string": "", "reason": "empty"}
+      ]
+    },
+    "extension-version": {
+      "cites": "spec/profiles.md, \"Extensions\"",
+      "status": "proposed",
+      "match": [
+        {"string": "0.1.0", "reason": "a registered version"},
+        {"string": "0.4.0", "reason": "a registered version"},
+        {"string": "1.0.0", "reason": "a major version"},
+        {"string": "10.20.30", "reason": "several digits"}
+      ],
+      "no_match": [
+        {"string": "0.1", "reason": "three integers"},
+        {"string": "0.1.0.0", "reason": "three integers"},
+        {"string": "v0.1.0", "reason": "no prefix"},
+        {"string": "01.1.0", "reason": "an integer is written with no leading zero"},
+        {"string": "0.1.0-beta", "reason": "three integers and nothing more"},
+        {"string": "0..1", "reason": "an empty integer"},
+        {"string": " 0.1.0", "reason": "a leading space"},
+        {"string": "", "reason": "empty"}
+      ]
+    },
+    "h3-cell": {
+      "cites": "spec/extensions/h3.md, \"What it adds\"; schema/extensions/ext-h3.schema.json ($defs/Cell)",
+      "status": "stated",
+      "match": [
+        {"string": "8f1fb46741a12d5", "reason": "a resolution-15 cell"},
+        {"string": "85283473fffffff", "reason": "a resolution-5 cell"},
+        {"string": "000000000000000", "reason": "15 digits: whether it is a valid H3 index is beyond the grammar"}
+      ],
+      "no_match": [
+        {"string": "8f1fb46741a12d", "reason": "14 characters"},
+        {"string": "8f1fb46741a12d50", "reason": "16 characters"},
+        {"string": "8F1FB46741A12D5", "reason": "upper case"},
+        {"string": "8f1fb46741a12dg", "reason": "g, just past f"},
+        {"string": "8f1fb46741a12d`", "reason": "U+0060, just before a"},
+        {"string": " 8f1fb46741a12d5", "reason": "a leading space"},
+        {"string": "", "reason": "empty"}
+      ]
+    },
+    "h3-body": {
+      "cites": "spec/extensions/h3.md, \"What it adds\"; schema/extensions/ext-h3.schema.json ($defs/Body)",
+      "status": "stated",
+      "match": [
+        {"string": "earth", "reason": "the default"},
+        {"string": "mars", "reason": "another body"},
+        {"string": "a", "reason": "one letter"},
+        {"string": "moon-2", "reason": "a hyphen and a digit"}
+      ],
+      "no_match": [
+        {"string": "Earth", "reason": "lower case"},
+        {"string": "1earth", "reason": "starts with a letter"},
+        {"string": "-earth", "reason": "starts with a letter"},
+        {"string": "ea_rth", "reason": "letters, digits and hyphens"},
+        {"string": "earth ", "reason": "a trailing space"},
+        {"string": "\u00e9", "reason": "ASCII only"},
+        {"string": "", "reason": "empty"}
+      ]
+    },
+    "chess-square": {
+      "cites": "spec/extensions/game.md, \"chess, version 1\" (\"Cells\", \"Moves\")",
+      "status": "stated",
+      "match": [
+        {"string": "a1", "reason": "the first square"},
+        {"string": "h8", "reason": "the last square"},
+        {"string": "e2", "reason": "a pawn's square"},
+        {"string": "h1", "reason": "a corner"},
+        {"string": "a8", "reason": "a corner"}
+      ],
+      "no_match": [
+        {"string": "i1", "reason": "a file past h"},
+        {"string": "`1", "reason": "U+0060, just before a"},
+        {"string": "a9", "reason": "a rank past 8"},
+        {"string": "a0", "reason": "a rank before 1"},
+        {"string": "A1", "reason": "files are lower case"},
+        {"string": "e", "reason": "no rank"},
+        {"string": "e22", "reason": "one rank digit"},
+        {"string": "", "reason": "empty"}
+      ]
+    },
+    "go-point": {
+      "cites": "spec/extensions/game.md, \"go, version 1\" (\"Cells\")",
+      "status": "stated",
+      "match": [
+        {"string": "dd", "reason": "column 3, row 3"},
+        {"string": "aa", "reason": "the corner"},
+        {"string": "ss", "reason": "a 19 board's far corner"},
+        {"string": "zz", "reason": "two lowercase letters; whether they are on the board is the rule set's"}
+      ],
+      "no_match": [
+        {"string": "Dd", "reason": "lower case"},
+        {"string": "d", "reason": "two letters"},
+        {"string": "ddd", "reason": "two letters"},
+        {"string": "d4", "reason": "letters, not digits"},
+        {"string": "`a", "reason": "U+0060, just before a"},
+        {"string": "{a", "reason": "U+007B, just past z"},
+        {"string": "", "reason": "empty"}
+      ]
+    }
+  }
+}

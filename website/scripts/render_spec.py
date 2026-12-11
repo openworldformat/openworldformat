@@ -34,6 +34,7 @@ ORDER = [
     "profiles.md",
     "versioning.md",
     "security.md",
+    "grammar.md",
 ]
 # The pages the site renders: a link to one stays on the site.
 SITE_PAGES = set(ORDER)
