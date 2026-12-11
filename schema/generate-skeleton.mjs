@@ -21,7 +21,7 @@
  */
 import { readFileSync, readdirSync, writeFileSync, existsSync, realpathSync } from "node:fs";
 import path from "node:path";
-import { fileURLToPath, pathToFileURL } from "node:url";
+import { fileURLToPath } from "node:url";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 export const PAGE = path.join(here, "..", "spec", "skeleton.md");
@@ -683,11 +683,10 @@ export function renderPage({ world, state, extensions }) {
     "marker, and the first sentence of the member's description.",
     "`no other members` marks a closed object: a validator refuses a",
     "member it does not name, where elsewhere an unknown member rides",
-    "along. A",
-    "definition that takes one of several forms lists each, in the form",
-    "its JSON takes. An object written with its one member on the opening",
-    "line (`{ \"Sphere\": {`) holds that member; `optional` marks one that",
-    "need not be there.",
+    "along. A definition that takes one of several forms lists each, in",
+    "the form its JSON takes. An object written with its one member on",
+    "the opening line (`{ \"Sphere\": {`) holds that member; `optional`",
+    "marks one that need not be there.",
     "",
     "## Outline",
     "",

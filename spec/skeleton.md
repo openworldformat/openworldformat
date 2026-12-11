@@ -29,11 +29,10 @@ left out), the allowed values, the bounds, the entity-reference
 marker, and the first sentence of the member's description.
 `no other members` marks a closed object: a validator refuses a
 member it does not name, where elsewhere an unknown member rides
-along. A
-definition that takes one of several forms lists each, in the form
-its JSON takes. An object written with its one member on the opening
-line (`{ "Sphere": {`) holds that member; `optional` marks one that
-need not be there.
+along. A definition that takes one of several forms lists each, in
+the form its JSON takes. An object written with its one member on
+the opening line (`{ "Sphere": {`) holds that member; `optional`
+marks one that need not be there.
 
 ## Outline
 
