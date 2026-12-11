@@ -155,6 +155,10 @@ export contract's day-coarse time.
   three integers joined by dots; `world_sha256` and `log_sha256` are
   written as digests; an entry id computed from content is `sha256:` and
   the digest. The evidence for each is under "The open questions".
+- **Two rules for contributors**: conditions are data, and a string form
+  brings its grammar (the grammar page, "Conditions and new string
+  forms"; [CONTRIBUTING](../../CONTRIBUTING.md); [profiles](../profiles.md),
+  "Extensions").
 
 What it leaves out, on purpose: any second syntax; any `pattern` in the
 normative schema; a rule for any form a page leaves open; the external
@@ -259,6 +263,25 @@ as a writer rule, and whether it was added.
     `game.position` keys are "a decimal string key" with leading zeros
     unstated; its refusal reasons (`illegal move: ko`) are text. When it
     becomes experimental, its reference runs the square and point cases.
+
+## Extensions and the two new rules
+
+Read against the rules this change adds (the grammar page, "Conditions
+and new string forms"):
+
+- **Conditions are data.** No proposed or experimental extension writes
+  a condition as a string. The core's own trigger condition,
+  `requires_item`, is a field. [`ext-npc`](../extensions/npc.md) lists
+  "a condition on a node" under "What is not here"; a version that adds
+  one writes it as JSON. [`ext-game`](../extensions/game.md) keeps its
+  rules out of the package entirely.
+- **A string form brings its grammar.** [`ext-game`](../extensions/game.md),
+  proposed before the rule, gives strings syntaxes of its own — squares,
+  SGF points, decimal map keys, refusal texts, and the PGN and FEN forms
+  it defers to — and brings no cases and no reference that runs them.
+  This change restates its two stated forms in the grammar and does not
+  edit the extension; when it becomes experimental, the rule asks for the
+  rest.
 
 ## The alternatives
 

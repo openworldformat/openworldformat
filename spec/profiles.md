@@ -41,7 +41,12 @@ SHOULD be `ext-` followed by one or more lowercase ASCII letters, digits
 and hyphens, and the registry SHOULD write its version as three
 integers joined by dots, each with no leading zero (`0.4.0`) — what
 every registered extension already is ([the string forms](grammar.md),
-"Extensions"). A reader stays as tolerant as it is. The registry —
+"Extensions"). A reader stays as tolerant as it is.
+
+An extension writes any condition it needs as JSON, never as a string
+with a syntax of its own, and one that gives a string a syntax brings
+its rule and cases with it ([the string forms](grammar.md), "Conditions
+and new string forms"). The registry —
 [`spec/extensions/registry.json`](extensions/registry.json), governed by
 [`CONTRIBUTING.md`](../CONTRIBUTING.md) — has two levels:
 

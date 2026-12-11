@@ -12,7 +12,12 @@ lineage already uses:
    test that pins it.
 3. Changes to the data model land in the JSON Schema in the same PR,
    and bump the schema version per the [versioning policy](spec/versioning.md).
-4. Two implementers' sign-off (currently: the reference fold
+4. A change that gives a string a syntax of its own — a path, a name,
+   an id with a form — adds its rule to the grammar in
+   [`spec/grammar.md`](spec/grammar.md), its accept and reject cases to
+   `conformance/grammar/`, and a reference that runs them, in the same
+   PR.
+5. Two implementers' sign-off (currently: the reference fold
    implementation in `js/`, and a renderer) before merge.
 
 Schema-first: `schema/world.schema.json` is generated from the
@@ -47,5 +52,12 @@ settings is the tiebreaker of last resort.
   stayed small.
 - Promise bit-exact cross-engine replay. Semantic replay is the
   contract.
+- Write a condition as a string. When the format or an extension needs
+  a condition, a comparison or another small piece of logic — a
+  dialogue choice that needs an item, a trigger that waits for a score,
+  a rule of a game — it is JSON structure the schema describes and
+  Strict Mode checks key by key, never a string in a syntax of its own.
+  Every reference reads JSON already; a string syntax needs a parser in
+  each of the five references and a grammar to keep them equal.
 - Put core semantics in any must-ignore channel. If it matters, it has
   a schema field and a conformance world.

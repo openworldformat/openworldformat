@@ -222,6 +222,22 @@ chess-square = %x61-68 %x31-38     ; a-h, then 1-8
 go-point     = 2lower-alpha        ; column, then row
 ```
 
+## Conditions and new string forms
+
+Two rules keep this page short ([CONTRIBUTING](../CONTRIBUTING.md)):
+
+- **Conditions are data.** When the format or an extension needs a
+  condition, a comparison or another small piece of logic — a dialogue
+  choice that needs an item, a trigger that waits for a score, a rule of
+  a game — you write it as JSON structure that the schema describes and
+  Strict Mode can check key by key, not as a string with a syntax of its
+  own. Every reference reads JSON already; a string syntax needs a parser
+  in each of the five references, and a grammar to keep them equal.
+- **A string form brings its grammar.** A change that does give a
+  string a syntax of its own MUST add its rule to this page, its accept
+  and reject cases to `conformance/grammar/`, and a reference that runs
+  them, in the same pull request.
+
 ## Forms with no rule here
 
 These strings have a syntax the pages leave open, in whole or in part,
