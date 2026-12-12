@@ -115,6 +115,7 @@ jobs:
             "conformance/geometry/shapes.json",
             "conformance/authoring/cases.json",
             "conformance/asset-addressing/cases.json",
+            "conformance/grammar/cases.json",
             "examples/hello-world/manifest.json",
             "examples/hello-world/package.json"];
           for (const f of files) { JSON.parse(fs.readFileSync(f, "utf8")); console.log("ok", f); }
