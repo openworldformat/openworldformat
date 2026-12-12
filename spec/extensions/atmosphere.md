@@ -309,6 +309,18 @@ authored. The keys `sun_illuminance` and `sun_color` apply to that sun.
 later `ModifyEntity` turned into a point light, or whose `light` it
 removed — is skipped by a reader.
 
+**A sun block inside a creation's part**, or in an instance's override
+of one, is not read in this version. A sun block is read on an entity of
+the world's own `entities` list, and a part in a creation's definition
+is not one; an entity of that list is read like any other, whether or
+not it carries `creation_id`. A reader does not read a sun block in a
+part or an override, and does not take the copy it makes of that part
+when it expands an instance as a sun: that copy is drawn as the plain
+light the part's fields describe. An implementing authority does not
+check a block inside a creation's part, or in an instance's override of
+one: it neither refuses it, nor counts it under the cross-field rules,
+nor warns about it.
+
 **Two assumptions about lights.** How a light's `direction` relates to
 its entity's rotation, and what a directional light of intensity 0
 draws, are core questions no page settles. A claiming reader depends on
@@ -449,7 +461,10 @@ It MUST also refuse a batch that leaves:
   block and the light the batch changed.
 
 Each refusal carries a JSON pointer to the offending field and refuses
-the whole batch. It commits a `start_hour` of 24, which reads as 0.
+the whole batch. It commits a `start_hour` of 24, which reads as 0. A
+sun block inside a creation's part, or in an instance's override of
+one, is neither checked nor counted, and earns no warning ("The sun's
+light").
 
 **Warnings.** An implementing authority evaluates the world a batch
 leaves and, where a covered copy differs from what the block gives at
@@ -564,6 +579,7 @@ their page and cases permanently ([versioning](../versioning.md), rule
   an asset reference and its own RFC.
 - A moon, stars, more than one sun, and a declination that changes with
   a date: seasons and calendars.
+- A sun inside a creation, which a later version may add.
 - Anything else reading the hour: no trigger event, no behavior, and no
   other light — a lamp that comes on at dusk — follows it. Those need a
   core way to read the hour and are their own RFC.

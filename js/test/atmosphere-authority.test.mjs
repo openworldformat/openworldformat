@@ -320,3 +320,45 @@ test("a cross-field refusal inside a Batch takes its frame from the inner op", (
   ] } }]);
   assert.deepEqual(/** @type {any} */ (nested).errors, ["op 0: /light: a sun block needs a directional light"]);
 });
+
+// "The sun's light": an implementing authority does not check a sun
+// block inside a creation's part, count it under the cross-field rules,
+// or warn about it.
+/** @param {any} block */
+const kit = (block) => ({ id: 1, name: "lampkit", bbox_half: [1, 1, 1], entities: [], parts: [{ ...light(1, "lamp"), "ext-atmosphere": block }] });
+
+test("a creation part's malformed sun block is admitted with no atmosphere error or warning", () => {
+  const done = ingest(world(undefined, []), [
+    { ModifyWorld: { patch: { creations: [kit({ sun: { bogus: true, illuminance: -1, altitude_deg: 200 } })] } } },
+    { SpawnEntity: { entity: { id: 12, name: "kit", instance_of: { creation: 1 } } } },
+  ]);
+  assert.equal(done.ok, true, JSON.stringify(done));
+  assert.deepEqual(atmosphereWarnings(done.warnings), []);
+});
+
+test("one ordinary sun and a creation part's sun block are not two lights with a sun block", () => {
+  // The ordinary sun's copies are true at t = 0: straight down, 800 lux.
+  const sun = { ...light(2, "sun"), light: { light_type: "directional", intensity: 800, direction: [0, -1, 0] }, "ext-atmosphere": { sun: { altitude_deg: 90, azimuth_deg: 0, illuminance: 800 } } };
+  const part = kit({ sun: { altitude_deg: 45, azimuth_deg: 90, illuminance: 5000 } });
+  const instance = { SpawnEntity: { entity: { id: 12, name: "kit", instance_of: { creation: 1 } } } };
+  // The creation comes in beside the sun, and the sun beside the creation.
+  const first = ingest(world(undefined, [sun]), [{ ModifyWorld: { patch: { creations: [part] } } }, instance]);
+  assert.equal(first.ok, true, JSON.stringify(first));
+  assert.deepEqual(atmosphereWarnings(first.warnings), []);
+  const withKit = foldLog(parseManifest(JSON.stringify({ version: 3, meta: { name: "kit" }, entities: [{ id: 1, name: "ground" }, { id: 12, name: "kit", instance_of: { creation: 1 } }], creations: [part], next_entity_id: 20 })), []);
+  const second = ingest(withKit, [{ SpawnEntity: { entity: sun } }]);
+  assert.equal(second.ok, true, JSON.stringify(second));
+  assert.deepEqual(atmosphereWarnings(second.warnings), []);
+});
+
+test("a malformed sun block in an instance's override is admitted with no atmosphere error or warning", () => {
+  const plain = { id: 1, name: "lampkit", bbox_half: [1, 1, 1], entities: [], parts: [light(1, "lamp")] };
+  const done = ingest(world(undefined, []), [
+    { ModifyWorld: { patch: { creations: [plain] } } },
+    { SpawnEntity: { entity: { id: 12, name: "kit", instance_of: { creation: 1, overrides: [
+      { part: "lamp", patch: { "ext-atmosphere": { sun: { bogus: true, illuminance: -1 } } } },
+    ] } } } },
+  ]);
+  assert.equal(done.ok, true, JSON.stringify(done));
+  assert.deepEqual(atmosphereWarnings(done.warnings), []);
+});
