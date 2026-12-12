@@ -1,14 +1,17 @@
 # RFC: Character records — role, traits, relationships, a day schedule, and crowds
 
-**Status:** draft (2026-12-10). Nothing in it is decided. This note
-states the problem, the alternatives and the cost, per
-[CONTRIBUTING](../../CONTRIBUTING.md), and puts 23 numbered decisions,
-and two follow-ups (1b and 12b), to the maintainer, each with its
-options, their costs and a recommendation. Statements that follow from
-the format or from a recommendation are kept apart, under "What
-follows". Nothing is normative: the schema, the references, the spec
-pages and the registry are unchanged until the landing condition below
-is met.
+**Status:** proposed (2026-12-11), its decisions taken on 2026-12-11.
+This note states the problem, the alternatives and the cost, per
+[CONTRIBUTING](../../CONTRIBUTING.md). The maintainer decided the 23
+points and the two follow-ups (1b and 12b) under "The decisions" on
+2026-12-11, each as recommended. The schedule's decisions are taken
+with the rest and enter with `ext-cast` version 0.2 (decision 1b).
+Every choice is numbered, with its options and why; the alternatives
+and their costs stay below as the record. Statements that follow from
+the format or from a decision are kept apart, under "What follows".
+Nothing is normative yet: the schema, the references, the spec pages
+and the registry are unchanged until the landing condition below is
+met, and the status stays "proposed" until then.
 
 In short: two extensions, proposed together. **`ext-cast`** rides on an
 entity and holds what it is in the world (a role and a prominence), a
@@ -126,10 +129,10 @@ local +Z along `[sin yaw, 0, cos yaw]` — `ext-npc`'s facing rule,
 `atan2(dx, dz)` for a direction `d`. Yaws compare on the circle: 179.6°
 and −180.4° are one facing.
 
-## A sketch of the recommended form
+## A sketch of the decided form
 
 For orientation only; every field is argued under "The decisions". The
-`schedule` is the form recommended for `ext-cast` 0.2 (decision 1b);
+`schedule` is the form decided for `ext-cast` 0.2 (decision 1b);
 the other fields are 0.1's.
 
 A character, with the prose in `ext-about` and the walk in `ext-npc`:
@@ -209,10 +212,10 @@ records.
   Cost: two registry entries, two pages, two names in every reference's
   registered list, two validators.
 
-**Recommended: (c).** The two blocks share a purpose and nothing else:
-not a field, not a function, not a reader. (a) is turned down for
-refusing every 0.1 authority and reopening a decided page; (b) for one
-claim covering two unrelated evaluators.
+**Decided (2026-12-11): (c).** The two blocks share a purpose and
+nothing else: not a field, not a function, not a reader. (a) is turned
+down for refusing every 0.1 authority and reopening a decided page; (b)
+for one claim covering two unrelated evaluators.
 
 **1b. Does the schedule enter with `ext-cast` 0.1, or as 0.2?** The text
 records and relationships are metadata, whose conformance is a
@@ -232,10 +235,10 @@ which no reference has yet.
   why. The step from 0.1 to 0.2 follows rule 5 as above: one page, the
   0.1 cases kept and still required.
 
-**Recommended: (b).** The text records are ready to land as soon as the
-five references carry and check them; the schedule waits on two
-evaluators, one of them `ext-npc`'s. Deciding the schedule's form now
-means 0.2 needs no second RFC. It does not let a producer write a
+**Decided (2026-12-11): (b).** The text records are ready to land as
+soon as the five references carry and check them; the schedule waits on
+two evaluators, one of them `ext-npc`'s. Deciding the schedule's form
+now means 0.2 needs no second RFC. It does not let a producer write a
 schedule before 0.2 lands: a 0.1 authority refuses it.
 
 **2. The names.** Options for the records about an entity: `ext-cast`,
@@ -247,7 +250,7 @@ this light casts shadows"). `ext-character` reads as the marker, which
 is `ext-npc`'s; `ext-life` reads as simulation; `ext-extras` is film
 jargon; `ext-throng` is rare.
 
-**Recommended: `ext-cast` and `ext-crowd`.**
+**Decided (2026-12-11): `ext-cast` and `ext-crowd`.**
 
 **3. Where the records sit.**
 
@@ -265,9 +268,9 @@ jargon; `ext-throng` is rare.
 - (c) **On the environment.** Cost: the same whole-value merge, and
   nothing to do with how the world is lit.
 
-**Recommended: (a).** Per-entity patches keep two authors editing two
-characters out of each other's way, and a crowd gets a transform, a
-name, a parent and an id for free.
+**Decided (2026-12-11): (a).** Per-entity patches keep two authors
+editing two characters out of each other's way, and a crowd gets a
+transform, a name, a parent and an id for free.
 
 **4. A persona as prose: where does it live?** `ext-about` gives an
 entity a `description`, the answer to the RFC's question "What is this
@@ -283,8 +286,8 @@ entity, and what is it for?"
 - (c) **Both, `persona` winning on a character.** Cost: (b)'s, and a
   precedence rule.
 
-**Recommended: (a).** The line falls here: prose a reader of text uses
-is `ext-about`'s; fields a tool sorts, filters or links by are
+**Decided (2026-12-11): (a).** The line falls here: prose a reader of
+text uses is `ext-about`'s; fields a tool sorts, filters or links by are
 `ext-cast`'s. The privacy rule `ext-about` carries — tools SHOULD warn
 that the text travels with the package — covers the persona with it.
 
@@ -300,8 +303,8 @@ that the text travels with the package — covers the persona with it.
 - (c) **Neither**: role and prominence only. Cost: a cast tool that
   filters by trait parses prose.
 
-**Recommended: (a).** A list is a structure prose does not give; a want
-is a sentence, and sentences live in the description.
+**Decided (2026-12-11): (a).** A list is a structure prose does not
+give; a want is a sentence, and sentences live in the description.
 
 ### The schedule
 
@@ -326,17 +329,17 @@ is a sentence, and sentences live in the description.
   schedule on an entity without one, whichever of the two the batch
   changed.
 
-**Recommended: (c).** The text records describe a boat or a statue as
-well as a fisherman; only the schedule borrows `ext-npc`'s walk and
-ground.
+**Decided (2026-12-11): (c).** The text records describe a boat or a
+statue as well as a fisherman; only the schedule borrows `ext-npc`'s
+walk and ground.
 
 **7. Where does the schedule's hour come from?** The environment-state
 RFC's decided page says, under "What is not here": "Anything else
 reading the hour: no trigger event, no behavior, and no other light — a
 lamp that comes on at dusk — follows it. Those need a core way to read
 the hour and are their own RFC." A schedule is such a reader. The
-maintainer decided that sentence; this is the maintainer's choice
-again.
+maintainer decided that sentence, and decided this point knowing that
+the choice taken amends it.
 
 - (a) **Read `ext-atmosphere`'s hour now**, exactly as the
   environment-state RFC defines it — the `time_of_day` block when it is
@@ -365,11 +368,13 @@ again.
   world an hour-form sun reads 12 and the fisherman reads the core
   field; they agree only if the `ext-atmosphere` page changes too.
 
-**Recommended: (a).** The format already has one hour that moves, with
-a decided formula and conformance; reading it as defined costs a reader
-one line and keeps one clock. (b) leaves the schedule waiting with no
-date for the core RFC; (c) is turned down for two clocks; (d) for a
-second definition of the hour.
+**Decided (2026-12-11): (a).** The format already has one hour that
+moves, with a decided formula and conformance; reading it as defined
+costs a reader one line and keeps one clock. (b) leaves the schedule
+waiting with no date for the core RFC; (c) is turned down for two
+clocks; (d) for a second definition of the hour. The amendment to the
+atmosphere page's sentence lands with the schedule's version of the cast
+extension, not with this RFC.
 
 **8. Between entries: a jump, or a move?**
 
@@ -391,9 +396,9 @@ second definition of the hour.
   a still or backward day the moment the hour "reached" `from` needs
   rules of its own.
 
-**Recommended: (a).** It is the only form whose pose is a function of
-the hour and the day's rate, with no moment that depends on when a
-reader loaded. A writer who wants a jump writes `travel` 0.
+**Decided (2026-12-11): (a).** It is the only form whose pose is a
+function of the hour and the day's rate, with no moment that depends on
+when a reader loaded. A writer who wants a jump writes `travel` 0.
 
 **9. The walk's clock.** An entry may carry a walk (decision 11): a
 wander round the bench, a patrol along the quay. On what clock does it
@@ -428,10 +433,10 @@ run?
   copy needs a `phase` — the walk's time at `t = 0` — to agree at load
   with a reader that claims `ext-npc` alone (decision 15).
 
-**Recommended: (b).** A schedule is a day; a walk inside it should
-start when the character gets there. Since `w` advances one second per
-second of `t` on a forward day of any rate, a walk looks the same speed
-whatever the day's rate.
+**Decided (2026-12-11): (b).** A schedule is a day; a walk inside it
+should start when the character gets there. Since `w` advances one
+second per second of `t` on a forward day of any rate, a walk looks the
+same speed whatever the day's rate.
 
 **10. The seam between a walk and a move.** When the next entry's move
 starts, where does it start from, and where does it end?
@@ -461,39 +466,38 @@ starts, where does it start from, and where does it end?
   frame under 9(a); an edit that sets `rate` to or from 0 switches a
   travelling character between the two rules.
 
-**Recommended: (b).** It removes the seam wherever the day moves, which
-is wherever a seam can be seen, and under 9(b) costs two fixed samples
-per entry. The worked example checks it: evaluated 1e-6 s either side
-of every entry start and every arrival, at `rate` 60 and at −60, the
-position steps by at most 1.378e-6 m — what the move and the wander
-cover in those 2e-6 s at their speeds, with no jump.
+**Decided (2026-12-11): (b).** It removes the seam wherever the day
+moves, which is wherever a seam can be seen, and under 9(b) costs two
+fixed samples per entry. The worked example checks it: evaluated 1e-6 s
+either side of every entry start and every arrival, at `rate` 60 and at
+−60, the position steps by at most 1.378e-6 m — what the move and the
+wander cover in those 2e-6 s at their speeds, with no jump.
 
 **11. The schedule and `ext-npc`'s walk.** Options: (a) an entry may
 carry its own `walk`, an `ext-npc` walk object, which runs at the
 entry's place once the move is done, on decision 9's clock; an entry
 without one reads as `{"kind": "idle"}` standing at the place; the
 `ext-npc` block's own `walk` is not read while a schedule is readable,
-and serves as an at-rest copy (decision 15); (b) the block's `walk`
-runs at every place, shifted to it. Cost of (b): a patrol's points are
+and serves as an at-rest copy (decision 15); (b) the block's `walk` runs
+at every place, shifted to it. Cost of (b): a patrol's points are
 absolute in the parent frame and cannot be shifted without a new rule,
-and a character cannot sit at home and wander the market.
-**Recommended: (a).** Three substitutions make an `ext-npc` walk fit a
+and a character cannot sit at home and wander the market. **Decided
+(2026-12-11): (a).** Three substitutions make an `ext-npc` walk fit a
 place: a `wander` whose `center` is absent wanders round the entry's
 place (`ext-npc` reads it as the authored position); an `idle` stands at
 the place (`ext-npc` stands it at the authored transform); and a
 `patrol` of fewer than two points, which `ext-npc` stands at the
 authored transform, stands at the place as an idle does — under a
-schedule the authored transform is only a copy. A
-`patrol`'s points stay absolute; a writer SHOULD put its first point at
-the place.
+schedule the authored transform is only a copy. A `patrol`'s points stay
+absolute; a writer SHOULD put its first point at the place.
 
 **12. A place: an entity, or a position?** Options: (a) either —
 `place`, an entity reference, bindable by name at intake and marked
 `x-entity-ref`; or `position`, `[x, y, z]` in the character's parent
 frame — exactly one per entry; (b) positions only; (c) entities only.
-**Recommended: (a).** A home or a bench is often an entity already, and
-moving the bench should move where the fisherman sits; a spot on the
-quay is not.
+**Decided (2026-12-11): (a).** A home or a bench is often an entity
+already, and moving the bench should move where the fisherman sits; a
+spot on the quay is not.
 
 **12b. How is a place entity read?** The choice differs from the core's
 reading of an `orbit` centre, which is "the `center` entity's authored
@@ -510,14 +514,15 @@ through parents.
   the character's parent chain cannot be inverted — a composed scale
   with a component whose magnitude is 1e-12 or less, or a non-finite
   number — the place does not resolve, and decision 13 applies.
-- (b) **The core's reading of a centre**: the place's `transform.position`
-  as written, taken as a position in the character's parent frame.
-  Cost: a bench under a pier gives its position relative to the pier,
-  and a character under another parent reads it in the wrong frame; the
-  two agree only when the place and the character share a parent.
+- (b) **The core's reading of a centre**: the place's
+  `transform.position` as written, taken as a position in the
+  character's parent frame. Cost: a bench under a pier gives its
+  position relative to the pier, and a character under another parent
+  reads it in the wrong frame; the two agree only when the place and the
+  character share a parent.
 
-**Recommended: (a).** Places are where scenes put things under other
-things — a bench on a pier, a stool in a house — and a schedule is
+**Decided (2026-12-11): (a).** Places are where scenes put things under
+other things — a bench on a pier, a stool in a house — and a schedule is
 written by someone pointing at them.
 
 **13. A place that does not resolve.** A `DeleteEntity` can leave an
@@ -530,9 +535,10 @@ activity still shows; (b) the schedule stops and the `ext-npc` walk
 runs; (c) the entry is skipped as if absent, so the previous entry runs
 on. Cost of (b): one deleted bench switches off a whole day. Cost of
 (c): the activity of the skipped entry is lost and the entry spans
-change. **Recommended: (a).** It changes one entry's place and nothing
-else. The stand-in is the entry's place wherever the schedule uses one:
-as `P_k`, where an idle stands, and as a wander's absent centre.
+change. **Decided (2026-12-11): (a).** It changes one entry's place and
+nothing else. The stand-in is the entry's place wherever the schedule
+uses one: as `P_k`, where an idle stands, and as a wander's absent
+centre.
 
 **14. Behaviors that replace the position.** `ext-npc` says a writer
 MUST NOT give a character with a `patrol` or `wander` walk the core
@@ -545,14 +551,14 @@ implementing authority refuses a batch that leaves both, whichever of
 the two the batch changed; (b) let the behaviors apply after the
 schedule, as they would after an idle. Cost of (b): an `orbit` or a
 `path_follow` throws the schedule's position away, and a `bounce` sets a
-height the schedule and the ground also set. **Recommended: (a)**,
-`ext-npc`'s rule carried over.
+height the schedule and the ground also set. **Decided (2026-12-11):
+(a)**, `ext-npc`'s rule carried over.
 
 **15. The at-rest copies and the authority.** A reader that claims
 `ext-npc` but not `ext-cast` draws the entity's transform and runs the
 `ext-npc` block's walk; a reader with neither draws the transform. The
 copies are those values, written to show the scheduled character at
-load. Under the recommendations, the copies are:
+load. Under the decisions, the copies are:
 
 | Copy | Covered when | Its value |
 |---|---|---|
@@ -592,7 +598,7 @@ in the schedule at `t` = 0 at `[6, 0, 4.767532]`; its copy with a
 - (c) **No copies.** Cost: a reader without `ext-cast` shows the
   character wherever its transform happens to be.
 
-**Recommended: (a)**, following the environment-state RFC. The
+**Decided (2026-12-11): (a)**, following the environment-state RFC. The
 schedule wins in a reader that claims it; the copies are a courtesy to
 readers that do not.
 
@@ -620,14 +626,16 @@ entity.
   admitted without a warning: under decision 6(c) the records are not
   only for characters, and a warning on a fair use is noise.
 
-**Recommended: directed, free-text kind, marked reference.**
+**Decided (2026-12-11): directed, free-text kind, marked reference.**
 
 **17. Relationships that change, and their state.** Options: (a) none:
 the list is document state, changed by an edit like any field; (b) a
 reserved `cast.` state namespace for relationships changed in play.
-**Recommended: (a).** Nothing in play changes them yet; as `ext-npc`
-reserved `npc.`, this RFC could reserve `cast.` if the maintainer
-wants the name held.
+**Decided (2026-12-11): (a).** Nothing in play changes them yet; as
+`ext-npc` reserved `npc.`, a later version that stores relationships in
+play would reserve `cast.`, its keys in the form the state document
+gives ([the string forms](../grammar.md), "The state document"); (b) is
+turned down, and nothing is reserved now.
 
 **18. References inside a creation's parts.** A creation's parts carry
 ids local to the creation, and expansion remaps only `parent` (above).
@@ -645,13 +653,13 @@ creation's part raises the same question, and holds no reference.
 - (b) **Unread and unchecked**: readers ignore the references inside
   parts and authorities admit them.
 
-**Recommended: (a).** A block with no reference can be left unread at
-the cost of a value that does nothing; here, a reference that cannot be
-remapped silently binds to the wrong entity in every reader that does
-read it, and an older reader that knows no better will. Refusing it
-costs a creation that bundles a character with its own bench; that
-waits until expansion remaps marked references, which is a core
-question and its own RFC.
+**Decided (2026-12-11): (a).** A block with no reference can be left
+unread at the cost of a value that does nothing; here, a reference that
+cannot be remapped silently binds to the wrong entity in every reader
+that does read it, and an older reader that knows no better will.
+Refusing it costs a creation that bundles a character with its own
+bench; that waits until expansion remaps marked references, which is a
+core question and its own RFC.
 
 ### Crowds
 
@@ -672,8 +680,8 @@ question and its own RFC.
   sixty ops; placement authored by hand.
 - (c) **A crowd on `meta` or the environment.** Cost: decision 3's.
 
-**Recommended: (a).** What the body covers, exactly, is under "What
-follows".
+**Decided (2026-12-11): (a).** What the body covers, exactly, is under
+"What follows".
 
 **20. Where the members stand.** Members should stand apart, and every
 reader must place them alike.
@@ -703,43 +711,42 @@ reader must place them alike.
   area grows with the head count instead of being authored; a crowd of
   sixty in "the temple grounds" no longer fits the grounds.
 
-**Recommended: (a).** A member has no identity to keep, so a head-count
-edit that reflows the crowd costs nothing a reader can lose; (d) is the
-alternative if the maintainer wants members to stay put across that
-edit.
+**Decided (2026-12-11): (a).** A member has no identity to keep, so a
+head-count edit that reflows the crowd costs nothing a reader can lose;
+(d), which keeps members put across that edit, is turned down.
 
 **21. Do crowds move?** Options: (a) an area crowd stands; a route crowd
-stands at `speed` 0 or flows along the route at `speed` metres a
-second, each member's place a function of `t`; (b) members wander, each
-an `ext-npc` wander with a derived seed. Cost of (b): `count` rounds of
-up to 1024 legs to evaluate per frame. **Recommended: (a).** A queue
-that shuffles forward, a procession and a street flow are routes; a
-milling crowd is a later version.
+stands at `speed` 0 or flows along the route at `speed` metres a second,
+each member's place a function of `t`; (b) members wander, each an
+`ext-npc` wander with a derived seed. Cost of (b): `count` rounds of up
+to 1024 legs to evaluate per frame. **Decided (2026-12-11): (a).** A
+queue that shuffles forward, a procession and a street flow are routes;
+a milling crowd is a later version.
 
 **22. The head count's bound.** Options: 1..4096, 1..65 536, none.
 [Security](../security.md) asks loaders to defend against resource
-exhaustion; a crowd's cost is linear in its count. **Recommended:
-1..4096.** A reader clamps a larger count to the bound; an implementing
-authority refuses it.
+exhaustion; a crowd's cost is linear in its count. **Decided
+(2026-12-11): 1..4096.** A reader clamps a larger count to the bound; an
+implementing authority refuses it.
 
 ### The smaller ones
 
 **23. `prominence` and the text.** For `prominence`: (a) a closed list,
-`lead`, `supporting`, `background`, an unknown value read as absent;
-(b) free text; (c) no field. **Recommended: (a).** It is the one field a
-cast tool groups by, so its values must compare, and three values are
-the fewest that tell a lead from a passer-by. For the text: role,
-traits, a relationship's `kind` and `note`, an entry's `activity` and a
-crowd's `activity` are plain text in one language, as `ext-about` and
-`ext-npc`'s dialogue decided; a length limit is an authority's policy,
-reported as a warning; the privacy warning of `ext-about` reaches
-`ext-cast`'s text too — tools SHOULD warn that it travels with the
-package. **Recommended: as stated.**
+`lead`, `supporting`, `background`, an unknown value read as absent; (b)
+free text; (c) no field. **Decided (2026-12-11): (a).** It is the one
+field a cast tool groups by, so its values must compare, and three
+values are the fewest that tell a lead from a passer-by. For the text:
+role, traits, a relationship's `kind` and `note`, an entry's `activity`
+and a crowd's `activity` are plain text in one language, as `ext-about`
+and `ext-npc`'s dialogue decided; a length limit is an authority's
+policy, reported as a warning; the privacy warning of `ext-about`
+reaches `ext-cast`'s text too — tools SHOULD warn that it travels with
+the package. **Decided (2026-12-11): as stated.**
 
 ## What follows
 
 These are not choices: they follow from the format or from the
-recommendations, and the pages would state them.
+decisions, and the pages would state them.
 
 ### `ext-cast`, on an entity
 
@@ -891,8 +898,8 @@ round), at `[7.356050, 0, −5.884451]`: that is `A` for entry 3's move.
 - `t` = 96: the hour is 7.6; entry 0's idle ends at its place, so `A` =
   `[0, 0, 0]`, and the pose is the still-hour one, `[2.4, 0, 3.2]`.
 - `t` = 195: the hour is 9.25; entry 1's idle ends at `[6, 0, 8]` and
-  the wander starts on its centre, the bench, so the pose is `[9, 0, 2]`,
-  yaw 153.434949°.
+  the wander starts on its centre, the bench, so the pose is `[9, 0,
+  2]`, yaw 153.434949°.
 - `t` = 210: the hour is 9.5; the move ends and the wander starts, `w` =
   0: on the bench.
 - `t` = 600: the hour is 16, `e` = 7, `w` = 3600 × (7 − 0.5) / 60 = 390:
@@ -1112,7 +1119,7 @@ and would name `ext-crowd` too.
 
 ## The round trip
 
-What a producer's save cannot carry, under the recommendations:
+What a producer's save cannot carry, under the decisions:
 
 - **A character off its schedule.** A character a producer's runtime
   pushed aside, or sent somewhere on a whim, has no field; on load it
@@ -1205,11 +1212,12 @@ one in double can fall on different sides; a case asserts either side.
 
 - **Spec:** two pages, `spec/extensions/cast.md` and
   `spec/extensions/crowd.md`; two registry entries; the registry bullet
-  and the count of proposed extensions in [`spec/README.md`](../README.md);
-  under decision 7(a), one sentence of the `ext-atmosphere` page
-  amended to name `ext-cast` as a reader of the hour; the
-  strict-determinism page's generator clause naming `ext-crowd`;
-  `ext-about`'s privacy sentence reaching `ext-cast`'s text.
+  and the count of proposed extensions in
+  [`spec/README.md`](../README.md); under decision 7(a), one sentence of
+  the `ext-atmosphere` page amended to name `ext-cast` as a reader of
+  the hour; the strict-determinism page's generator clause naming
+  `ext-crowd`; `ext-about`'s privacy sentence reaching `ext-cast`'s
+  text.
 - **Schema:** `schema/extensions/ext-cast.schema.json` with two
   `x-entity-ref` markers, and `schema/extensions/ext-crowd.schema.json`;
   `schema/entity-refs.json` regenerated, and the copy each of the five
