@@ -46,9 +46,11 @@ outcome runner; `openworldformat::asset` and `openworldformat::asset_refs`
 carry the package's asset rules — the safe-path check, how a hash-named
 file is named and recognised, a reference with or without its file's
 digest, and the one list of fields that name a file, walked over raw
-JSON or the typed manifest; the `schema` feature generates `world.schema.json`.
+JSON or the typed manifest; `openworldformat::contents` lists a world's
+entities by group, count and size, for a tool that shows what is in a
+world; the `schema` feature generates `world.schema.json`.
 
-## 0.7.0 (unreleased): `meta` and creation definitions keep their extension keys; `ext-about`
+## 0.7.0 (unreleased): `meta` and creation definitions keep their extension keys; `ext-about`; `contents`
 
 Breaking for a consumer that builds `WorldMeta` or `CreationDef` field
 by field: two public types gain a field, `extra`, so a struct literal
@@ -123,6 +125,43 @@ public item, and changes neither the schema nor any fold.
 (spec/extensions/atmosphere.md, experimental), so strict reads admit the
 name and carry its blocks; nothing in the crate evaluates them.
 It lists `ext-crowd` (spec/extensions/crowd.md, experimental) the same way.
+
+Then `openworldformat::contents`, a read-only helper for a tool that lists
+a world's contents: its entities grouped by creation (`instance_of`, else
+`creation_id`), else model file, else shape kind, else light, sound or
+nothing, each group counted, with the group's own size. It is a tool
+convention, not format behaviour, and is additive: one new module and no
+change to any type, fold, schema or other package. The crate's version is
+unchanged until the release.
+
+- **API**: `group_entities(entities, creations)` returns `Group`s (key,
+  label, `declared`, size, members in id order), most members first, then
+  by label; `group_key` gives one entity's `GroupKey`, whose `as_str` is
+  its machine name (`creation`, `mesh`, `shape`, `light`, `audio`,
+  `nothing`). `Size` holds the exact smallest and largest full extents
+  per axis, and prints them to the centimetre (`1–3 × 2 × 0.5 m`). The
+  types stay under the module, not at the crate root. `GroupKey`, `Group`
+  and `Member` are `#[non_exhaustive]`.
+- **Conventions** (the module docs say each): a size is the object's own,
+  never its transform's: for a shape the box the format states for it,
+  which `Shape::local_aabb_half` gives (conservative where the exact
+  extent is smaller: a tetrahedron, an icosahedron and most prisms), for a
+  creation its definition's `bbox_half`; a creation's box of zeros shows
+  no size; a model file's
+  `node` is ignored for grouping, and its group has no size; the entities
+  are listed as given, so expanded parts join their creation's group only
+  when the caller has run `expand_instances`.
+- **Size text**: an axis whose two ends print the same prints one value
+  (`1`, not `1–1`); a length that is not zero but would print `0` prints
+  `<0.01` (or `>-0.01`), while an exact zero, such as a plane's height,
+  still prints `0`; a negative length keeps its sign. No input panics,
+  NaN and infinity included.
+- **Tests**: unit tests in the module, and `tests/contents_corpus.rs`
+  over the shipped worlds (the top-level `conformance/*.json`, and every
+  file under `examples/` with a top-level `entities` list), as given and
+  after `expand_instances`: each entity lands in the group its key names,
+  groups and members come in order, `declared` and the sizes match their
+  members, and every size prints.
 
 ## Unreleased: a merge patch loses its nulls where the world has nothing to merge into; a `Batch`'s inner ops are taken in order
 
