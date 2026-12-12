@@ -27,6 +27,7 @@ DEST = REPO / "website" / "content" / "spec"
 # Reading order; README becomes the section index.
 ORDER = [
     "README.md",
+    "skeleton.md",
     "world.md",
     "package.md",
     "session.md",
