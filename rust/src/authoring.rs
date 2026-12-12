@@ -145,6 +145,7 @@ impl State {
             String::new(),
             &mut unknown,
         );
+        unregistered_meta_extensions(&raw, String::new(), &mut unknown);
         if !unknown.is_empty() {
             return Err(unknown
                 .iter()
@@ -405,6 +406,42 @@ pub fn merge_patch(current: &Value, change: &Value) -> Value {
     }
 }
 
+/// `ext-*` keys on a `ModifyWorld`'s `meta` that the registry does not
+/// list. `WorldMeta` keeps every extension key, so the typed read can't
+/// catch a misspelt one the way it catches any other unknown key; the
+/// strict read refuses the same keys in a manifest's `meta`
+/// ([`crate::strict`]). A creation has no such check, in any reference.
+fn unregistered_meta_extensions(raw: &Value, path: String, out: &mut Vec<String>) {
+    let Some((kind, body)) = raw.as_object().and_then(|object| object.iter().next()) else {
+        return;
+    };
+    match kind.as_str() {
+        "ModifyWorld" => {
+            if let Some(meta) = body.pointer("/patch/meta").and_then(Value::as_object) {
+                for key in meta.keys() {
+                    if key.starts_with("ext-")
+                        && !crate::strict::REGISTERED_EXTENSIONS.contains(&key.as_str())
+                    {
+                        out.push(format!("{path}/ModifyWorld/patch/meta/{key}"));
+                    }
+                }
+            }
+        }
+        "Batch" => {
+            for (i, op) in body
+                .get("ops")
+                .and_then(Value::as_array)
+                .into_iter()
+                .flatten()
+                .enumerate()
+            {
+                unregistered_meta_extensions(op, format!("{path}/Batch/ops/{i}"), out);
+            }
+        }
+        _ => {}
+    }
+}
+
 /// Keys in `raw` the typed value didn't keep — fields every reader would
 /// drop. Explicit nulls are fine (they clear).
 fn dropped_keys(raw: &Value, back: &Value, path: String, out: &mut Vec<String>) {
@@ -515,6 +552,76 @@ mod tests {
             "{:?}",
             done.warnings
         );
+    }
+
+    #[test]
+    fn modify_world_sets_and_clears_extension_keys_on_meta_and_creations() {
+        let done = ingest(
+            &yard(),
+            &json!([
+                {"ModifyWorld": {"patch": {
+                    "meta": {"ext-game": {"rules": "go", "version": 1}},
+                    "creations": [{"id": 1, "name": "post", "ext-provenance": {"model": "m"}}]
+                }}}
+            ]),
+        )
+        .unwrap();
+        assert_eq!(done.doc.meta().extra["ext-game"]["rules"], "go");
+        assert_eq!(done.doc.name, "yard", "meta merges, the name stays");
+        let manifest = done.doc.to_manifest();
+        assert_eq!(manifest.creations[0].extra["ext-provenance"]["model"], "m");
+        // The committed op carries both, and folds to the same world.
+        let mut folded = yard();
+        folded.apply_entry(&done.ops).unwrap();
+        assert_eq!(folded.to_manifest(), manifest);
+        // Its inverse takes them away again.
+        let undo = done.ops[0].compute_inverse(&yard()).unwrap();
+        folded.apply_entry(&[undo]).unwrap();
+        assert!(folded.meta().extra.is_empty());
+        assert!(folded.to_manifest().creations.is_empty());
+
+        // `null` clears the key from meta, by the merge.
+        let cleared = ingest(
+            &done.doc,
+            &json!([{"ModifyWorld": {"patch": {"meta": {"ext-game": null}}}}]),
+        )
+        .unwrap();
+        assert!(cleared.doc.meta().extra.is_empty());
+        let EditOp::ModifyWorld { patch } = &cleared.ops[0] else {
+            panic!()
+        };
+        assert!(patch.meta.as_ref().unwrap().extra.is_empty());
+    }
+
+    #[test]
+    fn unregistered_and_unknown_meta_keys_still_refuse_with_their_pointers() {
+        let refused = ingest(
+            &yard(),
+            &json!([
+                {"ModifyWorld": {"patch": {"meta": {"ext-gmae": {}}}}},
+                {"Batch": {"ops": [{"ModifyWorld": {"patch": {"meta": {"ext-gmae": {}}}}}]}},
+                {"ModifyWorld": {"patch": {"meta": {"weather": "rain"}}}},
+                {"ModifyWorld": {"patch": {"creations": [{"id": 1, "name": "c", "description": "d"}]}}}
+            ]),
+        )
+        .unwrap_err();
+        assert_eq!(
+            refused.errors,
+            vec![
+                "op 0: /ModifyWorld/patch/meta/ext-gmae is not a field of the format",
+                "op 1: /Batch/ops/0/ModifyWorld/patch/meta/ext-gmae is not a field of the format",
+                "op 2: /ModifyWorld/patch/meta/weather is not a field of the format",
+                "op 3: /ModifyWorld/patch/creations/0/description is not a field of the format",
+            ]
+        );
+        // An unregistered extension key on a creation commits: no
+        // reference has a key list for a creation.
+        let done = ingest(
+            &yard(),
+            &json!([{"ModifyWorld": {"patch": {"creations": [{"id": 1, "name": "c", "ext-gmae": 1}]}}}]),
+        )
+        .unwrap();
+        assert_eq!(done.doc.to_manifest().creations[0].extra["ext-gmae"], 1);
     }
 
     #[test]

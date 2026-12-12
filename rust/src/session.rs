@@ -1211,6 +1211,7 @@ mod tests {
                             bbox_half: [0.0; 3],
                             entities: vec![wt::EntityId(1)],
                             parts: Vec::new(),
+                            extra: Default::default(),
                         }]),
                         ..Default::default()
                     }),

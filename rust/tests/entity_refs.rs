@@ -296,6 +296,7 @@ fn merge_rewriting_walks_the_list_for_every_scope() {
                         bbox_half: [0.0; 3],
                         entities: vec![EntityId(1)],
                         parts: Vec::new(),
+                        extra: Default::default(),
                     }]),
                     ..Default::default()
                 }),

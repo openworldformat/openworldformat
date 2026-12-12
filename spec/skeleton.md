@@ -46,7 +46,7 @@ document's after it. Each has its section below.
   "avatar": { "height", "model_entity", "movement_speed", "pov",
               "spawn_look_at", "spawn_position" },
   "camera": { "fov_degrees", "look_at", "position" },
-  "creations": [{ "bbox_half", "entities", "id", "name", "parts",
+  "creations": [{ "bbox_half", "entities", "extra", "id", "name", "parts",
                   "semantic_category" }],
   "entities": [{ "audio", "behaviors", "chunk", "creation_id", "extra", "id",
                  "instance_of", "light", "material", "mesh_asset",
@@ -54,8 +54,8 @@ document's after it. Each has its section below.
                  "triggers" }],
   "environment": { "ambient_color", "ambient_intensity", "background_color",
                    "extra", "fog_color", "fog_density" },
-  "meta": { "compliance", "description", "ext-provenance", "name", "source",
-            "style_ref", "tags", "time_of_day", "variation",
+  "meta": { "compliance", "description", "ext-provenance", "extra", "name",
+            "source", "style_ref", "tags", "time_of_day", "variation",
             "variation_group" },
   "next_entity_id",
   "soundtrack": { "artist", "beat_offset", "bpm", "duration", "energy",
@@ -252,6 +252,7 @@ A compound creation — a named group of entities that form a logical object.
 {
   "bbox_half": [float, float, float],  // default [0, 0, 0]; Bounding box half-extents [x, y, z] for the entire creation.
   "entities": [EntityId],  // default []; entity reference: an id only, never a name; Entity IDs that make up this creation.
+  "extra": { … },  // default {}; any members; Extension fields (`ext-*`), namespaced and must-ignored: what a reader doesn't understand rides along unchanged.
   "id": CreationId,  // required; Unique creation identifier.
   "name": string,  // required; Human-readable name (e.g., "oak_tree", "stone_bridge").
   "parts": [WorldEntity],  // The definition, when the creation is reusable: a tree of entities in the creation's own coordinates, with ids and parents local to it.
@@ -837,6 +838,7 @@ World metadata.
   "compliance": ComplianceMeta,  // may be absent; Compliance metadata for distribution and regulatory classification.
   "description": string,  // may be absent; Human-readable description.
   "ext-provenance": any,  // LLM lineage, under the `ext-provenance` extension's namespace — the one extension the core types carry, because generation tools were already writing these fields and must not silently lose them in the move.
+  "extra": { … },  // default {}; any members; Extension fields (`ext-*`) other than `ext-provenance`, which is the typed field above and never held here: namespaced and must-ignored, what a reader doesn't understand rides along unchanged.
   "name": string,  // required; World name (used as skill name / directory name).
   "source": string,  // may be absent; Generation source: "interactive", "headless", "experiment", "mcp".
   "style_ref": string,  // may be absent; Style name from memory (if applied).
