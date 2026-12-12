@@ -194,3 +194,14 @@ folder adds no binary file. The Rust reference runs every section
 ## Authoring outcomes
 
 `authoring/cases.json`: batches an author sends to an authority over a base world, and what must come back — names bound to ids in every marked field, merged patches carried whole, refusals with a reason per op, warnings on the receipt. Any ingest can run it; see `authoring/README.md`.
+
+## The string forms
+
+`grammar/cases.json`: strings that must and must not match each entry
+rule of the ABNF in [spec/grammar.md](../spec/grammar.md) — asset paths,
+digests, hash-named files, entry ids, extension names, H3 cells — each
+with its reason. `js/test/grammar.test.mjs` runs the page's grammar
+itself over them, over the asset suite's syntax cases and over every real
+string of each form in `conformance/`, `examples/` and the registry; the
+Rust and Python references run the forms they decide. See
+`grammar/README.md`.

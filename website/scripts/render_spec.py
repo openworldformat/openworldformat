@@ -27,6 +27,7 @@ DEST = REPO / "website" / "content" / "spec"
 # Reading order; README becomes the section index.
 ORDER = [
     "README.md",
+    "skeleton.md",
     "world.md",
     "package.md",
     "session.md",
@@ -34,6 +35,7 @@ ORDER = [
     "profiles.md",
     "versioning.md",
     "security.md",
+    "grammar.md",
 ]
 # The pages the site renders: a link to one stays on the site.
 SITE_PAGES = set(ORDER)
