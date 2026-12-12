@@ -727,8 +727,8 @@ export function makeBehavior(def, rec, byName, byId) {
   // the pose stays as the behaviors before it left it.
   if (!allFinite(p)) return null;
   const obj = rec.object;
-  // An ext-cinematography camera looks down its local −Z, so a look-at and
-  // an oriented path turn its −Z where they turn any other entity's +Z.
+  // An ext-cinematography camera looks down its −Z, so a look-at and an
+  // oriented path turn its −Z where they turn any other entity's +Z.
   const camera = /** @type {any} */ (rec.def)?.['ext-cinematography']?.camera;
   const ahead = camera !== null && typeof camera === 'object' && !Array.isArray(camera) ? -1 : 1;
   // A numeric field that is not a number reads as absent and takes its

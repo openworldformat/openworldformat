@@ -164,6 +164,22 @@ those shapes rather than more shapes, so the prism is not a one-off.
   maintainer decided its thirteen open points on 2026-12-03, each as
   recommended, the orbit's tilt tipping the plane among them; it stays
   proposed until its implementers sign off.
+- **A camera turns with its parents** (proposed, 2026-12-04): an
+  ext-cinematography camera that no aim overrides looks down its −Z
+  composed through its parents' rotations, as its origin is already
+  composed through them, so a camera on a turned rig or crane looks
+  where the rig points it; a parent's scale never turns, skews or
+  mirrors the view ([extensions/cinematography.md](extensions/cinematography.md);
+  [rfcs/camera-parents.md](rfcs/camera-parents.md)). It joins the
+  cameras' −Z in the proposed 0.5, one version step for both, and
+  [`conformance/outcomes/cinematography-parents.json`](../conformance/outcomes/cinematography-parents.json)
+  and [`conformance/outcomes/cinematography-parents-tracks.json`](../conformance/outcomes/cinematography-parents-tracks.json)
+  pin it; the Rust, JS, Python and Swift references pass the static
+  pair, and Rust, the only track evaluator, the timed one. The
+  maintainer decided it on 2026-12-04. The page and its cases merge
+  marked proposed, as the motion behaviors' did; the version step to
+  0.5 waits for the two implementers' sign-offs, the JS reference's and
+  a renderer's.
 - The state document is now pinned with its own
   [`schema/state.schema.json`](../schema/state.schema.json); it joins
   `world.schema.json` in the generated core.

@@ -94,7 +94,7 @@ test("frameOf is the normative crop math: cropping trims, never widens", () => {
   assert.ok(Math.abs(ana.aspect - 2.39) < 1e-9);
 });
 
-test("viewOf looks at the aim with +Y up, else down the entity's local −Z", () => {
+test("viewOf looks at the aim with +Y up, else down the entity's own −Z", () => {
   const wide = viewOf(byName.get("1A"), cameraOf(byName.get("1A")));
   assert.deepEqual(wide.position, [0, 1.6, 6]);
   // Aiming at the origin from +Z looks down −Z.
@@ -102,14 +102,56 @@ test("viewOf looks at the aim with +Y up, else down the entity's local −Z", ()
   assert.ok(Math.abs(fx) < 1e-9 && fz < 0 && fy < 0); // tilted slightly down
   assert.ok(Math.abs(wide.up[1]) > 0.9); // +Y up
 
-  // No aim: local −Z carried by the entity's rotation. A camera yawed
-  // 90° right (intrinsic XYZ) looks down −X.
+  // No aim and no world: −Z carried by the entity's own rotation. A
+  // camera yawed 90° right (intrinsic XYZ) looks down −X.
   const turned = viewOf(
     { id: 9, name: "t", transform: { position: [0, 0, 0], rotation_degrees: [0, 90, 0] } },
     cameraOf({ id: 9, name: "t", [EXTENSION_NAME]: { camera: {} } }),
   );
   const [tx, ty, tz] = turned.forward;
   assert.ok(Math.abs(tx + 1) < 1e-9 && Math.abs(ty) < 1e-9 && Math.abs(tz) < 1e-9);
+});
+
+test("viewOf turns an unaimed camera with its parents' rotations, never their scale", () => {
+  // Proposed for 0.5 (spec/rfcs/camera-parents.md): a rig turned 90°
+  // carries its child camera's −Z with it, as it carries its origin.
+  const rig = { id: 1, name: "rig", transform: { position: [0, 0, 0], rotation_degrees: [0, 90, 0] } };
+  const cam = { id: 2, name: "cam", parent: 1, transform: { position: [0, 0, 0] }, [EXTENSION_NAME]: { camera: {} } };
+  const camera = cameraOf(cam);
+  const view = viewOf(cam, camera, { entities: [rig, cam] });
+  assert.ok(Math.abs(view.forward[0] + 1) < 1e-9 && Math.abs(view.forward[2]) < 1e-9);
+  assert.ok(Math.abs(view.right[2] + 1) < 1e-9 && Math.abs(view.up[1] - 1) < 1e-9);
+  // Without the world there are no parents: the view stays the entity's own.
+  assert.ok(Math.abs(viewOf(cam, camera).forward[2] + 1) < 1e-9);
+  // A mirroring scale on the rig moves the origin, never the view.
+  const mirrored = viewOf(cam, camera, { entities: [{ ...rig, transform: { ...rig.transform, scale: [-1, 2, 1] } }, cam] });
+  for (let i = 0; i < 3; i++) {
+    assert.ok(Math.abs(mirrored.forward[i] - view.forward[i]) < 1e-9);
+    assert.ok(Math.abs(mirrored.right[i] - view.right[i]) < 1e-9);
+    assert.ok(Math.abs(mirrored.up[i] - view.up[i]) < 1e-9);
+  }
+});
+
+test("viewOf stops at a missing parent, and returns on a parent cycle as worldOrigin does", () => {
+  // The rig's own parent (99) is not in the world: the chain ends there,
+  // the camera still turned by its own tilt and the rig's pan.
+  const rig = { id: 1, name: "rig", parent: 99, transform: { position: [0, 0, 0], rotation_degrees: [0, 90, 0] } };
+  const cam = { id: 2, name: "cam", parent: 1, transform: { position: [0, 0, 0], rotation_degrees: [-10, 0, 0] },
+    [EXTENSION_NAME]: { camera: {} } };
+  const camera = cameraOf(cam);
+  const view = viewOf(cam, camera, { entities: [rig, cam] });
+  const expected = [-0.984807753012208, -0.17364817766693033, 0];
+  for (let i = 0; i < 3; i++) assert.ok(Math.abs(view.forward[i] - expected[i]) < 1e-9, String(view.forward));
+  // A two-entity parent cycle: the chain runs 4096 parent steps and
+  // returns, as worldOrigin does — 4096 quarter-turns are whole turns, so
+  // the camera looks down its own −Z.
+  const a = { id: 1, name: "a", parent: 2, transform: { position: [0, 0, 0], rotation_degrees: [0, 90, 0] } };
+  const b = { id: 2, name: "b", parent: 1, transform: { position: [0, 0, 0], rotation_degrees: [0, 90, 0] } };
+  const looped = { id: 3, name: "cam", parent: 1, transform: { position: [0, 0, 0] }, [EXTENSION_NAME]: { camera: {} } };
+  const cycle = viewOf(looped, camera, { entities: [a, b, looped] });
+  const own = [0, 0, -1];
+  for (let i = 0; i < 3; i++) assert.ok(Math.abs(cycle.forward[i] - own[i]) < 1e-9, String(cycle.forward));
+  assert.ok(worldOrigin(looped, { entities: [a, b, looped] }).every(Number.isFinite));
 });
 
 test("project puts the aim point at the frame's center", () => {
@@ -135,6 +177,18 @@ test("shotList orders by shot.order, ties by entity id, and skips shot-less came
 test("the cinematography conformance outcomes pass under the reference math", () => {
   const outcomes = JSON.parse(read("conformance/outcomes/cinematography.json"));
   const result = runOutcomes(manifest, outcomes);
+  assert.deepEqual(result.failures, []);
+  assert.ok(result.ok);
+});
+
+// Proposed for ext-cinematography 0.5 (spec/rfcs/camera-parents.md), not a
+// 0.3 or 0.4 case: an unaimed camera looks down its −Z composed through its
+// parents' rotations, and a parent's scale never turns the view.
+test("the proposed camera-parents outcomes pass under the reference math", () => {
+  const world = parseManifest(read("conformance/cinematography-parents.json"));
+  const outcomes = JSON.parse(read("conformance/outcomes/cinematography-parents.json"));
+  assert.equal(outcomes.expect.length, 6);
+  const result = runOutcomes(world, outcomes);
   assert.deepEqual(result.failures, []);
   assert.ok(result.ok);
 });

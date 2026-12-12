@@ -993,7 +993,7 @@ One entity's `ext-cinematography.camera` component, parsed from `WorldEntity::ex
 
 ```jsonc
 {  // no other members
-  "aim": [double, double, double],  // Look at this world point, +Y up; absent looks down the entity's local −Z (the glTF / three.js / Bevy convention).
+  "aim": [double, double, double],  // Look at this world point, +Y up; absent looks down the entity's −Z (the glTF / three.js / Bevy convention): local in 0.4, and composed through its parents' rotations, as its origin is, as proposed for 0.5 (spec/rfcs/camera-parents.md).
   "aim_entity": integer (≥ 0) | string (at least 1 character),  // entity reference: a name is accepted at intake, an id once saved; Look at this entity's origin, over `aim`, while it exists — an entity reference: the id in a document, a name at intake (bound at ingestion, rewritten at merge, like `parent`).
   "aspect_ratio": number,  // > 0; Crop to this frame aspect (w/h); absent keeps the desqueezed sensor's.
   "f_stop": number,  // > 0; The f-stop.

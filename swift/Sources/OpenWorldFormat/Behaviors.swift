@@ -205,7 +205,7 @@ public struct WorldMotion: Sendable {
         let parent: Int?
         let authored: Pose
         let behaviors: [Behavior]
-        /// An ext-cinematography camera: it looks down its local −Z, so a
+        /// An ext-cinematography camera: it looks down its −Z, so a
         /// look-at and an oriented path turn its −Z where they turn any
         /// other entity's +Z (spec/extensions/cinematography.md).
         let isCamera: Bool
