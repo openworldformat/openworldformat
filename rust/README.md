@@ -48,6 +48,20 @@ file is named and recognised, a reference with or without its file's
 digest, and the one list of fields that name a file, walked over raw
 JSON or the typed manifest; the `schema` feature generates `world.schema.json`.
 
+## 0.6.1: `ext-npc` in strict mode
+
+A patch release (2026-12-11): no API, type or field changes, and world
+schema version 3 and package format 2 are unchanged.
+
+- **`ext-npc` is a registered extension**: `REGISTERED_EXTENSIONS` now
+  lists it, so a world that uses `ext-npc` no longer fails strict
+  validation as an unregistered extension. The extension itself is
+  specified in spec/extensions/npc.md; this crate carries no NPC types.
+- **Docs**: the motion behaviors' field descriptions (`Orbit`, `LookAt`,
+  `PathFollow`, `Bounce` and `PathMode`) now state the decided
+  behavior, and `schema/world.schema.json` is regenerated from them —
+  descriptions only, the same types and fields.
+
 ## 0.6.0: asset content addressing
 
 A minor bump for one behaviour change: `authoring::ingest` now refuses

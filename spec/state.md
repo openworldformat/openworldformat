@@ -27,7 +27,13 @@ file:
   namespace by convention (`score.`, `quest.`, `inv.`); a world's own
   state SHOULD stay in one namespace. Types: `int`, `float`, `bool`,
   `string`, `map` (string keys to any JSON value), `list`, `json`
-  (anything).
+  (anything). *Proposed ([rfcs/string-forms.md](rfcs/string-forms.md)):*
+  a field's name, and a key of a `state` op, SHOULD be one or more
+  segments joined by single dots, each segment at least one character
+  and none of them holding a dot (`score`, `score.tour`,
+  `inventory.rope`) — so no key starts or ends with a dot or holds two
+  in a row ([the string forms](grammar.md), "The state document"). The
+  fold stays as tolerant as it is.
 - **The log carries deltas.** A `state` op maps dotted keys to values:
   `{"state": {"score.tour": 3}}`. A key naming a declared field sets it,
   and `null` resets it to its initial value. A key *under* a declared
