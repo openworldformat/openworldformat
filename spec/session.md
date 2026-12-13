@@ -164,7 +164,8 @@ ops:
    `transform`, `material` and `light`; `SetEnvironment`'s `env`;
    `ModifyWorld`'s `meta`, `environment`, `camera`, `avatar` and
    `soundtrack` — merge into the current value as a **JSON Merge Patch**
-   (RFC 7396): present keys replace, `null` removes, absent keys keep.
+   (RFC 7396): present keys replace, `null` removes, absent keys keep,
+   at every depth, also where the current value has no such member.
    Send `{"transform": {"position": [0, 2, 0]}}` and the rotation and
    scale stay. The committed op carries the merged whole value, so the
    fold itself never merges.

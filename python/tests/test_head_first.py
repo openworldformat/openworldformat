@@ -151,6 +151,49 @@ class IngestTest(unittest.TestCase):
             {"a": 1, "b": {"d": 3, "e": 4}, "f": 5},
         )
 
+    def test_merge_patch_strips_nulls_where_the_current_value_has_no_such_member(self):
+        # A member the current value lacks, or a current value that is not
+        # a dict: the patch merges into an empty one.
+        self.assertEqual(
+            merge_patch({"a": 1}, {"b": {"c": 1, "d": None, "e": {"f": None, "g": [None, 2]}}}),
+            {"a": 1, "b": {"c": 1, "e": {"g": [None, 2]}}},
+        )
+        self.assertEqual(merge_patch(None, {"a": {"b": None, "c": 1}, "d": None}), {"a": {"c": 1}})
+        self.assertEqual(merge_patch(7, {"a": {"b": None}}), {"a": {}})
+        self.assertEqual(merge_patch([1, 2], {"a": 1, "b": None}), {"a": 1})
+        # Lists are replaced whole, never searched; a non-dict patch replaces.
+        self.assertEqual(merge_patch({"a": [1]}, {"a": [{"b": None}]}), {"a": [{"b": None}]})
+        self.assertIsNone(merge_patch({"a": 1}, None))
+        self.assertEqual(
+            merge_patch({"b": {"c": 0}}, {"b": {"c": 1, "d": None}}),
+            merge_patch({}, {"b": {"c": 1, "d": None}}),
+        )
+
+    def test_ingest_merges_a_patch_where_the_world_holds_nothing_to_merge_into(self):
+        done = ingest(yard(), [
+            {"SetEnvironment": {"env": {"fog_density": 0.02, "ext-h3": {
+                "cell": "8f1fb46741a12d5", "resolution": 15, "body": None}}}},
+            {"ModifyEntity": {"id": "ground", "patch": {"material": {
+                "color": [0, 1, 0, 1], "roughness": None}}}},
+            {"ModifyWorld": {"patch": {"meta": {"ext-provenance": {
+                "model": "terrain-gen", "biome": None}}}}},
+        ])
+        self.assertTrue(done["ok"], done.get("errors"))
+        self.assertEqual(done["ops"][0], {"SetEnvironment": {"env": {
+            "fog_density": 0.02, "ext-h3": {"cell": "8f1fb46741a12d5", "resolution": 15}}}})
+        self.assertEqual(done["ops"][1], {"ModifyEntity": {"id": 1, "patch": {
+            "material": {"color": [0, 1, 0, 1]}}}})
+        self.assertEqual(done["ops"][2]["ModifyWorld"]["patch"]["meta"]["ext-provenance"],
+                         {"model": "terrain-gen"})
+        self.assertEqual(done["state"]["environment"]["ext-h3"],
+                         {"cell": "8f1fb46741a12d5", "resolution": 15})
+        # A null at the top of a merge-patch field still removes the field.
+        cleared = ingest(done["state"], [
+            {"ModifyEntity": {"id": "ground", "patch": {"material": None}}}])
+        self.assertTrue(cleared["ok"], cleared.get("errors"))
+        self.assertIsNone(cleared["ops"][0]["ModifyEntity"]["patch"]["material"])
+        self.assertNotIn("material", cleared["state"]["by_id"][1])
+
     def test_every_example_head_is_in_canonical_text(self):
         for d in EXAMPLES:
             text = (d / "manifest.json").read_text()

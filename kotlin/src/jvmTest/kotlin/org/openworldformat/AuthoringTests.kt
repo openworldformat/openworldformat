@@ -14,6 +14,7 @@ import kotlin.test.assertIs
 import kotlin.test.assertTrue
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonPrimitive
 
 /** The yard the other references' authoring tests stand in. */
@@ -137,6 +138,52 @@ class AuthoringTests {
         val current = json("""{"a": 1, "b": {"c": 2, "d": 3}}""")
         val change = json("""{"b": {"c": null, "e": 4}, "f": 5}""")
         assertEquals(json("""{"a": 1, "b": {"d": 3, "e": 4}, "f": 5}"""), mergePatch(current, change))
+    }
+
+    @Test
+    fun mergePatchStripsNullsWhereTheCurrentValueHasNoSuchMember() {
+        // A member the current value lacks, or a current value that is not
+        // an object: the patch merges into an empty object.
+        assertEquals(
+            json("""{"a": 1, "b": {"c": 1, "e": {"g": [null, 2]}}}"""),
+            mergePatch(json("""{"a": 1}"""), json("""{"b": {"c": 1, "d": null, "e": {"f": null, "g": [null, 2]}}}""")),
+        )
+        assertEquals(json("""{"a": {"c": 1}}"""), mergePatch(JsonNull, json("""{"a": {"b": null, "c": 1}, "d": null}""")))
+        assertEquals(json("""{"a": {}}"""), mergePatch(json("7"), json("""{"a": {"b": null}}""")))
+        assertEquals(json("""{"a": 1}"""), mergePatch(json("[1, 2]"), json("""{"a": 1, "b": null}""")))
+        // Arrays are replaced whole, never searched; a non-object patch replaces.
+        assertEquals(json("""{"a": [{"b": null}]}"""), mergePatch(json("""{"a": [1]}"""), json("""{"a": [{"b": null}]}""")))
+        assertEquals(JsonNull, mergePatch(json("""{"a": 1}"""), JsonNull))
+        assertEquals(
+            mergePatch(json("{}"), json("""{"b": {"c": 1, "d": null}}""")),
+            mergePatch(json("""{"b": {"c": 0}}"""), json("""{"b": {"c": 1, "d": null}}""")),
+        )
+    }
+
+    @Test
+    fun ingestMergesAPatchWhereTheWorldHoldsNothingToMergeInto() {
+        val batch = json(
+            """[
+              {"SetEnvironment": {"env": {"fog_density": 0.02,
+                "ext-h3": {"cell": "8f1fb46741a12d5", "resolution": 15, "body": null}}}},
+              {"ModifyEntity": {"id": "ground",
+                "patch": {"material": {"color": [0, 1, 0, 1], "roughness": null}}}},
+              {"ModifyWorld": {"patch": {"meta": {"ext-provenance":
+                {"model": "terrain-gen", "biome": null}}}}}
+            ]""",
+        )
+        val done = assertIs<IngestResult.Ingested>(ingest(yard(), batch), "the batch should have been taken")
+        val frame = json("""{"cell": "8f1fb46741a12d5", "resolution": 15}""")
+        assertEquals(frame, done.ops[0].at("SetEnvironment", "env", "ext-h3"))
+        assertEquals(json("""{"color": [0, 1, 0, 1]}"""), done.ops[1].at("ModifyEntity", "patch", "material"))
+        assertEquals(json("""{"model": "terrain-gen"}"""), done.ops[2].at("ModifyWorld", "patch", "meta", "ext-provenance"))
+        assertEquals(frame, done.state.environment?.toJson()?.get("ext-h3"))
+        // A null at the top of a merge-patch field still removes the field.
+        val cleared = assertIs<IngestResult.Ingested>(
+            ingest(done.state, json("""[{"ModifyEntity": {"id": "ground", "patch": {"material": null}}}]""")),
+            "the clearing batch should have been taken",
+        )
+        assertEquals(null, cleared.state.entities.first { it.id == 1 }.fields["material"])
     }
 
     /** Every example's head is its canonical text, byte for byte — the
