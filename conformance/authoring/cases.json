@@ -103,6 +103,136 @@
       }
     },
     {
+      "name": "a Batch's inner ops are taken in order: a patch merges into what the Batch's earlier op made",
+      "batch": [{"Batch": {"ops": [
+        {"ModifyEntity": {"id": "crate", "patch": {"transform": {"position": [9, 9, 9]}}}},
+        {"ModifyEntity": {"id": "crate", "patch": {"transform": {"scale": [3, 3, 3]}}}}
+      ]}}],
+      "expect": {
+        "result": "committed",
+        "ops": [
+          {"op": 0, "path": "/Batch/ops/1/ModifyEntity/patch/transform/position", "equals": [9, 9, 9]},
+          {"op": 0, "path": "/Batch/ops/1/ModifyEntity/patch/transform/scale", "equals": [3, 3, 3]}
+        ],
+        "world": [
+          {"entity": "crate", "path": "/transform/position", "equals": [9, 9, 9]},
+          {"entity": "crate", "path": "/transform/scale", "equals": [3, 3, 3]}
+        ]
+      }
+    },
+    {
+      "name": "a Batch's second SetEnvironment merges into the environment its first one set; the op after the Batch merges into both",
+      "batch": [
+        {"Batch": {"ops": [
+          {"SetEnvironment": {"env": {"fog_density": 0.02}}},
+          {"SetEnvironment": {"env": {"ambient_intensity": 50}}}
+        ]}},
+        {"SetEnvironment": {"env": {"background_color": [0.1, 0.1, 0.1, 1]}}}
+      ],
+      "expect": {
+        "result": "committed",
+        "ops": [
+          {"op": 0, "path": "/Batch/ops/1/SetEnvironment/env/fog_density", "equals": 0.02},
+          {"op": 0, "path": "/Batch/ops/1/SetEnvironment/env/ambient_intensity", "equals": 50},
+          {"op": 1, "path": "/SetEnvironment/env/fog_density", "equals": 0.02},
+          {"op": 1, "path": "/SetEnvironment/env/ambient_intensity", "equals": 50}
+        ]
+      }
+    },
+    {
+      "name": "a Batch spawns an entity and patches it by name: the patch merges into the spawned transform",
+      "batch": [{"Batch": {"ops": [
+        {"SpawnEntity": {"entity": {"name": "post", "transform": {"position": [1, 1, 1], "scale": [2, 2, 2]}, "shape": {"Cylinder": {"radius": 0.05, "height": 2}}}}},
+        {"ModifyEntity": {"id": "post", "patch": {"transform": {"position": [5, 5, 5]}}}}
+      ]}}],
+      "expect": {
+        "result": "committed",
+        "spawned": {"post": 6},
+        "ops": [
+          {"op": 0, "path": "/Batch/ops/1/ModifyEntity/id", "equals": 6},
+          {"op": 0, "path": "/Batch/ops/1/ModifyEntity/patch/transform/scale", "equals": [2, 2, 2]}
+        ],
+        "world": [
+          {"entity": "post", "path": "/transform/position", "equals": [5, 5, 5]},
+          {"entity": "post", "path": "/transform/scale", "equals": [2, 2, 2]}
+        ]
+      }
+    },
+    {
+      "name": "a name a Batch's earlier op gave binds in its later ops",
+      "batch": [{"Batch": {"ops": [
+        {"ModifyEntity": {"id": "crate", "patch": {"name": "box"}}},
+        {"ModifyEntity": {"id": "box", "patch": {"transform": {"position": [0, 3, 0]}}}}
+      ]}}],
+      "expect": {
+        "result": "committed",
+        "ops": [
+          {"op": 0, "path": "/Batch/ops/1/ModifyEntity/id", "equals": 2},
+          {"op": 0, "path": "/Batch/ops/1/ModifyEntity/patch/transform/scale", "equals": [2, 2, 2]}
+        ],
+        "world": [
+          {"entity": "crate", "absent": true},
+          {"entity": "box", "path": "/transform/position", "equals": [0, 3, 0]}
+        ]
+      }
+    },
+    {
+      "name": "a Batch inside a Batch is taken the same way, at every depth",
+      "batch": [{"Batch": {"ops": [
+        {"ModifyEntity": {"id": "crate", "patch": {"transform": {"position": [9, 9, 9]}}}},
+        {"Batch": {"ops": [
+          {"ModifyEntity": {"id": "crate", "patch": {"transform": {"scale": [3, 3, 3]}}}},
+          {"ModifyEntity": {"id": "crate", "patch": {"transform": {"rotation_degrees": [0, 90, 0]}}}}
+        ]}},
+        {"ModifyEntity": {"id": "crate", "patch": {"transform": {"position": [1, 2, 3]}}}}
+      ]}}],
+      "expect": {
+        "result": "committed",
+        "ops": [
+          {"op": 0, "path": "/Batch/ops/1/Batch/ops/0/ModifyEntity/patch/transform/position", "equals": [9, 9, 9]},
+          {"op": 0, "path": "/Batch/ops/1/Batch/ops/1/ModifyEntity/patch/transform/position", "equals": [9, 9, 9]},
+          {"op": 0, "path": "/Batch/ops/1/Batch/ops/1/ModifyEntity/patch/transform/scale", "equals": [3, 3, 3]},
+          {"op": 0, "path": "/Batch/ops/2/ModifyEntity/patch/transform/scale", "equals": [3, 3, 3]},
+          {"op": 0, "path": "/Batch/ops/2/ModifyEntity/patch/transform/rotation_degrees", "equals": [0, 90, 0]}
+        ],
+        "world": [
+          {"entity": "crate", "path": "/transform/position", "equals": [1, 2, 3]},
+          {"entity": "crate", "path": "/transform/scale", "equals": [3, 3, 3]},
+          {"entity": "crate", "path": "/transform/rotation_degrees", "equals": [0, 90, 0]}
+        ]
+      }
+    },
+    {
+      "name": "a name a Batch's earlier op renamed away no longer binds in its later ops",
+      "batch": [{"Batch": {"ops": [
+        {"ModifyEntity": {"id": "crate", "patch": {"name": "box"}}},
+        {"ModifyEntity": {"id": "crate", "patch": {"transform": {"position": [0, 3, 0]}}}}
+      ]}}],
+      "expect": {
+        "result": "refused",
+        "errors_contain": ["no entity is named \"crate\""],
+        "world": [
+          {"entity": "crate", "path": "/transform/position", "equals": [0, 0.5, 0]},
+          {"entity": "box", "absent": true}
+        ]
+      }
+    },
+    {
+      "name": "a deeper reference in a Batch's inner op binds once that op has applied: a later inner op's spawn is not there yet",
+      "batch": [{"Batch": {"ops": [
+        {"SpawnEntity": {"entity": {"name": "moon", "shape": {"Sphere": {"radius": 0.2}}, "behaviors": [{"Orbit": {"center": "post", "radius": 1.5, "speed": 30}}]}}},
+        {"SpawnEntity": {"entity": {"name": "post", "shape": {"Cylinder": {"radius": 0.05, "height": 2}}}}}
+      ]}}],
+      "expect": {
+        "result": "refused",
+        "errors_contain": ["no entity named 'post'"],
+        "world": [
+          {"entity": "moon", "absent": true},
+          {"entity": "post", "absent": true}
+        ]
+      }
+    },
+    {
       "name": "an unknown field refuses with a JSON pointer to it",
       "batch": [{"ModifyEntity": {"id": "crate", "patch": {"material": {"colour": [1, 0, 0, 1]}}}}],
       "expect": {

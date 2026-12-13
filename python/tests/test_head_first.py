@@ -194,6 +194,31 @@ class IngestTest(unittest.TestCase):
         self.assertIsNone(cleared["ops"][0]["ModifyEntity"]["patch"]["material"])
         self.assertNotIn("material", cleared["state"]["by_id"][1])
 
+    def test_a_refused_batchs_edits_are_not_in_the_trial_the_ops_after_it_see(self):
+        # The refused Batch spawned "post": had that spawn stayed in the
+        # trial, the later spawn of the same name would be refused too. Only
+        # the trial is checked here; the name stays in the table of spawned names.
+        done = ingest(yard(), [
+            {"Batch": {"ops": [{"SpawnEntity": {"entity": {"name": "post"}}},
+                               {"DeleteEntity": {"id": "nobody"}}]}},
+            {"SpawnEntity": {"entity": {"name": "post"}}},
+        ])
+        self.assertFalse(done["ok"])
+        self.assertEqual(len(done["errors"]), 1, done["errors"])
+        self.assertRegex(done["errors"][0], r'^op 0: .*no entity is named "nobody"')
+
+    def test_a_name_a_batchs_earlier_op_deleted_no_longer_binds_in_it(self):
+        done = ingest(yard(), [{"Batch": {"ops": [
+            {"DeleteEntity": {"id": "crate"}},
+            {"ModifyEntity": {"id": "crate", "patch": {"transform": {"position": [0, 1, 0]}}}},
+        ]}}])
+        self.assertFalse(done["ok"])
+        self.assertRegex(done["errors"][0], r'^op 0: no entity is named "crate"')
+
+    def test_a_batch_without_an_ops_array_is_refused(self):
+        done = ingest(yard(), [{"Batch": {}}])
+        self.assertEqual(done, {"ok": False, "errors": ['op 0: Batch needs an "ops" array']})
+
     def test_every_example_head_is_in_canonical_text(self):
         for d in EXAMPLES:
             text = (d / "manifest.json").read_text()

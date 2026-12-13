@@ -985,8 +985,8 @@ function resolveNames(state, entity) {
 }
 
 /** Bind the deeper marked refs in a committed op's own JSON — the
- *  spawn's entity, the patch, a batch's inner ops — against the state
- *  the op just applied to, so the log carries ids in every marked field
+ *  spawn's entity, the patch — against the state the op just applied
+ *  to, so the log carries ids in every marked field
  *  (spec/session.md: committed ops always carry ids), not only the
  *  document — and not by accident of the fold aliasing the op's objects.
  *  The top-level ones bound at intake.
@@ -998,8 +998,6 @@ function bindCommittedRefs(state, c) {
   } else if (c.edit === "ModifyEntity") {
     const patch = c.value?.patch;
     if (patch && typeof patch === "object") resolveNames(state, patch);
-  } else if (c.edit === "Batch") {
-    for (const inner of (c.value?.ops ?? []).map(classifyOp).filter(isEdit)) bindCommittedRefs(state, inner);
   }
 }
 
@@ -1574,19 +1572,7 @@ export function ingest(state, batch) {
   ops.forEach((raw, i) => {
     try {
       const op = structuredClone(raw);
-      bindOp(trial, op, spawned);
-      strictOp(op);
-      const c = classifyOp(op);
-      if (c.kind !== "edit") throw new Error("only edit ops can be sent");
-      // An op is an entry of one: apply, then bind the names it wrote.
-      const step = freshTrial(trial);
-      applyEdit(step.state, c.edit, c.value);
-      for (const id of touchedIds([c])) {
-        const entity = step.state.byId.get(id);
-        if (entity) resolveNames(step.state, entity);
-      }
-      bindCommittedRefs(step.state, c);
-      commitTrial(trial, step);
+      takeOp(trial, op, spawned);
       committed.push(op);
     } catch (e) {
       errors.push(`op ${i}: ${/** @type {Error} */ (e).message}`);
@@ -1595,6 +1581,42 @@ export function ingest(state, batch) {
   if (errors.length > 0) return { ok: false, errors };
   trial.appliedEdits += committed.length;
   return { ok: true, ops: committed, spawned, state: trial, warnings: receiptWarnings(trial) };
+}
+
+/** Take one op into the trial, in place: bind and merge, read strictly,
+ *  apply, then bind the names it wrote — an op is an entry of one. A
+ *  `Batch` op is taken the same way inner op by inner op, each against a
+ *  trial that already holds the `Batch`'s earlier ops, at every depth; it
+ *  reaches the trial whole or not at all.
+ * @param {FoldState} trial @param {any} op @param {Record<string, number>} spawned */
+function takeOp(trial, op, spawned) {
+  if (isBatchOp(op)) {
+    const inner = op.Batch?.ops;
+    if (!Array.isArray(inner)) throw new Error('Batch needs an "ops" array');
+    const step = freshTrial(trial);
+    for (const each of inner) takeOp(step.state, each, spawned);
+    commitTrial(trial, step);
+    return;
+  }
+  bindOp(trial, op, spawned);
+  strictOp(op);
+  const c = classifyOp(op);
+  if (c.kind !== "edit") throw new Error("only edit ops can be sent");
+  const step = freshTrial(trial);
+  applyEdit(step.state, c.edit, c.value);
+  for (const id of touchedIds([c])) {
+    const entity = step.state.byId.get(id);
+    if (entity) resolveNames(step.state, entity);
+  }
+  bindCommittedRefs(step.state, c);
+  commitTrial(trial, step);
+}
+
+/** An op of the one kind `Batch`, as `bindOp` would read it.
+ * @param {any} op @returns {boolean} */
+function isBatchOp(op) {
+  return op !== null && typeof op === "object" && !Array.isArray(op)
+    && Object.keys(op).length === 1 && "Batch" in op;
 }
 
 /** What the batch left that validation warns about and never refuses
@@ -1715,8 +1737,7 @@ function bindOp(trial, op, spawned) {
       return;
     }
     case "Batch":
-      for (const inner of body?.ops ?? []) bindOp(trial, inner, spawned);
-      return;
+      return; // taken inner op by inner op (takeOp), never bound whole
     default:
       if (!EDIT_KEYS.has(kind)) {
         throw new Error(`"${kind}" isn't an op kind; the format has: ${[...EDIT_KEYS].join(", ")}`);
@@ -1814,7 +1835,8 @@ function validateCinematographyTrack(block) {
   }
 }
 
-/** Refuse keys the format would drop, with a path to each.
+/** Refuse keys the format would drop, with a path to each. Takes one op
+ *  that is not a `Batch`: `takeOp` reads a `Batch`'s inner ops one by one.
  * @param {any} op */
 function strictOp(op) {
   /** @type {string[]} */
@@ -1863,9 +1885,6 @@ function strictOp(op) {
       check(body?.patch?.meta, META_KEYS, `/${kind}/patch/meta`);
       check(body?.patch?.environment, ENVIRONMENT_KEYS, `/${kind}/patch/environment`);
       check(body?.patch?.camera, CAMERA_KEYS, `/${kind}/patch/camera`);
-      break;
-    case "Batch":
-      for (const inner of body?.ops ?? []) strictOp(inner);
       break;
   }
   if (unknown.length > 0) {

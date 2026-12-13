@@ -88,6 +88,36 @@ final class AuthoringTests: XCTestCase {
         XCTAssertEqual(badOps, ["a batch is [op, …] or {\"ops\": [op, …]}"])
     }
 
+    func testARefusedBatchsEditsAreNotInTheTrialTheOpsAfterItSee() throws {
+        // The refused Batch spawned "post": had that spawn stayed in the
+        // trial, the later spawn of the same name would be refused too. Only
+        // the trial is checked here; the name stays in the table of spawned names.
+        let batch = try JSONValue(parsing: #"""
+            [{"Batch": {"ops": [
+               {"SpawnEntity": {"entity": {"name": "post"}}},
+               {"DeleteEntity": {"id": "nobody"}}]}},
+             {"SpawnEntity": {"entity": {"name": "post"}}}]
+            """#)
+        guard case let .refused(errors) = ingest(try yard(), batch) else {
+            return XCTFail("the batch should have been refused")
+        }
+        XCTAssertEqual(errors.count, 1, "\(errors)")
+        XCTAssertTrue(errors[0].hasPrefix("op 0: "), errors[0])
+        XCTAssertTrue(errors[0].contains("no entity is named \"nobody\""), errors[0])
+    }
+
+    func testANameABatchsEarlierOpDeletedNoLongerBindsInIt() throws {
+        let batch = try JSONValue(parsing: #"""
+            [{"Batch": {"ops": [
+               {"DeleteEntity": {"id": "crate"}},
+               {"ModifyEntity": {"id": "crate", "patch": {"transform": {"position": [0, 1, 0]}}}}]}}]
+            """#)
+        guard case let .refused(errors) = ingest(try yard(), batch) else {
+            return XCTFail("the batch should have been refused")
+        }
+        XCTAssertTrue(errors[0].hasPrefix("op 0: no entity is named \"crate\""), errors[0])
+    }
+
     func testSpawnsLeftWithoutAnIdGetConsecutiveOnes() throws {
         let batch = try JSONValue(parsing: #"""
             [{"Batch": {"ops": [

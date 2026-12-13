@@ -4,7 +4,8 @@
 //! into ops worth committing, or refusing them with reasons.
 //!
 //! Each op, in order, against a trial document that already holds the
-//! batch's earlier ops:
+//! batch's earlier ops — and each inner op of a `Batch` the same way,
+//! against a trial that already holds that `Batch`'s earlier inner ops:
 //!
 //! 1. **Bind** — a string where an entity id goes is a name, resolved to
 //!    the id it names now; a spawn without an `id` gets the next one.
@@ -133,8 +134,51 @@ struct State {
 impl State {
     fn op(&mut self, mut raw: Value) -> Result<EditOp, String> {
         // The asset references the op itself sends, before the merge
-        // folds in references the document already holds.
+        // folds in references the document already holds — over the whole
+        // op, so a reference inside a `Batch` is reported at its pointer.
         validate_assets(&mut raw)?;
+        self.take(raw, String::new())
+    }
+
+    /// Take one op into the trial: bind and merge, read strictly, apply,
+    /// then bind the names it wrote. A `Batch` is taken the same way inner
+    /// op by inner op, each against a trial that already holds the
+    /// `Batch`'s earlier ops, at every depth; it reaches the trial whole
+    /// or not at all. `at` is the op's pointer inside the sent op, which
+    /// prefixes the strict read's pointers.
+    fn take(&mut self, mut raw: Value, at: String) -> Result<EditOp, String> {
+        if let Some(body) = raw
+            .as_object_mut()
+            .filter(|object| object.len() == 1)
+            .and_then(|object| object.get_mut("Batch"))
+        {
+            let Some(body) = body.as_object_mut() else {
+                return Err("Batch needs an \"ops\" array".into());
+            };
+            let unknown: Vec<String> = body
+                .iter()
+                .filter(|(key, value)| key.as_str() != "ops" && !value.is_null())
+                .map(|(key, _)| format!("{at}/Batch/{key} is not a field of the format"))
+                .collect();
+            if !unknown.is_empty() {
+                return Err(unknown.join("; "));
+            }
+            let Some(Value::Array(inner)) = body.remove("ops") else {
+                return Err("Batch needs an \"ops\" array".into());
+            };
+            let before = self.trial.clone();
+            let mut ops = Vec::with_capacity(inner.len());
+            for (i, raw) in inner.into_iter().enumerate() {
+                match self.take(raw, format!("{at}/Batch/ops/{i}")) {
+                    Ok(op) => ops.push(op),
+                    Err(e) => {
+                        self.trial = before;
+                        return Err(e);
+                    }
+                }
+            }
+            return Ok(EditOp::Batch { ops });
+        }
         self.bind(&mut raw)?;
         validate_tracks(&raw)?;
         let mut op: EditOp = serde_json::from_value(raw.clone()).map_err(|e| e.to_string())?;
@@ -142,7 +186,7 @@ impl State {
         dropped_keys(
             &raw,
             &serde_json::to_value(&op).unwrap_or(Value::Null),
-            String::new(),
+            at,
             &mut unknown,
         );
         if !unknown.is_empty() {
@@ -269,15 +313,8 @@ impl State {
                     }
                 }
             }
-            "Batch" => {
-                let ops = body
-                    .get_mut("ops")
-                    .and_then(Value::as_array_mut)
-                    .ok_or("Batch needs an \"ops\" array")?;
-                for op in ops {
-                    self.bind(op)?;
-                }
-            }
+            // A `Batch` never reaches here: `take` takes it inner op by
+            // inner op.
             known if OP_KINDS.contains(&known) => {}
             other => {
                 return Err(format!(
@@ -318,6 +355,8 @@ impl State {
     }
 }
 
+/// The cinematography track of one op that is not a `Batch` (`take`
+/// reads a `Batch`'s inner ops one by one).
 fn validate_tracks(raw: &Value) -> Result<(), String> {
     let Some((kind, body)) = raw.as_object().and_then(|object| object.iter().next()) else {
         return Ok(());
@@ -325,17 +364,6 @@ fn validate_tracks(raw: &Value) -> Result<(), String> {
     match kind.as_str() {
         "SpawnEntity" => validate_entity_track(body.get("entity")),
         "ModifyEntity" => validate_entity_track(body.get("patch")),
-        "Batch" => {
-            for op in body
-                .get("ops")
-                .and_then(Value::as_array)
-                .into_iter()
-                .flatten()
-            {
-                validate_tracks(op)?;
-            }
-            Ok(())
-        }
         _ => Ok(()),
     }
 }
@@ -508,6 +536,66 @@ mod tests {
         assert!(refused.errors[1].contains("no entity is named \"nobody\""));
         assert!(refused.errors[2].contains("isn't an op kind"));
         assert!(refused.errors[3].contains("already exists"));
+    }
+
+    #[test]
+    fn a_refused_batchs_edits_are_not_in_the_trial_the_ops_after_it_see() {
+        // The refused Batch spawned "post": had that spawn stayed in the
+        // trial, the later spawn of the same name would be refused too.
+        // Only the trial is checked here; the name stays in the table of
+        // spawned names.
+        let refused = ingest(
+            &yard(),
+            &json!([
+                {"Batch": {"ops": [
+                    {"SpawnEntity": {"entity": {"name": "post"}}},
+                    {"DeleteEntity": {"id": "nobody"}}
+                ]}},
+                {"SpawnEntity": {"entity": {"name": "post"}}}
+            ]),
+        )
+        .unwrap_err();
+        assert_eq!(refused.errors.len(), 1, "{refused}");
+        assert!(refused.errors[0].starts_with("op 0: "), "{refused}");
+        assert!(
+            refused.errors[0].contains("no entity is named \"nobody\""),
+            "{refused}"
+        );
+    }
+
+    #[test]
+    fn a_name_a_batchs_earlier_op_deleted_no_longer_binds_in_it() {
+        let refused = ingest(
+            &yard(),
+            &json!([{"Batch": {"ops": [
+                {"DeleteEntity": {"id": "crate"}},
+                {"ModifyEntity": {"id": "crate", "patch": {"transform": {"position": [0.0, 1.0, 0.0]}}}}
+            ]}}]),
+        )
+        .unwrap_err();
+        assert!(
+            refused.errors[0].starts_with("op 0: no entity is named \"crate\""),
+            "{refused}"
+        );
+    }
+
+    #[test]
+    fn the_strict_read_points_into_a_nested_batch() {
+        let refused = ingest(
+            &yard(),
+            &json!([{"Batch": {"ops": [
+                {"SpawnEntity": {"entity": {"name": "post"}}},
+                {"Batch": {"ops": [
+                    {"ModifyEntity": {"id": "post", "patch": {"material": {"colour": [1.0, 0.0, 0.0, 1.0]}}}}
+                ]}}
+            ]}}]),
+        )
+        .unwrap_err();
+        assert!(
+            refused.errors[0]
+                .starts_with("op 0: /Batch/ops/1/Batch/ops/0/ModifyEntity/patch/material/colour"),
+            "{refused}"
+        );
     }
 
     #[test]
