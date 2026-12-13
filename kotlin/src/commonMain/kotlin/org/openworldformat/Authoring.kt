@@ -221,12 +221,11 @@ internal fun bindOp(trial: FoldState, op: JsonElement, spawned: MutableMap<Strin
             val current = trial.entities.firstOrNull { it.id == plainInt(id) }?.fields
             fields["patch"]?.obj?.let { raw ->
                 val patch = bindTopLevelRefs(raw).toMutableMap()
-                if (current != null) {
-                    for (field in listOf("transform", "material", "light")) {
-                        val change = patch[field]?.obj ?: continue
-                        val now = current[field]?.obj ?: continue
-                        patch[field] = mergePatch(now, change)
-                    }
+                // Merged even where the entity holds no such field: a patch
+                // merged into nothing loses its nulls at every depth (RFC 7396).
+                for (field in listOf("transform", "material", "light")) {
+                    val change = patch[field]?.obj ?: continue
+                    patch[field] = mergePatch(current?.get(field) ?: JsonNull, change)
                 }
                 fields["patch"] = JsonObject(patch)
             }
@@ -240,8 +239,7 @@ internal fun bindOp(trial: FoldState, op: JsonElement, spawned: MutableMap<Strin
 
         "SetEnvironment" -> {
             val change = fields["env"]?.obj
-            val now = trial.environment
-            if (change != null && now != null) fields["env"] = mergePatch(now.toJson(), change)
+            if (change != null) fields["env"] = mergePatch(trial.environment?.toJson() ?: JsonNull, change)
         }
 
         "ModifyWorld" -> {
@@ -258,8 +256,7 @@ internal fun bindOp(trial: FoldState, op: JsonElement, spawned: MutableMap<Strin
                 }
                 for (field in listOf("meta", "environment", "camera", "avatar", "soundtrack")) {
                     val change = patch[field]?.obj ?: continue
-                    val current = now[field]?.obj ?: continue
-                    patch[field] = mergePatch(current, change)
+                    patch[field] = mergePatch(now[field] ?: JsonNull, change)
                 }
                 fields["patch"] = JsonObject(patch)
             }
@@ -495,17 +492,19 @@ internal fun strictOp(op: JsonElement) {
 /**
  * JSON merge patch (RFC 7396): objects merge key by key, `null`
  * removes, anything else replaces — the rule ingestion merges a patch's
- * struct fields by.
+ * struct fields by. An object merged into a value that is not one
+ * (`null`, a number, an array) merges into an empty object, so a `null`
+ * is stripped at every depth, also where the current value has no such
+ * member; arrays are replaced whole.
  */
 fun mergePatch(current: JsonElement, change: JsonElement): JsonElement {
-    val now = current.obj ?: return change
     val delta = change.obj ?: return change
-    val out = now.toMutableMap()
+    val out = current.obj?.toMutableMap() ?: mutableMapOf()
     for ((key, value) in delta) {
         if (value is JsonNull) {
             out.remove(key)
         } else {
-            out[key] = out[key]?.let { mergePatch(it, value) } ?: value
+            out[key] = mergePatch(out[key] ?: JsonNull, value)
         }
     }
     return JsonObject(out)

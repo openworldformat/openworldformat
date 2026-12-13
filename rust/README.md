@@ -91,6 +91,23 @@ spec/rfcs/descriptions-and-setting.md's landing condition, before
   sets, replaces and clears a key on `meta`, sets and clears one on a
   creation, and refuses an unregistered and an unknown key on `meta`.
 
+## Unreleased: a merge patch loses its nulls where the world has nothing to merge into
+
+`merge_patch` and `authoring::ingest` now follow RFC 7396 at every
+depth (spec/session.md, "Authoring", step 2). An object merged into a
+value that is not one — a member the current value lacks, or no current
+value at all — merges into an empty object, so its `null` members are
+stripped at every depth; arrays are still replaced whole. Before, such a
+member was copied whole with its nulls, and ingest skipped the merge
+where the entity or world held no such field (a `SetEnvironment` over a
+world with no environment, say), so a nested `null` under an untyped
+part — an extension block on the environment — reached the committed op
+and the document. A `null` at the top of a merge-patch field still
+removes that field, an entity's extension block is still replaced whole,
+and the fold is unchanged: committed ops already carry merged whole
+values. No signature changes; the world schema and the generated schema
+are unchanged.
+
 ## 0.6.1: `ext-npc` in strict mode
 
 A patch release (2026-12-11): no API, type or field changes, and world
