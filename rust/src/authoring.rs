@@ -186,10 +186,10 @@ impl State {
         dropped_keys(
             &raw,
             &serde_json::to_value(&op).unwrap_or(Value::Null),
-            at,
+            at.clone(),
             &mut unknown,
         );
-        unregistered_meta_extensions(&raw, String::new(), &mut unknown);
+        unregistered_meta_extensions(&raw, at, &mut unknown);
         if !unknown.is_empty() {
             return Err(unknown
                 .iter()
@@ -452,33 +452,17 @@ pub fn merge_patch(current: &Value, change: &Value) -> Value {
 /// strict read refuses the same keys in a manifest's `meta`
 /// ([`crate::strict`]). A creation has no such check, in any reference.
 fn unregistered_meta_extensions(raw: &Value, path: String, out: &mut Vec<String>) {
-    let Some((kind, body)) = raw.as_object().and_then(|object| object.iter().next()) else {
+    let Some(meta) = raw
+        .pointer("/ModifyWorld/patch/meta")
+        .and_then(Value::as_object)
+    else {
         return;
     };
-    match kind.as_str() {
-        "ModifyWorld" => {
-            if let Some(meta) = body.pointer("/patch/meta").and_then(Value::as_object) {
-                for key in meta.keys() {
-                    if key.starts_with("ext-")
-                        && !crate::strict::REGISTERED_EXTENSIONS.contains(&key.as_str())
-                    {
-                        out.push(format!("{path}/ModifyWorld/patch/meta/{key}"));
-                    }
-                }
-            }
+    for key in meta.keys() {
+        if key.starts_with("ext-") && !crate::strict::REGISTERED_EXTENSIONS.contains(&key.as_str())
+        {
+            out.push(format!("{path}/ModifyWorld/patch/meta/{key}"));
         }
-        "Batch" => {
-            for (i, op) in body
-                .get("ops")
-                .and_then(Value::as_array)
-                .into_iter()
-                .flatten()
-                .enumerate()
-            {
-                unregistered_meta_extensions(op, format!("{path}/Batch/ops/{i}"), out);
-            }
-        }
-        _ => {}
     }
 }
 
@@ -722,6 +706,29 @@ mod tests {
         )
         .unwrap();
         assert_eq!(done.doc.to_manifest().creations[0].extra["ext-gmae"], 1);
+    }
+
+    #[test]
+    fn an_unregistered_meta_key_in_a_batch_refuses_at_its_whole_pointer() {
+        let misspelt = json!({"ModifyWorld": {"patch": {"meta": {"ext-gmae": {}}}}});
+        let refused = ingest(
+            &yard(),
+            &json!([
+                {"Batch": {"ops": [{"Batch": {"ops": [misspelt]}}]}},
+                {"Batch": {"ops": [
+                    {"ModifyWorld": {"patch": {"meta": {"description": "a yard"}}}},
+                    misspelt
+                ]}}
+            ]),
+        )
+        .unwrap_err();
+        assert_eq!(
+            refused.errors,
+            vec![
+                "op 0: /Batch/ops/0/Batch/ops/0/ModifyWorld/patch/meta/ext-gmae is not a field of the format",
+                "op 1: /Batch/ops/1/ModifyWorld/patch/meta/ext-gmae is not a field of the format",
+            ]
+        );
     }
 
     #[test]
