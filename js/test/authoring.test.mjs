@@ -56,6 +56,13 @@ test("the fold is total: every world survives an empty fold", () => {
   }
 });
 
+test("meta and a creation keep their extension keys through a strict read and the fold", () => {
+  const manifest = parseManifest(read("conformance/extension-keys.json"), { strict: true });
+  const folded = toManifest(foldLog(manifest, []));
+  assert.deepEqual(folded.meta["ext-game"], manifest.meta["ext-game"]);
+  assert.deepEqual(folded.creations[0]["ext-provenance"], manifest.creations[0]["ext-provenance"]);
+});
+
 test("every example is head-first: its manifest is the fold to main", () => {
   assert.equal(SUPPORTED_FORMAT_VERSION, 2);
   for (const name of examples) {

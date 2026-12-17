@@ -64,6 +64,19 @@ class HeadFirstTests {
     }
 
     @Test
+    fun metaAndACreationKeepTheirExtensionKeys() {
+        val manifest = parseManifest(
+            File(repoRoot(), "conformance/extension-keys.json").readText(), strict = true)
+        val folded = toManifest(foldLog(manifest, emptyList())).toJson()
+        val raw = manifest.toJson()
+        val game = raw["meta"]?.obj?.get("ext-game")
+        val provenance = raw["creations"]?.arr?.get(0)?.obj?.get("ext-provenance")
+        assertEquals(true, game != null && provenance != null)
+        assertEquals(game, folded["meta"]?.obj?.get("ext-game"))
+        assertEquals(provenance, folded["creations"]?.arr?.get(0)?.obj?.get("ext-provenance"))
+    }
+
+    @Test
     fun everyExampleIsHeadFirstItsManifestIsTheFoldToMain() {
         assertEquals(2, SUPPORTED_FORMAT_VERSION)
         for (example in examples()) {

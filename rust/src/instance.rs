@@ -351,6 +351,7 @@ mod tests {
             bbox_half: [1.5, 3.0, 1.5],
             entities: Vec::new(),
             parts: vec![trunk, leaves],
+            extra: Default::default(),
         }
     }
 

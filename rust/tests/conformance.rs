@@ -348,6 +348,80 @@ fn same_world(a: &Manifest, b: &Manifest) -> Result<(), String> {
     Ok(())
 }
 
+/// Every key `raw` holds (but `null`s), `folded` holds too, the same
+/// value to the float noise of a round trip: what the typed read can't
+/// see — a key it drops on the way in is missing from both sides of
+/// [`same_world`] — the file's own text can.
+fn carried(raw: &serde_json::Value, folded: &serde_json::Value, path: &str) -> Result<(), String> {
+    use serde_json::Value;
+    match (raw, folded) {
+        (Value::Object(raw), Value::Object(folded)) => {
+            for (key, value) in raw.iter().filter(|(_, v)| !v.is_null()) {
+                let here = format!("{path}/{key}");
+                let kept = folded.get(key).ok_or(format!("{here} is dropped"))?;
+                carried(value, kept, &here)?;
+            }
+            Ok(())
+        }
+        (Value::Array(raw), Value::Array(folded)) if raw.len() == folded.len() => raw
+            .iter()
+            .zip(folded)
+            .enumerate()
+            .try_for_each(|(i, (raw, folded))| carried(raw, folded, &format!("{path}/{i}"))),
+        _ if openworldformat::values_close(raw, folded) => Ok(()),
+        _ => Err(format!("{path} differs")),
+    }
+}
+
+#[test]
+fn the_fold_is_total_every_scene_field_of_the_file_survives_an_empty_fold() {
+    // The scene fields as the file has them — `meta`, the environment,
+    // creations and the rest — against the fold's manifest. Entities are
+    // left to the test below, which compares them bound (a name the file
+    // holds where an id goes comes back as the id).
+    let mut files = worlds();
+    for name in examples() {
+        for file in ["snapshots/base.json", "manifest.json"] {
+            let text = std::fs::read_to_string(repo(&format!("examples/{name}/{file}"))).unwrap();
+            files.push((format!("{name}/{file}"), text));
+        }
+    }
+    for (name, text) in files {
+        let raw: serde_json::Value = serde_json::from_str(&text).unwrap();
+        let base = parse(&name, &text).as_base().unwrap();
+        let folded = openworldformat::fold_log(&base, &[]).unwrap().to_manifest();
+        let folded = serde_json::to_value(&folded).unwrap();
+        for (key, value) in raw.as_object().unwrap() {
+            if key == "entities" || key == "next_entity_id" || value.is_null() {
+                continue;
+            }
+            let kept = folded
+                .get(key)
+                .ok_or(format!("{name}: /{key} is dropped"))
+                .unwrap_or_else(|e| panic!("{e}"));
+            carried(value, kept, &format!("/{key}")).unwrap_or_else(|e| panic!("{name}: {e}"));
+        }
+    }
+}
+
+#[test]
+fn meta_and_a_creation_keep_their_extension_keys_through_a_strict_read_and_the_fold() {
+    let text = std::fs::read_to_string(repo("conformance/extension-keys.json")).unwrap();
+    let manifest = openworldformat::strict::parse_manifest_strict(&text).unwrap();
+    let raw: serde_json::Value = serde_json::from_str(&text).unwrap();
+    let folded = openworldformat::fold_log(&manifest.as_base().unwrap(), &[])
+        .unwrap()
+        .to_manifest();
+    let folded = serde_json::to_value(&folded).unwrap();
+    assert_eq!(folded["meta"]["ext-game"], raw["meta"]["ext-game"]);
+    assert!(raw["meta"]["ext-game"].is_object());
+    assert_eq!(
+        folded["creations"][0]["ext-provenance"],
+        raw["creations"][0]["ext-provenance"]
+    );
+    assert!(raw["creations"][0]["ext-provenance"].is_object());
+}
+
 #[test]
 fn the_fold_is_total_every_world_survives_an_empty_fold() {
     let mut worlds: Vec<(String, Manifest)> = worlds()

@@ -147,37 +147,67 @@ pub struct WorldManifest {
 /// the [`ext-provenance`](crate::ext_provenance) extension — the core
 /// schema is governed independently of any single producer
 /// (spec/extensions/provenance.md).
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+//
+// Serde is hand-written, like `EnvironmentDef`'s, so the extension keys
+// ride in `extra` without `serde(flatten)` (which can't read RON's
+// named-struct form). The `serde` attributes below are read by the
+// schema derive alone; the impls after the struct are what reads and
+// writes.
+#[derive(Debug, Clone, PartialEq)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct WorldMeta {
     /// World name (used as skill name / directory name).
     pub name: String,
     /// Human-readable description.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(
+        feature = "schema",
+        serde(default, skip_serializing_if = "Option::is_none")
+    )]
     pub description: Option<String>,
     /// Time of day (0.0-24.0, for lighting presets).
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(
+        feature = "schema",
+        serde(default, skip_serializing_if = "Option::is_none")
+    )]
     pub time_of_day: Option<f32>,
 
     // --- Gallery & experiment metadata (added for headless pipeline) ---
     /// Free-form style tags for gallery filtering.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(
+        feature = "schema",
+        serde(default, skip_serializing_if = "Option::is_none")
+    )]
     pub tags: Option<Vec<String>>,
     /// Generation source: "interactive", "headless", "experiment", "mcp".
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(
+        feature = "schema",
+        serde(default, skip_serializing_if = "Option::is_none")
+    )]
     pub source: Option<String>,
     /// If part of a variation experiment, the group ID.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(
+        feature = "schema",
+        serde(default, skip_serializing_if = "Option::is_none")
+    )]
     pub variation_group: Option<String>,
     /// Variation axis and value (e.g., ("lighting", "sunset")).
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(
+        feature = "schema",
+        serde(default, skip_serializing_if = "Option::is_none")
+    )]
     pub variation: Option<(String, String)>,
     /// Style name from memory (if applied).
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(
+        feature = "schema",
+        serde(default, skip_serializing_if = "Option::is_none")
+    )]
     pub style_ref: Option<String>,
     // --- Regulatory compliance metadata ---
     /// Compliance metadata for distribution and regulatory classification.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(
+        feature = "schema",
+        serde(default, skip_serializing_if = "Option::is_none")
+    )]
     pub compliance: Option<ComplianceMeta>,
     /// LLM lineage, under the `ext-provenance` extension's namespace —
     /// the one extension the core types carry, because generation tools
@@ -185,16 +215,189 @@ pub struct WorldMeta {
     /// them in the move. In the generated core schema the block is
     /// free-form (`true`): an extension's shape belongs to its registry
     /// entry, not the core.
-    #[serde(
-        rename = "ext-provenance",
-        default,
-        skip_serializing_if = "Option::is_none"
-    )]
     #[cfg_attr(
         feature = "schema",
+        serde(
+            rename = "ext-provenance",
+            default,
+            skip_serializing_if = "Option::is_none"
+        ),
         schemars(schema_with = "crate::ext_provenance::core_schema")
     )]
     pub ext_provenance: Option<crate::ext_provenance::ExtProvenance>,
+    /// Extension fields (`ext-*`) other than `ext-provenance`, which is
+    /// the typed field above and never held here: namespaced and
+    /// must-ignored, what a reader doesn't understand rides along
+    /// unchanged. An empty map serializes to nothing.
+    // This reference holds `ext-*` keys only: any other key that is not a
+    // field above is dropped on read, and is not written.
+    #[cfg_attr(feature = "schema", schemars(default))]
+    pub extra: std::collections::BTreeMap<String, serde_json::Value>,
+}
+
+/// Whether `key` belongs in a `WorldMeta`'s `extra`: an extension key,
+/// other than the one `WorldMeta` types.
+pub(crate) fn is_meta_extra_key(key: &str) -> bool {
+    is_extension_key(key) && key != crate::ext_provenance::EXT_PROVENANCE_KEY
+}
+
+/// Whether `key` is an extension key (`ext-*`): what a `CreationDef`'s
+/// `extra` holds.
+pub(crate) fn is_extension_key(key: &str) -> bool {
+    key.starts_with("ext-")
+}
+
+/// One trait over both serde stores, so one list of fields serves the
+/// struct form (RON named, readable) and the map form (with extension
+/// keys); JSON is identical either way.
+pub(crate) trait Fields {
+    type Error;
+    fn field<T: Serialize + ?Sized>(
+        &mut self,
+        key: &'static str,
+        value: &T,
+    ) -> Result<(), Self::Error>;
+}
+
+pub(crate) struct StructForm<'a, S>(pub(crate) &'a mut S);
+impl<S: serde::ser::SerializeStruct> Fields for StructForm<'_, S> {
+    type Error = S::Error;
+    fn field<T: Serialize + ?Sized>(
+        &mut self,
+        key: &'static str,
+        value: &T,
+    ) -> Result<(), S::Error> {
+        self.0.serialize_field(key, value)
+    }
+}
+
+pub(crate) struct MapForm<'a, S>(pub(crate) &'a mut S);
+impl<S: serde::ser::SerializeMap> Fields for MapForm<'_, S> {
+    type Error = S::Error;
+    fn field<T: Serialize + ?Sized>(
+        &mut self,
+        key: &'static str,
+        value: &T,
+    ) -> Result<(), S::Error> {
+        self.0.serialize_entry(key, value)
+    }
+}
+
+/// An optional field, written as `Some(…)` when present (RON's strict
+/// `deserialize_option` round-trips) and not at all when absent.
+pub(crate) fn opt<F: Fields, T: Serialize>(
+    form: &mut F,
+    key: &'static str,
+    value: &Option<T>,
+) -> Result<(), F::Error> {
+    match value {
+        Some(_) => form.field(key, &crate::entity::SomeRef(value)),
+        None => Ok(()),
+    }
+}
+
+/// The entries of an `extra` map that are written: those whose key the
+/// map may hold (`belongs`), so a key put there by hand that a typed
+/// field owns is never written twice.
+pub(crate) fn written_extra(
+    extra: &std::collections::BTreeMap<String, serde_json::Value>,
+    belongs: fn(&str) -> bool,
+) -> impl Iterator<Item = (&String, &serde_json::Value)> {
+    extra.iter().filter(move |(key, _)| belongs(key))
+}
+
+impl WorldMeta {
+    fn write<F: Fields>(&self, form: &mut F) -> Result<(), F::Error> {
+        form.field("name", &self.name)?;
+        opt(form, "description", &self.description)?;
+        opt(form, "time_of_day", &self.time_of_day)?;
+        opt(form, "tags", &self.tags)?;
+        opt(form, "source", &self.source)?;
+        opt(form, "variation_group", &self.variation_group)?;
+        opt(form, "variation", &self.variation)?;
+        opt(form, "style_ref", &self.style_ref)?;
+        opt(form, "compliance", &self.compliance)?;
+        opt(form, "ext-provenance", &self.ext_provenance)
+    }
+}
+
+impl Serialize for WorldMeta {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        use serde::ser::{SerializeMap, SerializeStruct};
+        let extra: Vec<_> = written_extra(&self.extra, is_meta_extra_key).collect();
+        if extra.is_empty() {
+            let mut s = serializer.serialize_struct("WorldMeta", 10)?;
+            self.write(&mut StructForm(&mut s))?;
+            s.end()
+        } else {
+            let mut m = serializer.serialize_map(Some(10 + extra.len()))?;
+            self.write(&mut MapForm(&mut m))?;
+            for (key, value) in extra {
+                m.serialize_entry(crate::entity::interned(key), value)?;
+            }
+            m.end()
+        }
+    }
+}
+
+impl<'de> Deserialize<'de> for WorldMeta {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        struct Visitor;
+        impl<'de> serde::de::Visitor<'de> for Visitor {
+            type Value = WorldMeta;
+            fn expecting(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+                f.write_str("a world's meta")
+            }
+            fn visit_map<A: serde::de::MapAccess<'de>>(
+                self,
+                mut map: A,
+            ) -> Result<WorldMeta, A::Error> {
+                let mut name = None;
+                let mut meta = WorldMeta {
+                    name: String::new(),
+                    description: None,
+                    time_of_day: None,
+                    tags: None,
+                    source: None,
+                    variation_group: None,
+                    variation: None,
+                    style_ref: None,
+                    compliance: None,
+                    ext_provenance: None,
+                    extra: std::collections::BTreeMap::new(),
+                };
+                while let Some(key) = map.next_key::<String>()? {
+                    match key.as_str() {
+                        "name" => name = Some(map.next_value()?),
+                        "description" => meta.description = map.next_value()?,
+                        "time_of_day" => meta.time_of_day = map.next_value()?,
+                        "tags" => meta.tags = map.next_value()?,
+                        "source" => meta.source = map.next_value()?,
+                        "variation_group" => meta.variation_group = map.next_value()?,
+                        "variation" => meta.variation = map.next_value()?,
+                        "style_ref" => meta.style_ref = map.next_value()?,
+                        "compliance" => meta.compliance = map.next_value()?,
+                        "ext-provenance" => meta.ext_provenance = map.next_value()?,
+                        // Extension keys ride along; any other key is
+                        // must-ignored and dropped, as it always was
+                        // (strict reading refuses it before it gets here).
+                        _ if is_meta_extra_key(&key) => {
+                            let value: serde_json::Value = map.next_value()?;
+                            meta.extra.insert(key, value);
+                        }
+                        _ => {
+                            let _ = map.next_value::<serde::de::IgnoredAny>()?;
+                        }
+                    }
+                }
+                meta.name = name.ok_or_else(|| serde::de::Error::missing_field("name"))?;
+                Ok(meta)
+            }
+        }
+        // `deserialize_any`: the one entry that accepts RON named-struct
+        // syntax AND map syntax AND JSON objects — see `EnvironmentDef`.
+        deserializer.deserialize_any(Visitor)
+    }
 }
 
 /// Regulatory and distribution compliance metadata.
@@ -475,6 +678,7 @@ impl WorldManifest {
                 style_ref: None,
                 compliance: Some(ComplianceMeta::default()),
                 ext_provenance: None,
+                extra: std::collections::BTreeMap::new(),
             },
             environment: None,
             camera: None,
@@ -625,6 +829,63 @@ mod tests {
         let back = serde_json::to_value(&m).unwrap();
         assert!(back["meta"]["ext-provenance"]["model"].is_string());
         assert!(back["meta"]["prompt"].is_null());
+    }
+
+    #[test]
+    fn meta_carries_extension_keys_and_drops_other_unknown_keys() {
+        let json = r#"{"version": 3, "meta": {
+            "name": "w",
+            "ext-game": {"rules": "go", "version": 1, "params": {"size": 9}},
+            "ext-provenance": {"model": "m"},
+            "weather": "rain"
+        }}"#;
+        let m: WorldManifest = serde_json::from_str(json).unwrap();
+        assert_eq!(m.meta.extra.len(), 1, "only ext-game is in the map");
+        assert_eq!(m.meta.extra["ext-game"]["params"]["size"], 9);
+        assert_eq!(
+            m.meta.ext_provenance.as_ref().unwrap().model.as_deref(),
+            Some("m"),
+            "ext-provenance stays the typed field, never the map"
+        );
+        let back = serde_json::to_value(&m).unwrap();
+        assert_eq!(
+            back["meta"],
+            serde_json::json!({
+                "name": "w",
+                "ext-game": {"rules": "go", "version": 1, "params": {"size": 9}},
+                "ext-provenance": {"model": "m"}
+            }),
+            "the extension keys round-trip; a key that is neither is dropped, as before"
+        );
+        // Without extension keys, meta writes exactly as it did.
+        let plain: WorldMeta = serde_json::from_str(r#"{"name": "w", "tags": ["a"]}"#).unwrap();
+        assert!(plain.extra.is_empty());
+        assert_eq!(
+            serde_json::to_value(&plain).unwrap(),
+            serde_json::json!({"name": "w", "tags": ["a"]})
+        );
+        assert!(serde_json::from_str::<WorldMeta>(r#"{"tags": []}"#).is_err());
+    }
+
+    #[test]
+    fn meta_never_writes_ext_provenance_twice() {
+        // The map is public: a key put there by hand that the type owns,
+        // or that is not an extension key, is not written.
+        let mut meta = WorldManifest::new("w").meta;
+        meta.compliance = None;
+        meta.ext_provenance = Some(crate::ext_provenance::ExtProvenance {
+            model: Some("typed".into()),
+            ..Default::default()
+        });
+        meta.extra
+            .insert("ext-provenance".into(), serde_json::json!({"model": "map"}));
+        meta.extra
+            .insert("weather".into(), serde_json::json!("rain"));
+        let text = serde_json::to_string(&meta).unwrap();
+        assert_eq!(text.matches("ext-provenance").count(), 1, "{text}");
+        let back = serde_json::to_value(&meta).unwrap();
+        assert_eq!(back["ext-provenance"]["model"], "typed");
+        assert!(back.get("weather").is_none());
     }
 
     #[test]

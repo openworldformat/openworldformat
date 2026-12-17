@@ -51,6 +51,17 @@ final class HeadFirstTests: XCTestCase {
         }
     }
 
+    func testMetaAndACreationKeepTheirExtensionKeys() throws {
+        let manifest = try parseManifest(
+            try read(root.appendingPathComponent("conformance/extension-keys.json")), strict: true)
+        let folded = try toManifest(try foldLog(manifest, [])).json
+        let raw = manifest.json
+        XCTAssertNotNil(raw["meta"]?["ext-game"])
+        XCTAssertEqual(folded["meta"]?["ext-game"], raw["meta"]?["ext-game"])
+        XCTAssertNotNil(raw["creations"]?.array?.first?["ext-provenance"])
+        XCTAssertEqual(folded["creations"]?.array?.first?["ext-provenance"], raw["creations"]?.array?.first?["ext-provenance"])
+    }
+
     func testEveryExampleIsHeadFirstItsManifestIsTheFoldToMain() throws {
         XCTAssertEqual(SUPPORTED_FORMAT_VERSION, 2)
         for example in examples {
