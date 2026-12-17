@@ -1019,20 +1019,23 @@ def fold_log(manifest: dict, entries: list) -> dict:
 
 def merge_patch(current: Any, change: Any) -> Any:
     """JSON merge patch (RFC 7396): objects merge key by key, ``None``
-    removes, anything else replaces.
+    removes, anything else replaces. An object merged into a value that
+    is not one (absent, ``None``, a number, a list) merges into an empty
+    object, so a ``None`` is stripped at every depth, also where the
+    current value has no such member; lists are replaced whole.
 
     :param current: the value as it stands
     :param change: the patch
     :return: the patched value — neither input is touched
     """
-    if not isinstance(current, dict) or not isinstance(change, dict):
+    if not isinstance(change, dict):
         return copy.deepcopy(change)
-    out = copy.deepcopy(current)
+    out = copy.deepcopy(current) if isinstance(current, dict) else {}
     for key, value in change.items():
         if value is None:
             out.pop(key, None)
         else:
-            out[key] = merge_patch(out[key], value) if key in out else copy.deepcopy(value)
+            out[key] = merge_patch(out.get(key), value)
     return out
 
 
@@ -1096,19 +1099,21 @@ def _bind_op(trial: dict, op: dict, spawned: dict) -> None:
         patch = body.get("patch")
         if isinstance(patch, dict):
             bind_top_level_refs(patch)
-            if current is not None:
-                for field in ("transform", "material", "light"):
-                    change, held = patch.get(field), current.get(field)
-                    if isinstance(change, dict) and isinstance(held, dict):
-                        patch[field] = merge_patch(held, change)
+            # Merged even where the entity holds no such field: a patch
+            # merged into nothing loses its nulls at every depth (RFC 7396).
+            for field in ("transform", "material", "light"):
+                change = patch.get(field)
+                if isinstance(change, dict):
+                    held = current.get(field) if current is not None else None
+                    patch[field] = merge_patch(held, change)
     elif kind == "DeleteEntity":
         if not isinstance(body, dict):
             raise WorldFormatError("DeleteEntity needs an object body")
         body["id"] = resolve(body.get("id"))
     elif kind == "SetEnvironment":
         env = body.get("env") if isinstance(body, dict) else None
-        if isinstance(env, dict) and isinstance(trial.get("environment"), dict):
-            body["env"] = merge_patch(trial["environment"], env)
+        if isinstance(env, dict):
+            body["env"] = merge_patch(trial.get("environment"), env)
     elif kind == "ModifyWorld":
         patch = body.get("patch") if isinstance(body, dict) else None
         if isinstance(patch, dict):
@@ -1121,9 +1126,9 @@ def _bind_op(trial: dict, op: dict, spawned: dict) -> None:
                           lambda current, set_: set_(resolve(current)))
             now = to_manifest(trial)
             for field in ("meta", "environment", "camera", "avatar", "soundtrack"):
-                change, held = patch.get(field), now.get(field)
-                if isinstance(change, dict) and isinstance(held, dict):
-                    patch[field] = merge_patch(held, change)
+                change = patch.get(field)
+                if isinstance(change, dict):
+                    patch[field] = merge_patch(now.get(field), change)
     elif kind == "Batch":
         inner = body.get("ops") if isinstance(body, dict) else None
         if isinstance(inner, list):

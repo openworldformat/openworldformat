@@ -305,6 +305,30 @@ mod tests {
     }
 
     #[test]
+    fn strict_meta_keeps_registered_extensions_and_refuses_the_rest() {
+        // A registered extension key on meta reads, and is kept.
+        let m = parse_manifest_strict(&manifest_json(
+            r#", "ext-game": {"rules": "go", "version": 1}"#,
+        ))
+        .unwrap();
+        assert_eq!(m.meta.extra["ext-game"]["rules"], "go");
+        // An unregistered one, and a key that is neither, still refuse.
+        assert_eq!(
+            parse_manifest_strict(&manifest_json(r#", "ext-gmae": {}"#)).unwrap_err(),
+            StrictError::UnregisteredExtension {
+                key: "ext-gmae".into()
+            }
+        );
+        assert_eq!(
+            parse_manifest_strict(&manifest_json(r#", "weather": "rain""#)).unwrap_err(),
+            StrictError::UnknownField {
+                path: "meta".into(),
+                key: "weather".into()
+            }
+        );
+    }
+
+    #[test]
     fn strict_logs_refuse_unknown_kinds_and_unregistered_extensions() {
         let good = r#"{"revision":1,"ops":[{"SpawnEntity":{"entity":{"id":1,"name":"a"}}}]}"#;
         assert!(decode_line_strict(good).is_ok());

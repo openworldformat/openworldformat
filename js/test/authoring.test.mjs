@@ -56,6 +56,13 @@ test("the fold is total: every world survives an empty fold", () => {
   }
 });
 
+test("meta and a creation keep their extension keys through a strict read and the fold", () => {
+  const manifest = parseManifest(read("conformance/extension-keys.json"), { strict: true });
+  const folded = toManifest(foldLog(manifest, []));
+  assert.deepEqual(folded.meta["ext-game"], manifest.meta["ext-game"]);
+  assert.deepEqual(folded.creations[0]["ext-provenance"], manifest.creations[0]["ext-provenance"]);
+});
+
 test("every example is head-first: its manifest is the fold to main", () => {
   assert.equal(SUPPORTED_FORMAT_VERSION, 2);
   for (const name of examples) {
@@ -152,6 +159,49 @@ test("mergePatch is RFC 7396", () => {
     mergePatch({ a: 1, b: { c: 2, d: 3 } }, { b: { c: null, e: 4 }, f: 5 }),
     { a: 1, b: { d: 3, e: 4 }, f: 5 },
   );
+});
+
+test("mergePatch strips nulls at every depth, also where the current value has no such member", () => {
+  // A member the current value lacks, or a current value that is not an
+  // object: the patch merges into an empty object.
+  assert.deepEqual(
+    mergePatch({ a: 1 }, { b: { c: 1, d: null, e: { f: null, g: [null, 2] } } }),
+    { a: 1, b: { c: 1, e: { g: [null, 2] } } },
+  );
+  assert.deepEqual(mergePatch(undefined, { a: { b: null, c: 1 }, d: null }), { a: { c: 1 } });
+  assert.deepEqual(mergePatch(null, { a: null }), {});
+  assert.deepEqual(mergePatch(7, { a: { b: null } }), { a: {} });
+  assert.deepEqual(mergePatch([1, 2], { a: 1, b: null }), { a: 1 });
+  // Arrays are replaced whole, never searched; a non-object patch replaces.
+  assert.deepEqual(mergePatch({ a: [1] }, { a: [{ b: null }] }), { a: [{ b: null }] });
+  assert.equal(mergePatch({ a: 1 }, null), null);
+  // The same patch over a member that is there gives the same result.
+  assert.deepEqual(
+    mergePatch({ b: { c: 0 } }, { b: { c: 1, d: null } }),
+    mergePatch({}, { b: { c: 1, d: null } }),
+  );
+});
+
+test("ingest merges a patch where the world holds nothing to merge into", () => {
+  const done = ingest(yard(), [
+    { SetEnvironment: { env: { fog_density: 0.02, "ext-h3": { cell: "8f1fb46741a12d5", resolution: 15, body: null } } } },
+    { ModifyEntity: { id: "ground", patch: { material: { color: [0, 1, 0, 1], roughness: null } } } },
+    { ModifyWorld: { patch: { meta: { "ext-provenance": { model: "terrain-gen", biome: null } } } } },
+  ]);
+  assert.equal(done.ok, true, JSON.stringify(/** @type {any} */ (done).errors));
+  if (!done.ok) return;
+  assert.deepEqual(done.ops[0], {
+    SetEnvironment: { env: { fog_density: 0.02, "ext-h3": { cell: "8f1fb46741a12d5", resolution: 15 } } },
+  });
+  assert.deepEqual(done.ops[1], { ModifyEntity: { id: 1, patch: { material: { color: [0, 1, 0, 1] } } } });
+  assert.deepEqual(done.ops[2].ModifyWorld.patch.meta["ext-provenance"], { model: "terrain-gen" });
+  assert.deepEqual(done.state.environment["ext-h3"], { cell: "8f1fb46741a12d5", resolution: 15 });
+  // A null at the top of a merge-patch field still removes the field.
+  const cleared = ingest(done.state, [{ ModifyEntity: { id: "ground", patch: { material: null } } }]);
+  assert.equal(cleared.ok, true, JSON.stringify(/** @type {any} */ (cleared).errors));
+  if (!cleared.ok) return;
+  assert.equal(cleared.ops[0].ModifyEntity.patch.material, null);
+  assert.equal(cleared.state.byId.get(1).material, undefined);
 });
 
 test("every example head is in canonical text", () => {

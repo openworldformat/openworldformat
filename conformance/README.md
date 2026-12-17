@@ -19,12 +19,13 @@ the same scene, within the tolerance the format's conventions allow
 | `soundtrack.json` | soundtrack curves, modulations |
 | `physics.json` | the `ext-physics` extension, drawn at rest |
 | `cinematography.json` | a set with cameras and shots; the `ext-cinematography` extension's outcomes pair with it |
+| `cinematography-parents.json` | `ext-cinematography` cameras that no aim overrides, under a turned, a mirrored and a stretched parent: each looks down its −Z composed through its parents' rotations, never their scale (proposed for the extension's 0.5); the extension's static outcomes pair with it |
+| `cinematography-parents-tracks.json` | an `ext-cinematography` camera on a tracked rig, turning with the rig's sampled rotation (proposed for the extension's 0.5); the extension's timed outcomes pair with it |
 | `prism.json` | the `Prism` shape: every side count beside a cylinder for scale, a column, a tile, one on its side ([spec/world.md](../spec/world.md), "The geometry of the shapes") |
 | `h3.json` | the `ext-h3` extension: a terrace pinned to H3 cells, drawn flat by a reader without it; the extension's outcomes pair with it |
 | `motion.json` | the motion behaviors' harder cases: a look-at under a turned parent aiming at a moving target listed after it, behaviors composed in array order, an orbit naming both centres (deliberately against the writer rule, to pin the reader), non-Y orbit axes, negative speeds, bounces on a path and on the defaults, paths too short to follow, vertical look-ats, an oriented ping-pong, look-at targets under an aiming turret and in a mutual pair, a bob along a non-unit axis on a turned entity, an orbit about an axis of no length; its outcomes pair with it |
 | `cinematography-motion.json` | `ext-cinematography` cameras under the motion behaviors, which turn their −Z (proposed for the extension's 0.5): aiming at a moving target, on an oriented loop, straight down, and at a target on their own origin; the extension's outcomes pair with it, and a renderer without the extension draws the set |
-| `cinematography-parents.json` | `ext-cinematography` cameras that no aim overrides, under a turned, a mirrored and a stretched parent: each looks down its −Z composed through its parents' rotations, never their scale (proposed for the extension's 0.5); the extension's static outcomes pair with it |
-| `cinematography-parents-tracks.json` | an `ext-cinematography` camera on a tracked rig, turning with the rig's sampled rotation (proposed for the extension's 0.5); the extension's timed outcomes pair with it |
+| `extension-keys.json` | `ext-*` keys on `meta` (an `ext-game` declaration) and on a creation definition (an `ext-provenance` block): it pins that both keys are carried through a read and the fold ("The fold is total", below), not what they mean. No extension page defines a block on a creation definition yet, so a reader gives the creation's block no meaning |
 
 `assets/textures/` holds the checker and grid textures `textures.json`
 references. Worlds referencing `assets/` are packages in miniature: the
