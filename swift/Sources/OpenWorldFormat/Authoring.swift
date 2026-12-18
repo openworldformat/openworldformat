@@ -347,6 +347,32 @@ private let environmentKeys: Set<String> = [
 ]
 private let cameraKeys: Set<String> = ["fov_degrees", "look_at", "position"]
 
+/// The fields an `ext-about` block holds on an entity and on a creation
+/// definition (spec/extensions/about.md).
+private let extAboutDescriptionFields: Set<String> = ["description"]
+/// The fields it holds on `meta`: the world's setting.
+private let extAboutSettingFields: Set<String> = ["era", "region", "genre", "tone", "naming", "notes"]
+
+/// Strict authoring for an `ext-about` block: a key the page does not
+/// name for where the block sits is refused at its pointer, relative to
+/// the entity or patch the op carries; values are carried unchecked, and
+/// a block that is not an object holds no key.
+private func validateAbout(_ host: JSONValue?, _ allowed: Set<String>, _ at: String) throws {
+    guard let block = host?["ext-about"]?.object else { return }
+    for key in block.keys where !allowed.contains(key) {
+        throw OpenWorldFormatError.invalid("\(at)/ext-about/\(key): unknown ext-about field")
+    }
+}
+
+/// The `ext-about` check on an entity or entity patch at `at`, and on each
+/// override patch its `instance_of` carries, which takes the entity's rule.
+private func validateAboutEntity(_ entity: JSONValue?, _ at: String) throws {
+    try validateAbout(entity, extAboutDescriptionFields, at)
+    for (k, partOverride) in (entity?["instance_of"]?["overrides"]?.array ?? []).enumerated() {
+        try validateAboutEntity(partOverride["patch"], "\(at)/instance_of/overrides/\(k)/patch")
+    }
+}
+
 /// Strict authoring for a known ext-cinematography 0.4 track. This is
 /// validation only; it does not advertise or perform track evaluation.
 private func validateCinematographyTrack(_ block: JSONValue?) throws {
@@ -477,10 +503,12 @@ func strictOp(_ op: JSONValue) throws {
         check(body, ["entity"], "/\(kind)")
         checkEntity(body["entity"], "/\(kind)/entity", isPatch: false)
         try validateCinematographyTrack(body["entity"]?["ext-cinematography"])
+        try validateAboutEntity(body["entity"], "")
     case "ModifyEntity":
         check(body, ["id", "patch"], "/\(kind)")
         checkEntity(body["patch"], "/\(kind)/patch", isPatch: true)
         try validateCinematographyTrack(body["patch"]?["ext-cinematography"])
+        try validateAboutEntity(body["patch"], "")
     case "DeleteEntity":
         check(body, ["id"], "/\(kind)")
     case "SetEnvironment":
@@ -492,6 +520,13 @@ func strictOp(_ op: JSONValue) throws {
         check(body["patch"]?["meta"], strictMetaKeys, "/\(kind)/patch/meta")
         check(body["patch"]?["environment"], environmentKeys, "/\(kind)/patch/environment")
         check(body["patch"]?["camera"], cameraKeys, "/\(kind)/patch/camera")
+        try validateAbout(body["patch"]?["meta"], extAboutSettingFields, "/meta")
+        for (i, creation) in (body["patch"]?["creations"]?.array ?? []).enumerated() {
+            try validateAbout(creation, extAboutDescriptionFields, "/creations/\(i)")
+            for (j, part) in (creation["parts"]?.array ?? []).enumerated() {
+                try validateAboutEntity(part, "/creations/\(i)/parts/\(j)")
+            }
+        }
     default:
         break
     }

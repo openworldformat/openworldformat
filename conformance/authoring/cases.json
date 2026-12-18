@@ -497,6 +497,151 @@
       "name": "a key on meta that is neither a field nor an extension refuses with a JSON pointer to it",
       "batch": [{"ModifyWorld": {"patch": {"meta": {"weather": "rain"}}}}],
       "expect": {"result": "refused", "errors_contain": ["/ModifyWorld/patch/meta/weather"]}
+    },
+    {
+      "name": "an ext-about description is spawned on an entity and replaced by a ModifyEntity",
+      "batch": [
+        {"SpawnEntity": {"entity": {"name": "lantern", "transform": {"position": [3, 1.2, 3]}, "shape": {"Cylinder": {"radius": 0.08, "height": 0.25}}, "ext-about": {"description": "The lantern the ferryman lights at dusk."}}}},
+        {"ModifyEntity": {"id": "lantern", "patch": {"ext-about": {"description": "The lantern the ferryman lights at dusk; the quest in the north tower needs it lit."}}}}
+      ],
+      "expect": {
+        "result": "committed",
+        "spawned": {"lantern": 6},
+        "ops": [
+          {"op": 0, "path": "/SpawnEntity/entity/ext-about", "equals": {"description": "The lantern the ferryman lights at dusk."}},
+          {"op": 1, "path": "/ModifyEntity/patch/ext-about", "equals": {"description": "The lantern the ferryman lights at dusk; the quest in the north tower needs it lit."}}
+        ],
+        "world": [
+          {"entity": "lantern", "path": "/ext-about", "equals": {"description": "The lantern the ferryman lights at dusk; the quest in the north tower needs it lit."}}
+        ]
+      }
+    },
+    {
+      "name": "an ext-about block on an entity is cleared by a ModifyEntity setting it to null",
+      "batch": [
+        {"ModifyEntity": {"id": "crate", "patch": {"ext-about": {"description": "Apples from the orchard, waiting for the cart."}}}},
+        {"ModifyEntity": {"id": "crate", "patch": {"ext-about": null}}}
+      ],
+      "expect": {
+        "result": "committed",
+        "ops": [
+          {"op": 0, "path": "/ModifyEntity/patch", "equals": {"ext-about": {"description": "Apples from the orchard, waiting for the cart."}}},
+          {"op": 1, "path": "/ModifyEntity/patch", "equals": {"ext-about": null}}
+        ],
+        "world": [{"entity": "crate", "path": "/material/roughness", "equals": 0.8}]
+      }
+    },
+    {
+      "name": "a ModifyEntity sending an empty ext-about block replaces the entity's block whole",
+      "batch": [
+        {"ModifyEntity": {"id": "crate", "patch": {"ext-about": {"description": "Apples from the orchard, waiting for the cart."}}}},
+        {"ModifyEntity": {"id": "crate", "patch": {"ext-about": {}}}}
+      ],
+      "expect": {
+        "result": "committed",
+        "ops": [{"op": 1, "path": "/ModifyEntity/patch", "equals": {"ext-about": {}}}],
+        "world": [{"entity": "crate", "path": "/ext-about", "equals": {}}]
+      }
+    },
+    {
+      "name": "the world's setting is set on meta through ModifyWorld, merged field by field, and cleared",
+      "batch": [
+        {"ModifyWorld": {"patch": {"meta": {"ext-about": {"era": "an age of sail, before steam", "tone": "weathered and warm"}}}}},
+        {"ModifyWorld": {"patch": {"meta": {"ext-about": {"tone": "stormy", "era": null, "naming": "places after birds and tides"}}}}},
+        {"ModifyWorld": {"patch": {"meta": {"ext-about": null}}}}
+      ],
+      "expect": {
+        "result": "committed",
+        "ops": [
+          {"op": 0, "path": "/ModifyWorld/patch/meta", "equals": {"name": "yard", "description": "the authoring suite's yard", "ext-about": {"era": "an age of sail, before steam", "tone": "weathered and warm"}}},
+          {"op": 1, "path": "/ModifyWorld/patch/meta/ext-about", "equals": {"tone": "stormy", "naming": "places after birds and tides"}},
+          {"op": 2, "path": "/ModifyWorld/patch/meta", "equals": {"name": "yard", "description": "the authoring suite's yard"}}
+        ]
+      }
+    },
+    {
+      "name": "an ext-about description on a creation is carried by ModifyWorld",
+      "batch": [
+        {"ModifyWorld": {"patch": {"creations": [{"id": 1, "name": "post", "bbox_half": [0.1, 0.5, 0.1], "entities": [], "ext-about": {"description": "A fence post, for lining a path."}}]}}}
+      ],
+      "expect": {
+        "result": "committed",
+        "ops": [
+          {"op": 0, "path": "/ModifyWorld/patch/creations/0", "equals": {"id": 1, "name": "post", "bbox_half": [0.1, 0.5, 0.1], "entities": [], "ext-about": {"description": "A fence post, for lining a path."}}}
+        ]
+      }
+    },
+    {
+      "name": "a misspelt key inside an entity's ext-about block refuses at its pointer",
+      "batch": [
+        {"SpawnEntity": {"entity": {"name": "lantern", "shape": {"Sphere": {"radius": 0.1}}, "ext-about": {"descripton": "The lantern the ferryman lights at dusk."}}}}
+      ],
+      "expect": {
+        "result": "refused",
+        "errors_contain": ["op 0", "/ext-about/descripton: unknown ext-about field"],
+        "world": [{"entity": "lantern", "absent": true}]
+      }
+    },
+    {
+      "name": "a setting key inside an entity's ext-about block refuses at its pointer: the setting is meta's",
+      "batch": [{"ModifyEntity": {"id": "crate", "patch": {"ext-about": {"tone": "grim"}}}}],
+      "expect": {"result": "refused", "errors_contain": ["/ext-about/tone: unknown ext-about field"]}
+    },
+    {
+      "name": "a misspelt key inside meta's ext-about block refuses at its pointer",
+      "batch": [{"ModifyWorld": {"patch": {"meta": {"ext-about": {"tonne": "grim"}}}}}],
+      "expect": {"result": "refused", "errors_contain": ["/meta/ext-about/tonne: unknown ext-about field"]}
+    },
+    {
+      "name": "a description inside meta's ext-about block refuses at its pointer: the world's summary is meta.description",
+      "batch": [{"ModifyWorld": {"patch": {"meta": {"ext-about": {"description": "a yard"}}}}}],
+      "expect": {"result": "refused", "errors_contain": ["/meta/ext-about/description: unknown ext-about field"]}
+    },
+    {
+      "name": "a misspelt key inside a creation's ext-about block refuses at its pointer",
+      "batch": [
+        {"ModifyWorld": {"patch": {"creations": [{"id": 1, "name": "post", "bbox_half": [0.1, 0.5, 0.1], "entities": [], "ext-about": {"descripton": "A fence post."}}]}}}
+      ],
+      "expect": {"result": "refused", "errors_contain": ["/creations/0/ext-about/descripton: unknown ext-about field"]}
+    },
+    {
+      "name": "an ext-about description on a creation's part is carried by ModifyWorld",
+      "batch": [
+        {"ModifyWorld": {"patch": {"creations": [{"id": 1, "name": "post", "bbox_half": [0.1, 0.5, 0.1], "entities": [], "parts": [
+          {"id": 1, "name": "pole", "shape": {"Cylinder": {"radius": 0.1, "height": 1}}, "ext-about": {"description": "The pole, sunk a hand's width into the ground."}}
+        ]}]}}}
+      ],
+      "expect": {
+        "result": "committed",
+        "ops": [
+          {"op": 0, "path": "/ModifyWorld/patch/creations/0/parts/0/ext-about", "equals": {"description": "The pole, sunk a hand's width into the ground."}}
+        ]
+      }
+    },
+    {
+      "name": "a misspelt key inside a creation part's ext-about block refuses at its pointer",
+      "batch": [
+        {"ModifyWorld": {"patch": {"creations": [{"id": 1, "name": "post", "bbox_half": [0.1, 0.5, 0.1], "entities": [], "parts": [
+          {"id": 1, "name": "pole", "shape": {"Cylinder": {"radius": 0.1, "height": 1}}, "ext-about": {"descripton": "The pole."}}
+        ]}]}}}
+      ],
+      "expect": {"result": "refused", "errors_contain": ["/creations/0/parts/0/ext-about/descripton: unknown ext-about field"]}
+    },
+    {
+      "name": "a misspelt key inside an instance override patch's ext-about block refuses at its pointer",
+      "batch": [
+        {"ModifyWorld": {"patch": {"creations": [{"id": 1, "name": "post", "bbox_half": [0.1, 0.5, 0.1], "entities": [], "parts": [
+          {"id": 1, "name": "pole", "shape": {"Cylinder": {"radius": 0.1, "height": 1}}}
+        ]}]}}},
+        {"SpawnEntity": {"entity": {"name": "post-b", "instance_of": {"creation": 1, "overrides": [
+          {"part": "pole", "patch": {"ext-about": {"descripton": "A taller pole, by the gate."}}}
+        ]}}}}
+      ],
+      "expect": {
+        "result": "refused",
+        "errors_contain": ["op 1", "/instance_of/overrides/0/patch/ext-about/descripton: unknown ext-about field"],
+        "world": [{"entity": "post-b", "absent": true}]
+      }
     }
   ]
 }

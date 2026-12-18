@@ -53,13 +53,19 @@ class HeadFirstTest(unittest.TestCase):
             bound = {**manifest, "entities": state["entities"]}
             self.assertEqual(normalized(to_manifest(state)), normalized(bound), name)
 
-    def test_meta_and_a_creation_keep_their_extension_keys(self):
+    def test_meta_a_creation_and_an_entity_keep_their_extension_keys(self):
         manifest = parse_manifest(
             (ROOT / "conformance" / "extension-keys.json").read_text(), strict=True)
         folded = to_manifest(fold_log(manifest, []))
         self.assertEqual(folded["meta"]["ext-game"], manifest["meta"]["ext-game"])
-        self.assertEqual(folded["creations"][0]["ext-provenance"],
-                         manifest["creations"][0]["ext-provenance"])
+        self.assertEqual(folded["meta"]["ext-about"], manifest["meta"]["ext-about"])
+        self.assertEqual(folded["creations"][0]["ext-about"],
+                         manifest["creations"][0]["ext-about"])
+        self.assertIsNotNone(manifest["creations"][0]["parts"][0].get("ext-about"))
+        self.assertEqual(folded["creations"][0]["parts"][0]["ext-about"],
+                         manifest["creations"][0]["parts"][0]["ext-about"])
+        self.assertEqual(folded["entities"][2]["ext-about"],
+                         manifest["entities"][2]["ext-about"])
 
     def test_every_example_is_head_first_its_manifest_is_the_fold_to_main(self):
         self.assertEqual(SUPPORTED_FORMAT_VERSION, 2)

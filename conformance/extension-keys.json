@@ -2,7 +2,7 @@
   "version": 3,
   "meta": {
     "name": "conformance-extension-keys",
-    "description": "A world whose meta and whose one creation definition each carry a registered extension key: every reference must fold it back to itself with both blocks in place. It pins that the keys are carried, not what they mean.",
+    "description": "A world whose meta, whose one creation definition and one of whose entities carry registered extension keys: every reference must fold it back to itself with every block in place. It pins that the keys are carried through a read and the fold.",
     "tags": [
       "conformance"
     ],
@@ -12,6 +12,14 @@
       "params": {
         "size": 9
       }
+    },
+    "ext-about": {
+      "era": "an age of sail, before steam",
+      "region": "an invented coast of salt flats and reed beds",
+      "genre": "quiet folk tale",
+      "tone": "weathered and warm",
+      "naming": "places after birds and tides; people by one given name and a trade",
+      "notes": "Fences are timber, never stone."
     }
   },
   "environment": {
@@ -69,12 +77,14 @@
               0.18,
               1.0
             ]
+          },
+          "ext-about": {
+            "description": "The pole, sunk a hand's width into the ground."
           }
         }
       ],
-      "ext-provenance": {
-        "model": "conformance-fixture",
-        "generation_duration_ms": 0
+      "ext-about": {
+        "description": "A fence post: a timber pole for lining a path."
       }
     }
   ],
@@ -128,6 +138,9 @@
       "name": "post-a",
       "instance_of": {
         "creation": 1
+      },
+      "ext-about": {
+        "description": "The post that marks where the path to the landing starts."
       }
     }
   ],

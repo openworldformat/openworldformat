@@ -360,6 +360,32 @@ private val ENVIRONMENT_KEYS: Set<String> = setOf(
 )
 private val CAMERA_KEYS: Set<String> = setOf("fov_degrees", "look_at", "position")
 
+/** The fields an `ext-about` block holds on an entity and on a creation
+ * definition (spec/extensions/about.md). */
+private val EXT_ABOUT_DESCRIPTION_FIELDS: Set<String> = setOf("description")
+/** The fields it holds on `meta`: the world's setting. */
+private val EXT_ABOUT_SETTING_FIELDS: Set<String> = setOf("era", "region", "genre", "tone", "naming", "notes")
+
+/** Strict authoring for an `ext-about` block: a key the page does not
+ * name for where the block sits is refused at its pointer, relative to
+ * the entity or patch the op carries; values are carried unchecked, and
+ * a block that is not an object holds no key. */
+private fun validateAbout(host: JsonElement?, allowed: Set<String>, at: String) {
+    val block = host?.obj["ext-about"]?.obj ?: return
+    for (key in block.keys) {
+        if (key !in allowed) throw WorldFormatException.invalid("$at/ext-about/$key: unknown ext-about field")
+    }
+}
+
+/** The `ext-about` check on an entity or entity patch at [at], and on each
+ * override patch its `instance_of` carries, which takes the entity's rule. */
+private fun validateAboutEntity(entity: JsonElement?, at: String) {
+    validateAbout(entity, EXT_ABOUT_DESCRIPTION_FIELDS, at)
+    entity?.obj["instance_of"]?.obj["overrides"]?.arr?.forEachIndexed { k, partOverride ->
+        validateAboutEntity(partOverride.obj["patch"], "$at/instance_of/overrides/$k/patch")
+    }
+}
+
 /** Strict authoring for a known 0.4 track, not a track evaluator. */
 private fun validateCinematographyTrack(block: JsonElement?) {
     val blockObject = block?.obj ?: return
@@ -481,11 +507,13 @@ internal fun strictOp(op: JsonElement) {
             check(body, setOf("entity"), "/$kind")
             checkEntity(b["entity"], "/$kind/entity", isPatch = false)
             validateCinematographyTrack(b["entity"]?.obj["ext-cinematography"])
+            validateAboutEntity(b["entity"], "")
         }
         "ModifyEntity" -> {
             check(body, setOf("id", "patch"), "/$kind")
             checkEntity(b["patch"], "/$kind/patch", isPatch = true)
             validateCinematographyTrack(b["patch"]?.obj["ext-cinematography"])
+            validateAboutEntity(b["patch"], "")
         }
         "DeleteEntity" -> check(body, setOf("id"), "/$kind")
         "SetEnvironment" -> check(b["env"], ENVIRONMENT_KEYS, "/$kind/env")
@@ -497,6 +525,13 @@ internal fun strictOp(op: JsonElement) {
             check(p["meta"], STRICT_META_KEYS, "/$kind/patch/meta")
             check(p["environment"], ENVIRONMENT_KEYS, "/$kind/patch/environment")
             check(p["camera"], CAMERA_KEYS, "/$kind/patch/camera")
+            validateAbout(p["meta"], EXT_ABOUT_SETTING_FIELDS, "/meta")
+            p["creations"]?.arr?.forEachIndexed { i, creation ->
+                validateAbout(creation, EXT_ABOUT_DESCRIPTION_FIELDS, "/creations/$i")
+                creation.obj["parts"]?.arr?.forEachIndexed { j, part ->
+                    validateAboutEntity(part, "/creations/$i/parts/$j")
+                }
+            }
         }
     }
     if (unknown.isNotEmpty()) {
