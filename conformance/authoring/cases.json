@@ -233,6 +233,47 @@
       }
     },
     {
+      "name": "a misspelt key inside an entity's ext-about block, in a Batch's second inner op, refuses the Batch, and its first inner op leaves nothing",
+      "batch": [{"Batch": {"ops": [
+        {"ModifyEntity": {"id": "crate", "patch": {"transform": {"position": [0, 2, 0]}}}},
+        {"ModifyEntity": {"id": "crate", "patch": {"ext-about": {"descripton": "Apples from the orchard, waiting for the cart."}}}}
+      ]}}],
+      "expect": {
+        "result": "refused",
+        "errors_contain": ["/ext-about/descripton: unknown ext-about field"],
+        "world": [{"entity": "crate", "path": "/transform/position", "equals": [0, 0.5, 0]}]
+      }
+    },
+    {
+      "name": "a misspelt key inside meta's ext-about block, in a Batch inside a Batch, refuses at its pointer",
+      "batch": [{"Batch": {"ops": [{"Batch": {"ops": [
+        {"ModifyWorld": {"patch": {"meta": {"ext-about": {"tonne": "grim"}}}}}
+      ]}}]}}],
+      "expect": {
+        "result": "refused",
+        "errors_contain": ["/meta/ext-about/tonne: unknown ext-about field"]
+      }
+    },
+    {
+      "name": "a Batch sets the world's setting on meta and an entity's description; the op after it merges into the setting",
+      "batch": [
+        {"Batch": {"ops": [
+          {"ModifyWorld": {"patch": {"meta": {"ext-about": {"tone": "weathered and warm"}}}}},
+          {"ModifyEntity": {"id": "crate", "patch": {"ext-about": {"description": "Apples from the orchard, waiting for the cart."}}}}
+        ]}},
+        {"ModifyWorld": {"patch": {"meta": {"ext-about": {"era": "an age of sail, before steam"}}}}}
+      ],
+      "expect": {
+        "result": "committed",
+        "ops": [
+          {"op": 0, "path": "/Batch/ops/0/ModifyWorld/patch/meta/ext-about", "equals": {"tone": "weathered and warm"}},
+          {"op": 0, "path": "/Batch/ops/1/ModifyEntity/patch/ext-about", "equals": {"description": "Apples from the orchard, waiting for the cart."}},
+          {"op": 1, "path": "/ModifyWorld/patch/meta/ext-about", "equals": {"era": "an age of sail, before steam", "tone": "weathered and warm"}}
+        ],
+        "world": [{"entity": "crate", "path": "/ext-about", "equals": {"description": "Apples from the orchard, waiting for the cart."}}]
+      }
+    },
+    {
       "name": "an unknown field refuses with a JSON pointer to it",
       "batch": [{"ModifyEntity": {"id": "crate", "patch": {"material": {"colour": [1, 0, 0, 1]}}}}],
       "expect": {
