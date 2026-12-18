@@ -64,6 +64,8 @@ test("two runs give the same bytes, LF only, one trailing newline, no machine pa
 // Completeness, with a walk that shares nothing with the generator's.
 
 const read = (rel) => JSON.parse(readFileSync(path.join(root, "schema", rel), "utf8"));
+/** A conditional rule is not a shape: the walks below never go into one. */
+const RULES = new Set(["dependentRequired", "allOf", "if", "then", "else", "not", "contains"]);
 const files = [
   { file: "world.schema.json", group: "The world document" },
   { file: "state.schema.json", group: "The state document" },
@@ -78,7 +80,7 @@ function refsUnder(node, out = new Set()) {
   if (Array.isArray(node)) node.forEach((n) => refsUnder(n, out));
   else if (node && typeof node === "object") {
     for (const [k, v] of Object.entries(node)) {
-      if (k === "default" || k === "$defs" || k === "const" || k === "enum") continue;
+      if (k === "default" || k === "$defs" || k === "const" || k === "enum" || RULES.has(k)) continue;
       if (k === "$ref" && typeof v === "string") out.add(v.split("/").pop());
       else if (k === "properties" && v && typeof v === "object") Object.values(v).forEach((n) => refsUnder(n, out));
       else refsUnder(v, out);
@@ -116,7 +118,7 @@ function membersUnder(node, out = []) {
   if (Array.isArray(node)) node.forEach((n) => membersUnder(n, out));
   else if (node && typeof node === "object") {
     for (const [k, v] of Object.entries(node)) {
-      if (k === "default" || k === "$defs" || k === "const" || k === "enum") continue;
+      if (k === "default" || k === "$defs" || k === "const" || k === "enum" || RULES.has(k)) continue;
       if (k === "properties") for (const [name, sub] of Object.entries(v)) { out.push({ name, sub }); membersUnder(sub, out); }
       else membersUnder(v, out);
     }
@@ -233,7 +235,7 @@ function schemaCounts(node, code) {
       if (n.additionalProperties === false && !(isAlternative && names.length === 1)) c.closed++;
     }
     for (const [k, v] of Object.entries(n)) {
-      if (k === "default" || k === "const" || k === "enum" || k === "$defs") continue;
+      if (k === "default" || k === "const" || k === "enum" || k === "$defs" || RULES.has(k)) continue;
       if (k === "properties") Object.values(v).forEach((x) => walk(x, false));
       else if (k === "anyOf" || k === "oneOf") v.forEach((x) => walk(x, true));
       else walk(v, false);
@@ -344,4 +346,164 @@ test("a definition name whose anchor GitHub would cut differently stops the gene
   const ext = tiny({ a: { type: "string" } });
   ext.extensions = [{ file: "extensions/ext_x.schema.json", key: "ext_x", schema: { $defs: { B: { type: "string" } } } }];
   assert.throws(() => renderPage(ext), (e) => e.message.includes('"ext_x"'));
+});
+
+// ---------------------------------------------------------------------------
+// Conditional rules: listed under the block in the schema's own words,
+// never walked for members, holding presence logic only, and naming
+// only members the page shows where the rule speaks of them.
+
+/**
+ * A world whose one definition `O` carries `rules`. O's members: `a`
+ * and `b` (strings), `list` (an array of I), `sub` (an I through a
+ * `$ref`), `opt` (an I or null) and `u` (an I or a string, two forms);
+ * I's members are `x` and `y`.
+ */
+const withRules = (rules, { closed = true } = {}) => {
+  const sources = tiny({ o: { $ref: "#/$defs/O" } });
+  sources.world.schema.$defs = {
+    O: {
+      type: "object",
+      properties: {
+        a: { type: "string" },
+        b: { type: "string" },
+        list: { type: "array", items: { $ref: "#/$defs/I" } },
+        sub: { $ref: "#/$defs/I" },
+        opt: { anyOf: [{ $ref: "#/$defs/I" }, { type: "null" }] },
+        u: { anyOf: [{ $ref: "#/$defs/I" }, { type: "string" }] },
+      },
+      ...(closed ? { additionalProperties: false } : {}),
+      ...rules,
+    },
+    I: { type: "object", properties: { x: { type: "string" }, y: { type: "string" } } },
+  };
+  return sources;
+};
+/** Section O of a page. */
+const sectionO = (pageText) => pageText.split("\n### O\n")[1].split(/\n#{2,4} /)[0];
+/** The rule lines of section O. */
+const ruleLines = (pageText) => {
+  const after = sectionO(pageText).split("```\n").slice(1).join("```\n");
+  return after.split("\n").filter((l) => l.startsWith("- "));
+};
+
+test("each conditional keyword is accepted on an object with members", () => {
+  const presence = { required: ["a"] };
+  for (const rules of [
+    { dependentRequired: { a: ["b"] } },
+    { allOf: [{ description: "Rule.", ...presence }] },
+    { if: presence, then: { required: ["b"] } },
+    { if: presence, else: { required: ["b"] } },
+    { not: presence },
+    { allOf: [{ properties: { list: { contains: { required: ["x"] } } } }] },
+    { if: { properties: { sub: { anyOf: [{ required: ["x"] }, { oneOf: [{ required: ["y"] }] }] } } }, then: { properties: { list: { items: { not: { required: ["x"] } } } } } },
+  ]) {
+    assert.equal(typeof renderPage(withRules(rules)), "string", JSON.stringify(rules));
+  }
+});
+
+test("the rules come out under the block: needs, descriptions, and a fallback", () => {
+  const page = renderPage(withRules({
+    dependentRequired: { a: ["b"], b: ["a", "list", "sub"] },
+    allOf: [
+      { description: "First rule. More words.", not: { required: ["a", "b"] } },
+      { not: { description: "Inner rule.", required: ["a"] } },
+      { required: ["a"] },
+    ],
+    if: { required: ["a"] },
+    then: { description: "The then branch." },
+    else: { description: "The else branch." },
+    not: { description: "Never <both>.", required: ["a", "b"] },
+  }));
+  assert.ok(page.includes("Rules among its members:\n\n- `a` needs `b`."), page);
+  assert.deepEqual(ruleLines(page), [
+    "- `a` needs `b`.",
+    "- `b` needs `a`, `list` and `sub`.",
+    "- First rule.",
+    "- Inner rule.",
+    "- a conditional rule this page does not show; see [`world.schema.json`](../schema/world.schema.json).",
+    "- The then branch.",
+    "- The else branch.",
+    "- Never &lt;both>.",
+  ]);
+  assert.ok(page.includes('"Rules among its members", under a block'), "the reading note explains the list");
+  assert.ok(!renderPage(tiny({ a: { type: "string" } })).includes("Rules among its members"), "no rule, no list, no reading note");
+  // A rule on an object inside the definition names the member it sits on.
+  const nested = tiny({ o: { type: "object", properties: { k: { type: "array", items: { type: "object", properties: { a: { type: "string" } }, dependentRequired: { a: ["a"] } } } } } });
+  assert.ok(renderPage(nested).includes("- On `o.k[]`: `a` needs `a`."));
+});
+
+test("a value keyword inside a rule stops the generator with the keyword and its path", () => {
+  const cases = [
+    [{ allOf: [{ properties: { a: { type: "string" } } }] }, '"type"', "#/$defs/O/allOf/0/properties/a"],
+    [{ if: { required: ["a"] }, then: { properties: { a: { $ref: "#/$defs/O" } } } }, '"$ref"', "#/$defs/O/then/properties/a"],
+    [{ not: { properties: { a: { enum: ["x"] } } } }, '"enum"', "#/$defs/O/not/properties/a"],
+    [{ not: { properties: { a: { const: "x" } } } }, '"const"', "#/$defs/O/not/properties/a"],
+    [{ allOf: [{ properties: { list: { contains: { minimum: 1 } } } }] }, '"minimum"', "#/$defs/O/allOf/0/properties/list/contains"],
+    [{ allOf: [{ additionalProperties: false }] }, '"additionalProperties"', "#/$defs/O/allOf/0"],
+    [{ allOf: [{ properties: { a: { default: "x" } } }] }, '"default"', "#/$defs/O/allOf/0/properties/a"],
+    [{ allOf: [{ properties: { a: { "x-entity-ref": "id" } } }] }, '"x-entity-ref"', "#/$defs/O/allOf/0/properties/a"],
+    [{ allOf: [{ patternProperties: {} }] }, '"patternProperties"', "#/$defs/O/allOf/0"],
+  ];
+  for (const [rules, keyword, at] of cases) {
+    assert.throws(() => renderPage(withRules(rules)),
+      (e) => e.message.includes(keyword) && e.message.includes(`world.schema.json${at}`), `${keyword} at ${at}`);
+  }
+  // And a rule sits only on an object with members.
+  assert.throws(() => renderPage(tiny({ a: { type: "string", dependentRequired: { x: ["y"] } } })),
+    (e) => e.message.includes('"dependentRequired"') && e.message.includes("world.schema.json#/properties/a"));
+});
+
+/** Asserts that `rules` on O stops the generator naming `name`, at `at`, as no member there. */
+const stopsOn = (rules, name, at, options) => assert.throws(() => renderPage(withRules(rules, options)),
+  (e) => e.message.includes(`"${name}"`) && e.message.includes(`world.schema.json${at}`) && e.message.includes("names no member there"),
+  `${name} at ${at}`);
+
+test("a rule that names a member the page does not show stops the generator", () => {
+  const ghost = { allOf: [{ description: "Ghost is needed.", required: ["ghost"] }] };
+  stopsOn(ghost, "ghost", "#/$defs/O/allOf/0/required/0", { closed: false });
+  stopsOn(ghost, "ghost", "#/$defs/O/allOf/0/required/0");
+  stopsOn({ dependentRequired: { a: ["ghost"] } }, "ghost", "#/$defs/O/dependentRequired/a/0");
+  stopsOn({ dependentRequired: { ghost: ["a"] } }, "ghost", "#/$defs/O/dependentRequired/ghost");
+  stopsOn({ if: { properties: { ghost: { required: ["x"] } }, required: ["a"] }, then: { required: ["b"] } }, "ghost", "#/$defs/O/if/properties/ghost");
+  stopsOn({ if: { required: ["list"] }, then: { properties: { list: { items: { required: ["zzz"] } } } } }, "zzz", "#/$defs/O/then/properties/list/items/required/0");
+});
+
+test("a rule's names resolve through a $ref, a nullable member and an array's items", () => {
+  for (const rules of [
+    { allOf: [{ properties: { sub: { required: ["x"] } } }] },
+    { allOf: [{ properties: { opt: { required: ["y"] } } }] },
+    { if: { properties: { list: { items: { required: ["x"] } } } }, then: { properties: { list: { items: { dependentRequired: { x: ["y"] } } } } } },
+  ]) {
+    assert.equal(typeof renderPage(withRules(rules)), "string", JSON.stringify(rules));
+  }
+  // The member's own names, not the outer object's.
+  stopsOn({ allOf: [{ properties: { sub: { required: ["a"] } } }] }, "a", "#/$defs/O/allOf/0/properties/sub/required/0");
+  stopsOn({ allOf: [{ properties: { list: { items: { required: ["a"] } } } }] }, "a", "#/$defs/O/allOf/0/properties/list/items/required/0");
+});
+
+test("a rule that reaches into a union of several forms, or that is not about an array, stops", () => {
+  stopsOn({ allOf: [{ properties: { u: { required: ["x"] } } }] }, "x", "#/$defs/O/allOf/0/properties/u/required/0");
+  stopsOn({ allOf: [{ properties: { a: { required: ["x"] } } }] }, "x", "#/$defs/O/allOf/0/properties/a/required/0");
+  stopsOn({ allOf: [{ properties: { sub: { items: { required: ["x"] } } } }] }, "items", "#/$defs/O/allOf/0/properties/sub/items");
+  // `contains` on the object itself: an object is not an array.
+  stopsOn({ contains: { required: ["a"] } }, "contains", "#/$defs/O/contains");
+  stopsOn({ not: { contains: { required: ["a"] } } }, "contains", "#/$defs/O/not/contains");
+  // Under an array member it reads that array's items.
+  assert.equal(typeof renderPage(withRules({ allOf: [{ properties: { list: { contains: { required: ["x"] } } } }] })), "string");
+});
+
+test("a conditional keyword's subtree adds no member to the block", () => {
+  const block = (pageText) => sectionO(pageText).match(/```jsonc\n([\s\S]*?)```/)[1];
+  const bare = renderPage(withRules({}));
+  const ruled = renderPage(withRules({
+    allOf: [{ description: "A rule.", properties: { sub: { required: ["x"] }, list: { items: { required: ["y"] } } }, required: ["b"] }],
+    if: { properties: { opt: { required: ["y"] } } },
+    then: { description: "Then." },
+    not: { properties: { list: { contains: { required: ["x"] } } } },
+    dependentRequired: { a: ["b"] },
+  }));
+  assert.equal(block(ruled), block(bare));
+  assert.equal(ruleLines(bare).length, 0);
+  assert.ok(ruleLines(ruled).length > 0);
 });

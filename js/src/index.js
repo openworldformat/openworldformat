@@ -53,6 +53,7 @@ export const REGISTERED_EXTENSIONS = [
   "ext-game",
   "ext-npc",
   "ext-about",
+  "ext-atmosphere",
 ];
 
 // ---------------------------------------------------------------------------
