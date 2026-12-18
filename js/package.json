@@ -26,6 +26,10 @@
       "types": "./dist/h3.d.ts",
       "default": "./src/h3.js"
     },
+    "./atmosphere": {
+      "types": "./dist/atmosphere.d.ts",
+      "default": "./src/atmosphere.js"
+    },
     "./schema/world.schema.json": "./schema/world.schema.json",
     "./schema/state.schema.json": "./schema/state.schema.json",
     "./schema/extensions/ext-physics.schema.json": "./schema/extensions/ext-physics.schema.json",
