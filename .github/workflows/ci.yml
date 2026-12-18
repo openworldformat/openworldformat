@@ -112,6 +112,8 @@ jobs:
             "conformance/outcomes/behaviors.json",
             "conformance/outcomes/motion.json",
             "conformance/outcomes/cinematography-motion.json",
+            "conformance/outcomes/cinematography-parents.json",
+            "conformance/outcomes/cinematography-parents-tracks.json",
             "conformance/geometry/shapes.json",
             "conformance/authoring/cases.json",
             "conformance/asset-addressing/cases.json",

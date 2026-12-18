@@ -10,8 +10,9 @@
 //
 //   - the normative crop math (frame size, horizontal and vertical FOV)
 //     — Unreal's crop-to-aspect rule written out;
-//   - the view (aim look-at, +Y up, else the entity's local −Z) and a
-//     pinhole projection, so "is it in frame" is a predicate;
+//   - the view (aim look-at, +Y up, else the entity's −Z composed through
+//     its parents' rotations among `entities`, as proposed for extension
+//     0.5) and a pinhole projection, so "is it in frame" is a predicate;
 //   - entity origins in world space (the document's TRS hierarchy), the
 //     point every assertion projects and the point `aim_entity` and
 //     `focus_entity` resolve to;
@@ -60,8 +61,9 @@ public struct CameraComponent: Equatable, Sendable {
     public var aspectRatio: Double?
     /// Anamorphic desqueeze.
     public var squeeze: Double
-    /// Look at this world point, +Y up; nil looks down the entity's
-    /// local −Z.
+    /// Look at this world point, +Y up; nil looks down the entity's −Z:
+    /// local in 0.4, and composed through its parents' rotations, as its
+    /// origin is, as proposed for 0.5 (spec/rfcs/camera-parents.md).
     public var aim: SIMD3<Double>?
     /// Look at this entity's origin, over `aim`, while it exists.
     public var aimEntity: CameraEntityRef?
@@ -238,7 +240,8 @@ public func worldOrigin(_ entity: WorldEntity, in entities: [WorldEntity]) -> SI
 
 /// The point a camera aims at: `aim_entity`'s world origin while that
 /// entity is among `entities`, else `aim`, else nil (the camera looks
-/// down its local −Z). Without entities only `aim` can answer.
+/// down its −Z composed through its parents — see `viewOf`). Without
+/// entities only `aim` can answer.
 public func aimPointOf(_ camera: CameraComponent, in entities: [WorldEntity]? = nil) -> SIMD3<Double>? {
     if let entities, let target = entityOf(camera.aimEntity, in: entities) {
         return worldOrigin(target, in: entities)
@@ -259,11 +262,36 @@ public func focusDistanceOf(
     return camera.focusDistanceM
 }
 
+/// Turn a direction by an entity's rotation composed through its
+/// parents' rotations (the world rotation `R_root·…·R_parent·R_entity`),
+/// scale left out. Without entities, the entity's own rotation alone; a
+/// parent `entities` doesn't hold ends the chain, as in `worldOrigin`.
+private func worldRotate(
+    _ v: SIMD3<Double>, _ entity: WorldEntity, in entities: [WorldEntity]?
+) -> SIMD3<Double> {
+    var out = rotateIntrinsicXyz(v, entity.transform?.rotationDegrees ?? SIMD3(0, 0, 0))
+    guard let entities else { return out }
+    var current = entity
+    for _ in 0..<4096 {
+        guard let parentId = current.parent,
+              let parent = entities.first(where: { $0.id == parentId }) else { break }
+        out = rotateIntrinsicXyz(out, parent.transform?.rotationDegrees ?? SIMD3(0, 0, 0))
+        current = parent
+    }
+    return out
+}
+
 /// A camera's view: with an aim point — `aim_entity`'s origin when
 /// `entities` is given and the entity exists, else `aim` — the camera
-/// looks at it, +Y up; without one it looks down the entity's local −Z
-/// (the glTF / three.js / RealityKit convention), its frame carried by
-/// the entity's rotation. The camera stands at its own world origin.
+/// looks at it, +Y up; without one it looks down its own −Z (the glTF /
+/// three.js / RealityKit convention) composed through the rotations of
+/// its parents, from the root down, as its origin is (proposed for
+/// ext-cinematography 0.5, spec/rfcs/camera-parents.md). Orientation
+/// takes the parents' rotations only: a parent's scale, negative or
+/// non-uniform included, moves the origin and never turns, skews or
+/// mirrors the view. The camera stands at its own world origin. Without
+/// `entities` there are no parents, and the view is the entity's own.
+/// This evaluates a still document: tracks are not sampled here.
 public func viewOf(
     _ entity: WorldEntity, _ camera: CameraComponent, in entities: [WorldEntity]? = nil
 ) -> CameraView {
@@ -275,12 +303,11 @@ public func viewOf(
         let up = cross(right, forward)
         return CameraView(position: position, forward: forward, right: right, up: up)
     }
-    let rotation = entity.transform?.rotationDegrees ?? SIMD3(0, 0, 0)
     return CameraView(
         position: position,
-        forward: rotateIntrinsicXyz(SIMD3(0, 0, -1), rotation),
-        right: rotateIntrinsicXyz(SIMD3(1, 0, 0), rotation),
-        up: rotateIntrinsicXyz(SIMD3(0, 1, 0), rotation))
+        forward: worldRotate(SIMD3(0, 0, -1), entity, in: entities),
+        right: worldRotate(SIMD3(1, 0, 0), entity, in: entities),
+        up: worldRotate(SIMD3(0, 1, 0), entity, in: entities))
 }
 
 /// Project a world point through a camera (see `Projection`).

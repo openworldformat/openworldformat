@@ -59,8 +59,8 @@ entity's name is the shot's name ("12A") — names are already unique.
 | `focal_length_mm` | mm | `35` | > 0 |
 | `aspect_ratio` | w/h | the desqueezed sensor's | > 0; the frame is the largest rectangle of this aspect inside the sensor, centred |
 | `squeeze` | × | `1` | > 0; anamorphic desqueeze |
-| `aim` | world point `[x, y, z]` | none | when present the camera looks at it, +Y up; else it looks down the entity's local −Z (the glTF / three.js / Bevy convention) |
-| `aim_entity` | entity reference (a name at intake, an id in the document) | none | while the entity exists the camera looks at its origin, +Y up — over `aim`; an entity that is gone leaves `aim`, then the rotation |
+| `aim` | world point `[x, y, z]` | none | when present the camera looks at it, +Y up; else it looks down the entity's local −Z (the glTF / three.js / Bevy convention); proposed for 0.5 (below): else it looks down its own −Z composed through its parents' rotations, as its origin is |
+| `aim_entity` | entity reference (a name at intake, an id in the document) | none | while the entity exists the camera looks at its origin, +Y up — over `aim`; an entity that is gone leaves `aim`, then the rotation (proposed for 0.5: the rotation composed through the parents) |
 | `focus_distance_m` | m | none | > 0 |
 | `focus_entity` | entity reference | none | while the entity exists the focus distance is the distance from the camera to its origin — over `focus_distance_m` |
 | `f_stop` | | none | > 0 |
@@ -71,7 +71,8 @@ entity's name is the shot's name ("12A") — names are already unique.
 | `shot.description` | text | none | free text |
 
 Defaults apply per absent field, so `"camera": {}` is a 35 mm lens on
-Super 35 looking down the entity's local −Z.
+Super 35 looking down the entity's local −Z (proposed for 0.5: down its
+−Z, composed through its parents).
 
 *Proposed for version 0.5, carried by
 [rfcs/motion-behaviors.md](../rfcs/motion-behaviors.md) (decision 6);
@@ -85,7 +86,25 @@ rotation built the same way from the reversed direction `−d` (or `−D`),
 the core's degenerate cases included: the vertical nudge is applied to
 `−d`, so a camera aimed straight down has its up toward world −Z, and a
 target on the camera's own origin gives the rotation the core gives
-any entity there, the camera's −Z down world −Z.
+any entity there, the camera's −Z down world −Z. With the parents rule
+below, also proposed for 0.5, the −Z so turned is then carried by the
+parents, as every view is.
+
+*Proposed for version 0.5, carried by
+[rfcs/camera-parents.md](../rfcs/camera-parents.md) with the rule above;
+not part of 0.4:* a camera that no aim overrides — no living
+`aim_entity` and no `aim` — MUST look down its own −Z composed through
+the rotations of its parents, from the root down, as its origin is
+composed through them: its view is `R_root·…·R_parent·R_camera` applied
+to −Z for `forward`, +X for `right` and +Y for `up`, each `R` the
+intrinsic XYZ rotation of that entity's rotation as step 4 samples and
+poses it at `t` (its `rotation_degrees` in a still document).
+Orientation takes the parents' rotations only. Scale, including a
+negative or non-uniform scale, moves the origin as core composition
+says, and MUST NOT turn, skew or mirror the view. An aimed camera is
+unchanged: its aim already names a world point. Under 0.4 an unaimed
+camera looks down its local −Z, its own rotation alone, whatever its
+parents' rotations.
 
 ### The entity references
 
@@ -218,7 +237,10 @@ state, and no previous-result dependency. For an entity at time `t`:
    `aim_entity`/`focus_entity` at that same `t`, then apply the 0.3
    precedence: living aim entity, else aim point, else local −Z; living focus
    entity, else focus distance. Keyed camera rotation matters only when aim
-   does not override it.
+   does not override it. (Proposed for 0.5, above: else the camera's −Z
+   composed through the rotations of its parents, each sampled at `t`; keyed
+   rotation of the camera or of any parent matters only when aim does not
+   override it.)
 
 Repeated calls at the same document and `t` MUST return the same semantic
 values. The reference track-only API is pure: `transform_at` returns
@@ -269,10 +291,16 @@ position says. Every assertion below projects origins, and the
 references resolve to them:
 
 - the **aim point**: `aim_entity`'s origin while that entity exists,
-  else `aim`, else none (the camera looks down its local −Z); the
-  camera itself stands at its own origin
+  else `aim`, else none (the camera looks down its local −Z; proposed
+  for 0.5, down its −Z composed through its parents); the camera itself
+  stands at its own origin
 - the **focus distance**: `|origin(focus_entity) − origin(camera)|`
   while that entity exists, else `focus_distance_m`
+
+*Proposed for 0.5, with the parents rule above:* orientation takes the
+parents' rotations only. Scale, including a negative or non-uniform
+scale, moves the origin as core composition says, and never turns,
+skews or mirrors the view.
 
 ## The contract, in three rules
 
@@ -308,7 +336,16 @@ cameras under the core motion behaviors — aiming at a moving target,
 on an oriented loop, straight down, and at their own origin — checked
 with the core's `posed` assertion
 ([`conformance/README.md`](../../conformance/README.md)); a renderer
-without the extension skips them.
+without the extension skips them. It also adds, as proposed with
+[rfcs/camera-parents.md](../rfcs/camera-parents.md),
+[`conformance/cinematography-parents.json`](../../conformance/cinematography-parents.json)
+and [`conformance/outcomes/cinematography-parents.json`](../../conformance/outcomes/cinematography-parents.json):
+unaimed cameras under a turned, a mirrored and a stretched parent,
+checked with the static `centred` and `out_of_frame` kinds every
+evaluator runs; and
+[`conformance/cinematography-parents-tracks.json`](../../conformance/cinematography-parents-tracks.json)
+and [`conformance/outcomes/cinematography-parents-tracks.json`](../../conformance/outcomes/cinematography-parents-tracks.json):
+a camera on a tracked rig, checked with the timed `view` kind.
 The original cases remain permanently required. An implementation claims
 each version by passing that version's outcomes; the assertion kinds are:
 
@@ -366,5 +403,9 @@ They are deliberately minimal — the crop math, a look-at view matrix, a
 pinhole projection — so the conformance cases are executable by anyone. The
 JS, Python and Swift modules remain 0.3 evaluators; their strict authorities
 validate known tracks but they do not claim 0.4 sampling. Kotlin likewise
-has strict track authoring only. Production renderers bring real depth of
-field and motion blur; the format promises the numbers, not the bokeh.
+has strict track authoring only. The four camera implementations already
+turn an unaimed camera's view with its parents as proposed for 0.5 — Rust
+at a time `t`, with the parents sampled; JS, Python and Swift in a still
+document — and run the static 0.5 pair; Rust also runs the timed one.
+Production renderers bring real depth of field and motion blur; the format
+promises the numbers, not the bokeh.
