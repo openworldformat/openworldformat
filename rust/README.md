@@ -120,7 +120,7 @@ public item, and changes neither the schema nor any fold.
   patch: the extension's round-trip test, run by all five references.
 
 `strict::REGISTERED_EXTENSIONS` also lists `ext-atmosphere`
-(spec/extensions/atmosphere.md, proposed), so strict reads admit the
+(spec/extensions/atmosphere.md, experimental), so strict reads admit the
 name and carry its blocks; nothing in the crate evaluates them.
 
 ## Unreleased: a merge patch loses its nulls where the world has nothing to merge into

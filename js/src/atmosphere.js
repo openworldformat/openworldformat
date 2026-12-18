@@ -1,4 +1,4 @@
-// The ext-atmosphere evaluator (extension version 0.1, proposed).
+// The ext-atmosphere evaluator (extension version 0.1, experimental).
 //
 // Spec: spec/extensions/atmosphere.md. The environment's `ext-atmosphere`
 // block holds a sky, a `time_of_day` block and keys by hour; one
@@ -165,6 +165,12 @@ function readSun(entity) {
  * the hour, the sun and the keyed sky, ambient and fog values. Pure: no
  * clock, no state, no stepping; the same world and `t` give the same
  * result. A block it cannot read is skipped, never thrown on.
+ *
+ * It reads a sun block on the world's own `entities` only. A sun block
+ * inside a creation's part is not read in version 0.1, nor on the copy
+ * of that part an instance expands to, so hand it the manifest's or the
+ * fold state's own list, never one from `expandedEntities` (render.js),
+ * where the part's copies would count as suns.
  * @param {World} world a manifest or a fold state
  * @param {number} t seconds of folded time since load
  * @returns {EnvironmentAt}

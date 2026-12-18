@@ -630,3 +630,53 @@ test("not stated: a number past its range is evaluated as the formulas give", ()
   const bright = environmentAt(world({ block: { sky: { horizon_color: [2, -1, 0.5, 1] } } }), 0);
   assertColor(bright.horizon_color, [2, -1, 0.5, 1]);
 });
+
+// "The sun's light": a sun block inside a creation's part is not read in
+// version 0.1, nor on the copy of it an instance expands to; the copy is
+// the plain light its part describes.
+/** A creation whose one part is a directional light carrying a sun block. */
+const lampKit = {
+  id: 1, name: "lampkit", bbox_half: [1, 1, 1], entities: [],
+  parts: [sunLight(1, { altitude_deg: 45, azimuth_deg: 90, illuminance: 5000 }, { light_type: "directional", intensity: 700, direction: [0, -1, 0] })],
+};
+/** @param {number} n @param {any[]} [entities] */
+const kitWorld = (n, entities = []) => ({
+  ...world({ block: { time_of_day: { start_hour: 12, rate: 0 } }, entities: [
+    ...entities,
+    ...Array.from({ length: n }, (_, i) => ({ id: 2 + i, name: `kit-${i}`, instance_of: { creation: 1 } })),
+  ] }),
+  creations: [lampKit],
+});
+
+test("a sun block only in an instanced creation's part drives no sun", () => {
+  for (const n of [1, 2]) {
+    const at = environmentAt(kitWorld(n), 0);
+    assert.equal(at.sun, null, `${n} instance(s)`);
+    assertHour(at.hour, 12);
+  }
+});
+
+test("an ordinary sun beside an instanced creation's sun block drives unchanged", () => {
+  const at = environmentAt(kitWorld(2, [sunLight(10, { altitude_deg: 30, azimuth_deg: 180, illuminance: 800 })]), 0);
+  assert.equal(at.sun.id, 10);
+  assertDirection(at.sun.direction, fixedBeam(30, 180));
+  assertLux(at.sun.illuminance, 800);
+});
+
+test("a sun block an instance's override adds to a part drives no sun", () => {
+  const plainKit = { id: 1, name: "lampkit", bbox_half: [1, 1, 1], entities: [],
+    parts: [{ id: 1, name: "lamp", light: { light_type: "directional", intensity: 700, direction: [0, -1, 0] } }] };
+  const w = { ...world({ entities: [{ id: 2, name: "kit", instance_of: { creation: 1, overrides: [
+    { part: "lamp", patch: { [EXTENSION_NAME]: { sun: { altitude_deg: 45, azimuth_deg: 90, illuminance: 5000 } } } },
+  ] } }] }), creations: [plainKit] };
+  assert.equal(environmentAt(w, 0).sun, null);
+});
+
+test("a listed entity carrying creation_id is read like any other", () => {
+  const copy = { ...sunLight(3, { altitude_deg: 45, azimuth_deg: 90, illuminance: 5000 }), parent: 2, creation_id: 1 };
+  const w = { ...world({ entities: [{ id: 2, name: "kit", instance_of: { creation: 1 } }, copy] }), creations: [lampKit] };
+  const at = environmentAt(w, 0);
+  assert.equal(at.sun.id, 3);
+  assertDirection(at.sun.direction, fixedBeam(45, 90));
+  assertLux(at.sun.illuminance, 5000);
+});

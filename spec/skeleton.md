@@ -977,7 +977,7 @@ else in that file refers to.
 
 ### ext-atmosphere
 
-The ext-atmosphere extension, version 0.1 (proposed): the sky's label and colours, the hour and how it moves, values by hour, and a sun that can follow the hour.
+The ext-atmosphere extension, version 0.1 (experimental): the sky's label and colours, the hour and how it moves, values by hour, and a sun that can follow the hour.
 
 From [`ext-atmosphere.schema.json`](../schema/extensions/ext-atmosphere.schema.json).
 

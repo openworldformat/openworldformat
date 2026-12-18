@@ -1,12 +1,12 @@
 # The atmosphere extension (`ext-atmosphere`), version 0.1
 
-**Status: proposed.** This page reserves the name and states the shape;
+**Status: experimental.** This page states the shape;
 [`schema/extensions/ext-atmosphere.schema.json`](../../schema/extensions/ext-atmosphere.schema.json)
 pins the fields. The JS reference package evaluates the hour, the sun
-and the keys, and the conformance machinery and cases 1 to 10 of its
-RFC pin them ("Conformance"); the extension becomes experimental with
-an implementing authority for the authoring cases and cases 11 and
-12, and leaves experimental when two implementers sign off and a
+and the keys and is an implementing authority, the conformance
+machinery and cases 1 to 12 of its RFC pin them ("Conformance"), and
+the five references carry both blocks through the round trip. The
+extension leaves experimental when two implementers sign off and a
 producer ships a package using it ([CONTRIBUTING](../../CONTRIBUTING.md),
 [the registry](registry.json)). The RFC is
 [`rfcs/environment-state.md`](../rfcs/environment-state.md).
@@ -309,6 +309,18 @@ authored. The keys `sun_illuminance` and `sun_color` apply to that sun.
 later `ModifyEntity` turned into a point light, or whose `light` it
 removed — is skipped by a reader.
 
+**A sun block inside a creation's part**, or in an instance's override
+of one, is not read in this version. A sun block is read on an entity of
+the world's own `entities` list, and a part in a creation's definition
+is not one; an entity of that list is read like any other, whether or
+not it carries `creation_id`. A reader does not read a sun block in a
+part or an override, and does not take the copy it makes of that part
+when it expands an instance as a sun: that copy is drawn as the plain
+light the part's fields describe. An implementing authority does not
+check a block inside a creation's part, or in an instance's override of
+one: it neither refuses it, nor counts it under the cross-field rules,
+nor warns about it.
+
 **Two assumptions about lights.** How a light's `direction` relates to
 its entity's rotation, and what a directional light of intensity 0
 draws, are core questions no page settles. A claiming reader depends on
@@ -449,7 +461,10 @@ It MUST also refuse a batch that leaves:
   block and the light the batch changed.
 
 Each refusal carries a JSON pointer to the offending field and refuses
-the whole batch. It commits a `start_hour` of 24, which reads as 0.
+the whole batch. It commits a `start_hour` of 24, which reads as 0. A
+sun block inside a creation's part, or in an instance's override of
+one, is neither checked nor counted, and earns no warning ("The sun's
+light").
 
 **Warnings.** An implementing authority evaluates the world a batch
 leaves and, where a covered copy differs from what the block gives at
@@ -505,10 +520,27 @@ unrounded), `conformance/atmosphere-day.json` and
 with them under `conformance/outcomes/`; the generator is
 `conformance/outcomes/generate-atmosphere.mjs`, whose float32
 measurement keeps the figures above (the hour's worst error over
-|rate × t| ≤ 432 000 is 1.95e-5 h); the JS package is the runner. Owed:
-case 11, the round trip in all five references, which needs authoring
-predicates the suite does not have yet (the environment after the fold,
-and an inverse), and case 12 with the implementing authority.
+|rate × t| ≤ 432 000 is 1.95e-5 h); the JS package is the runner. Case 11,
+the round trip, is two cases in
+[`conformance/authoring/cases.json`](../../conformance/authoring/cases.json)
+that every reference's authoring runner runs: the environment's block
+through a `SetEnvironment`, a `ModifyWorld` changing only
+`time_of_day.rate`, that op's inverse and the fold, and the sun block
+through two `ModifyEntity` ops, the second replacing the block whole,
+and the inverse of the second; they use the suite's `manifest` and
+`undo_last` predicates
+([`conformance/authoring/README.md`](../../conformance/authoring/README.md)).
+Case 12, the authority cases, is
+[`conformance/authoring/ext-atmosphere.json`](../../conformance/authoring/ext-atmosphere.json),
+in the same format over a base of its own (the sketch's world with a
+point light and a second directional light), run only by an authority
+that implements the extension: each refusal named under "Intake" that
+the RFC lists, with its pointer, and the commits of a `start_hour` of
+24, a changed `start_hour` with a warning naming each untrue copy, sun
+keys with no sun block with theirs, and a fixed-form sun with untrue
+copies in a world whose environment carries no block, whose copies are
+still named. The JS package's authority
+runs it (`js/test/authoring-outcomes.test.mjs`).
 
 A case for renderers — a directional light of intensity 0 draws no
 light — is recorded with the RFC for the lights question; it is not a
@@ -520,9 +552,17 @@ experimental.
 The JS package's `openworldformat/atmosphere` evaluates the block:
 `environmentAt` gives the hour, the sun and the keyed values at a time
 `t`, and passes the conformance outcomes of cases 1 to 10
-(`js/test/atmosphere-outcomes.test.mjs`). The five references admit the
-name in strict mode and carry both blocks through the fold untouched;
-none reads the block strictly or warns about a copy.
+(`js/test/atmosphere-outcomes.test.mjs`). The JS package's `ingest` is
+an implementing authority: it reads the block strictly as "Intake"
+says, on the block each `SetEnvironment`, `ModifyWorld` carrying
+`environment`, `SpawnEntity` and `ModifyEntity` carrying the key
+commits, refuses the three cross-field rules on what the batch changed,
+and warns on the receipt about each untrue or absent covered copy of
+the driven sun and the environment, and about sun keys with no sun
+block (`js/test/atmosphere-authority.test.mjs`, and case 12). The
+Rust, Python, Swift and Kotlin references admit the name in strict
+mode and carry both blocks through the fold untouched; none of them
+reads the block strictly or warns about a copy.
 
 ## The path to core
 
@@ -539,6 +579,7 @@ their page and cases permanently ([versioning](../versioning.md), rule
   an asset reference and its own RFC.
 - A moon, stars, more than one sun, and a declination that changes with
   a date: seasons and calendars.
+- A sun inside a creation, which a later version may add.
 - Anything else reading the hour: no trigger event, no behavior, and no
   other light — a lamp that comes on at dusk — follows it. Those need a
   core way to read the hour and are their own RFC.
