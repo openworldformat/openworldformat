@@ -405,7 +405,7 @@ fn the_fold_is_total_every_scene_field_of_the_file_survives_an_empty_fold() {
 }
 
 #[test]
-fn meta_and_a_creation_keep_their_extension_keys_through_a_strict_read_and_the_fold() {
+fn meta_a_creation_and_an_entity_keep_their_extension_keys_through_a_strict_read_and_the_fold() {
     let text = std::fs::read_to_string(repo("conformance/extension-keys.json")).unwrap();
     let manifest = openworldformat::strict::parse_manifest_strict(&text).unwrap();
     let raw: serde_json::Value = serde_json::from_str(&text).unwrap();
@@ -415,11 +415,23 @@ fn meta_and_a_creation_keep_their_extension_keys_through_a_strict_read_and_the_f
     let folded = serde_json::to_value(&folded).unwrap();
     assert_eq!(folded["meta"]["ext-game"], raw["meta"]["ext-game"]);
     assert!(raw["meta"]["ext-game"].is_object());
+    assert_eq!(folded["meta"]["ext-about"], raw["meta"]["ext-about"]);
+    assert!(raw["meta"]["ext-about"].is_object());
     assert_eq!(
-        folded["creations"][0]["ext-provenance"],
-        raw["creations"][0]["ext-provenance"]
+        folded["creations"][0]["ext-about"],
+        raw["creations"][0]["ext-about"]
     );
-    assert!(raw["creations"][0]["ext-provenance"].is_object());
+    assert!(raw["creations"][0]["ext-about"].is_object());
+    assert_eq!(
+        folded["creations"][0]["parts"][0]["ext-about"],
+        raw["creations"][0]["parts"][0]["ext-about"]
+    );
+    assert!(raw["creations"][0]["parts"][0]["ext-about"].is_object());
+    assert_eq!(
+        folded["entities"][2]["ext-about"],
+        raw["entities"][2]["ext-about"]
+    );
+    assert!(raw["entities"][2]["ext-about"].is_object());
 }
 
 #[test]

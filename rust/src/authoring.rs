@@ -136,7 +136,7 @@ impl State {
         // folds in references the document already holds.
         validate_assets(&mut raw)?;
         self.bind(&mut raw)?;
-        validate_tracks(&raw)?;
+        validate_blocks(&raw)?;
         let mut op: EditOp = serde_json::from_value(raw.clone()).map_err(|e| e.to_string())?;
         let mut unknown = Vec::new();
         dropped_keys(
@@ -319,13 +319,23 @@ impl State {
     }
 }
 
-fn validate_tracks(raw: &Value) -> Result<(), String> {
+/// The extension blocks a strict authority checks inside: an
+/// `ext-cinematography` track and an `ext-about` block. Pointers are
+/// relative to the entity or patch the op carries.
+fn validate_blocks(raw: &Value) -> Result<(), String> {
     let Some((kind, body)) = raw.as_object().and_then(|object| object.iter().next()) else {
         return Ok(());
     };
     match kind.as_str() {
-        "SpawnEntity" => validate_entity_track(body.get("entity")),
-        "ModifyEntity" => validate_entity_track(body.get("patch")),
+        "SpawnEntity" => {
+            validate_entity_track(body.get("entity"))?;
+            crate::ext_about::validate_entity(body.get("entity"))
+        }
+        "ModifyEntity" => {
+            validate_entity_track(body.get("patch"))?;
+            crate::ext_about::validate_entity(body.get("patch"))
+        }
+        "ModifyWorld" => crate::ext_about::validate_world_patch(body.get("patch")),
         "Batch" => {
             for op in body
                 .get("ops")
@@ -333,7 +343,7 @@ fn validate_tracks(raw: &Value) -> Result<(), String> {
                 .into_iter()
                 .flatten()
             {
-                validate_tracks(op)?;
+                validate_blocks(op)?;
             }
             Ok(())
         }

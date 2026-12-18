@@ -48,7 +48,7 @@ file is named and recognised, a reference with or without its file's
 digest, and the one list of fields that name a file, walked over raw
 JSON or the typed manifest; the `schema` feature generates `world.schema.json`.
 
-## 0.7.0 (unreleased): `meta` and creation definitions keep their extension keys
+## 0.7.0 (unreleased): `meta` and creation definitions keep their extension keys; `ext-about`
 
 Breaking for a consumer that builds `WorldMeta` or `CreationDef` field
 by field: two public types gain a field, `extra`, so a struct literal
@@ -90,6 +90,34 @@ spec/rfcs/descriptions-and-setting.md's landing condition, before
   comparison cannot see a key the read drops. `conformance/authoring/cases.json`
   sets, replaces and clears a key on `meta`, sets and clears one on a
   creation, and refuses an unregistered and an unknown key on `meta`.
+
+Then the extension itself, `ext-about` (spec/extensions/about.md,
+experimental): a plain-text description on an entity and on a creation
+definition, and the world's setting on `meta`. It adds no type and no
+public item, and changes neither the schema nor any fold.
+
+- **Registered**: `strict::REGISTERED_EXTENSIONS` lists `ext-about`.
+- **Strict authoring**: `authoring::ingest` refuses an op that leaves an
+  `ext-about` block holding a key the page does not name for where it
+  sits — any key but `description` on an entity, an entity patch, an
+  instance's override patch, a creation definition or a creation's part;
+  any key but `era`, `region`, `genre`, `tone`, `naming` and `notes` on
+  `meta` — as `<pointer>: unknown ext-about field`, the pointer relative
+  to the entity or patch the op carries (`/ext-about/descripton`,
+  `/instance_of/overrides/0/patch/ext-about/descripton`,
+  `/meta/ext-about/tonne`, `/creations/0/ext-about/descripton`,
+  `/creations/0/parts/0/ext-about/descripton`), the form an
+  `ext-cinematography` track's unknown field takes. Values are
+  carried unchecked. A creation still has no key list of its own.
+- **Tests**: `conformance/extension-keys.json` now gives `meta`, the
+  creation, its part and an entity an `ext-about` block (the creation's
+  replaces its `ext-provenance` block), and
+  `conformance/authoring/cases.json` spawns, replaces (an empty block
+  included: a patch replaces the block, never merges into it) and clears
+  an entity's block, sets, merges and clears the setting on `meta`,
+  carries a creation's and a part's block, and refuses a misspelt key on
+  an entity, on `meta`, on a creation, on a part and in an override
+  patch: the extension's round-trip test, run by all five references.
 
 ## Unreleased: a merge patch loses its nulls where the world has nothing to merge into
 
