@@ -1,0 +1,129 @@
+{
+  "version": 3,
+  "meta": {
+    "name": "conformance-atmosphere",
+    "description": "The ext-atmosphere sketch's world (spec/extensions/atmosphere.md, \"What it adds\"): a sunset sky with both stops, a day starting at 17:00 and running at 60 (a 24-minute day), four keys carrying the ambient intensity, the fog density and the sun's illuminance, and a sun in the hour form at latitude 30 on the root directional light. The core environment values the keys and the sky cover, meta.time_of_day, and the light's direction and intensity are the at-rest copies, the block evaluated at t = 0, written unrounded. A reader without the extension draws it at 17:00, at rest. Its outcomes pin the RFC's cases 6 (the keys, then the step) and 10 (the copies).",
+    "tags": [
+      "conformance"
+    ],
+    "time_of_day": 17
+  },
+  "environment": {
+    "background_color": [
+      0.85,
+      0.55,
+      0.35,
+      1
+    ],
+    "ambient_color": [
+      1,
+      0.6,
+      0.3,
+      1
+    ],
+    "ambient_intensity": 400,
+    "fog_color": [
+      0.8,
+      0.75,
+      0.7,
+      1
+    ],
+    "fog_density": 0.012,
+    "ext-atmosphere": {
+      "sky": {
+        "preset": "sunset",
+        "zenith_color": [
+          0.25,
+          0.3,
+          0.6,
+          1
+        ],
+        "horizon_color": [
+          0.85,
+          0.55,
+          0.35,
+          1
+        ]
+      },
+      "time_of_day": {
+        "start_hour": 17,
+        "rate": 60
+      },
+      "keys": [
+        {
+          "hour": 0,
+          "ambient_intensity": 50,
+          "fog_density": 0,
+          "sun_illuminance": 0
+        },
+        {
+          "hour": 6,
+          "ambient_intensity": 200,
+          "fog_density": 0.02,
+          "sun_illuminance": 2000
+        },
+        {
+          "hour": 12,
+          "ambient_intensity": 300,
+          "fog_density": 0,
+          "sun_illuminance": 10000
+        },
+        {
+          "hour": 17,
+          "ambient_intensity": 400,
+          "fog_density": 0.012,
+          "sun_illuminance": 8000
+        }
+      ]
+    }
+  },
+  "entities": [
+    {
+      "id": 1,
+      "name": "ground",
+      "transform": {
+        "position": [
+          0,
+          0,
+          0
+        ]
+      },
+      "shape": {
+        "Plane": {
+          "x": 20,
+          "z": 20
+        }
+      },
+      "material": {
+        "color": [
+          0.45,
+          0.5,
+          0.4,
+          1
+        ],
+        "roughness": 0.9
+      }
+    },
+    {
+      "id": 12,
+      "name": "sun",
+      "light": {
+        "light_type": "directional",
+        "intensity": 8000,
+        "direction": [
+          0.9659258262890683,
+          -0.2241438680420134,
+          -0.12940952255126034
+        ]
+      },
+      "ext-atmosphere": {
+        "sun": {
+          "latitude_deg": 30,
+          "declination_deg": 0,
+          "illuminance": 10000
+        }
+      }
+    }
+  ],
+  "next_entity_id": 13
+}

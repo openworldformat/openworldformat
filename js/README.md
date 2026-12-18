@@ -211,7 +211,9 @@ the light's `direction` and `intensity`, `meta.time_of_day` and any
 core value a key carries are never read. A value it cannot read is
 skipped as the page's "Values a reader cannot read" says; it never
 throws. It is a reader, not an authority: nothing here reads the block
-strictly or warns about an at-rest copy.
+strictly or warns about an at-rest copy. `test/atmosphere-outcomes.test.mjs`
+runs it against the extension's conformance outcomes
+(`conformance/outcomes/atmosphere*.json`).
 
 ## Test
 

@@ -1,0 +1,81 @@
+{
+  "version": 3,
+  "meta": {
+    "name": "conformance-atmosphere-day",
+    "description": "An equatorial day for ext-atmosphere (spec/extensions/atmosphere.md): a sun in the hour form at latitude 0 and declination 0 with illuminance 10000 and no keys, the day starting at midnight and running at 60, so the sun rises due east at 6 (t = 360), stands overhead at 12 (t = 720) and sets due west at 18. The at-rest copies are the world at midnight: the light's intensity 0, its direction straight up. Its outcomes pin the RFC's cases 1 (the equatorial day, held still), 2 (the two forms agree), 3 (a moving day and a seek), 4 (wrapping), 7 (a day that starts at night) and 8 (an edit to the rate); the variants arrive as committed ops in the outcomes, folded over this world.",
+    "tags": [
+      "conformance"
+    ],
+    "time_of_day": 0
+  },
+  "environment": {
+    "background_color": [
+      0.55,
+      0.7,
+      0.9,
+      1
+    ],
+    "ambient_color": [
+      1,
+      1,
+      1,
+      1
+    ],
+    "ambient_intensity": 200,
+    "ext-atmosphere": {
+      "time_of_day": {
+        "start_hour": 0,
+        "rate": 60
+      }
+    }
+  },
+  "entities": [
+    {
+      "id": 1,
+      "name": "ground",
+      "transform": {
+        "position": [
+          0,
+          0,
+          0
+        ]
+      },
+      "shape": {
+        "Plane": {
+          "x": 20,
+          "z": 20
+        }
+      },
+      "material": {
+        "color": [
+          0.45,
+          0.5,
+          0.4,
+          1
+        ],
+        "roughness": 0.9
+      }
+    },
+    {
+      "id": 2,
+      "name": "sun",
+      "light": {
+        "light_type": "directional",
+        "intensity": 0,
+        "direction": [
+          0,
+          1,
+          0
+        ]
+      },
+      "ext-atmosphere": {
+        "sun": {
+          "latitude_deg": 0,
+          "declination_deg": 0,
+          "illuminance": 10000
+        }
+      }
+    }
+  ],
+  "next_entity_id": 3
+}
