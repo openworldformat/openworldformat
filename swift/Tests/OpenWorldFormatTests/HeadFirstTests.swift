@@ -51,15 +51,21 @@ final class HeadFirstTests: XCTestCase {
         }
     }
 
-    func testMetaAndACreationKeepTheirExtensionKeys() throws {
+    func testMetaACreationAndAnEntityKeepTheirExtensionKeys() throws {
         let manifest = try parseManifest(
             try read(root.appendingPathComponent("conformance/extension-keys.json")), strict: true)
         let folded = try toManifest(try foldLog(manifest, [])).json
         let raw = manifest.json
         XCTAssertNotNil(raw["meta"]?["ext-game"])
         XCTAssertEqual(folded["meta"]?["ext-game"], raw["meta"]?["ext-game"])
-        XCTAssertNotNil(raw["creations"]?.array?.first?["ext-provenance"])
-        XCTAssertEqual(folded["creations"]?.array?.first?["ext-provenance"], raw["creations"]?.array?.first?["ext-provenance"])
+        XCTAssertNotNil(raw["meta"]?["ext-about"])
+        XCTAssertEqual(folded["meta"]?["ext-about"], raw["meta"]?["ext-about"])
+        XCTAssertNotNil(raw["creations"]?.array?.first?["ext-about"])
+        XCTAssertEqual(folded["creations"]?.array?.first?["ext-about"], raw["creations"]?.array?.first?["ext-about"])
+        XCTAssertNotNil(raw["creations"]?.array?.first?["parts"]?.array?.first?["ext-about"])
+        XCTAssertEqual(folded["creations"]?.array?.first?["parts"]?.array?.first?["ext-about"], raw["creations"]?.array?.first?["parts"]?.array?.first?["ext-about"])
+        XCTAssertNotNil(raw["entities"]?.array?[2]["ext-about"])
+        XCTAssertEqual(folded["entities"]?.array?[2]["ext-about"], raw["entities"]?.array?[2]["ext-about"])
     }
 
     func testEveryExampleIsHeadFirstItsManifestIsTheFoldToMain() throws {

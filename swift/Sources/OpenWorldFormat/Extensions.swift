@@ -20,6 +20,7 @@ public let REGISTERED_EXTENSIONS: Set<String> = [
     "ext-h3",
     "ext-game",
     "ext-npc",
+    "ext-about",
 ]
 
 // MARK: - Provenance

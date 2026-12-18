@@ -167,10 +167,15 @@ those shapes rather than more shapes, so the prism is not a one-off.
 - The state document is now pinned with its own
   [`schema/state.schema.json`](../schema/state.schema.json); it joins
   `world.schema.json` in the generated core.
-- The **extension registry** holds two experimental extensions,
-  [`ext-physics`](extensions/physics.md) and
-  [`ext-cinematography`](extensions/cinematography.md), and six proposed
-  ones: [`ext-strict-determinism`](extensions/strict-determinism.md),
+- The **extension registry** holds three experimental extensions,
+  [`ext-physics`](extensions/physics.md),
+  [`ext-cinematography`](extensions/cinematography.md) and
+  [`ext-about`](extensions/about.md), which carries a plain-text
+  description on an entity and on a creation definition and the world's
+  setting on `meta`
+  ([`rfcs/descriptions-and-setting.md`](rfcs/descriptions-and-setting.md),
+  its decisions taken on 2026-12-04), and six proposed ones:
+  [`ext-strict-determinism`](extensions/strict-determinism.md),
   [`ext-visibility`](extensions/visibility.md),
   [`ext-provenance`](extensions/provenance.md),
   [`ext-h3`](extensions/h3.md), [`ext-game`](extensions/game.md), which
