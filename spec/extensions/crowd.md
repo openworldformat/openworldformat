@@ -2,8 +2,10 @@
 
 **Status: experimental.** This page states the shape;
 [`schema/extensions/ext-crowd.schema.json`](../../schema/extensions/ext-crowd.schema.json)
-pins the fields. The JS reference package places a crowd's members, and
-the `crowd_member` cases of its RFC pin them ("Conformance"). The
+pins the fields. The JS reference package computes where a crowd's
+members stand (`crowdAt`), and the `crowd_member` cases of its RFC pin
+them ("Conformance"); its viewer still draws the crowd entity's body
+once, as a reader without the extension does. The
 extension leaves experimental when two implementers sign off and a
 producer ships a package using it ([CONTRIBUTING](../../CONTRIBUTING.md),
 [the registry](registry.json)). The RFC is

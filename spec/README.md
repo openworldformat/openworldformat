@@ -174,7 +174,7 @@ those shapes rather than more shapes, so the prism is not a one-off.
   description on an entity and on a creation definition and the world's
   setting on `meta`
   ([`rfcs/descriptions-and-setting.md`](rfcs/descriptions-and-setting.md),
-  its decisions taken on 2026-12-04), and
+  its decisions taken on 2026-12-04),
   [`ext-atmosphere`](extensions/atmosphere.md), which holds the sky, an
   hour that can move, a sun on a directional light that follows it, and
   values by hour ([`rfcs/environment-state.md`](rfcs/environment-state.md),

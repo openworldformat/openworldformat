@@ -250,10 +250,16 @@ member's arc length not finite and gives `null`, as a route whose
 length is not finite does, so no member is returned with a pose that is
 not finite; an area does not read `t`. `frame` is the crowd entity's
 posed world transform at the same `t`, sixteen numbers in column-major
-order (a three.js `Matrix4`'s `elements`), which the renderer's pose
-code gives (`posedLocal` in `render.js`, composed through the posed
-parents); without it, and on an entity that also carries an `ext-npc`
-block, whose walk this package does not evaluate, `origin` is `null`.
+order (a three.js `Matrix4`'s `elements`). The package has no one call
+that returns it: `posedLocal` in `render.js` gives one entity's posed
+local transform, and takes the renderer's record of the entity (a
+three.js object, its behaviors built by `makeBehavior`), not a world.
+The repository's own way to compose it through the posed parents is
+the test helper `js/test/posed-frame.mjs`, which the crowd tests use;
+it is not exported. Without a frame, and on an entity that also carries
+an `ext-npc` block, whose walk this package does not evaluate, `origin`
+is `null`. The package computes where the members stand; its viewer
+still draws the crowd entity's body once.
 `follows_ground` and `ground_offset` are returned for a reader with a
 walkable surface; the positions keep their own height. It is a reader,
 not an authority: nothing here reads the block strictly.
