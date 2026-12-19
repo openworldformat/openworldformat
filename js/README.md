@@ -22,6 +22,18 @@ the LocalGPT web viewer, which rendered the suite in production before
 this repository existed; when this copy becomes upstream, the LocalGPT
 apps consume it from here instead of keeping a second copy.
 
+## Unreleased: a directional light of 0 lux adds no light
+
+The renderer draws a directional light at its lux over `DIRECTIONAL_LUX`
+(10 000 lux is three.js intensity 1) all the way down. Before, it never
+drew one below 100 lux, so a light written at 0 lux (a sun below the
+horizon) still lit the scene faintly. A light with no `intensity` is
+drawn as it was before this change. Point and spot lights are unchanged.
+A negative or non-finite `intensity`, which the spec does not speak of,
+now passes through as it does for a point or a spot light. `createLight` is
+exported from `openworldformat/render` so the calibration can be tested
+without a GL context. The package version is unchanged until a release.
+
 ## Install
 
 ```bash
