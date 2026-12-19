@@ -125,32 +125,45 @@ export function pcg32(seed, n) {
 /** The yaw of a horizontal direction, degrees. @param {number} dx @param {number} dz */
 const yawOf = (dx, dz) => Math.atan2(dx, dz) * DEG;
 
-/** The block's fields, and its route's, that the page names. */
+/** The block's fields, its area's and its route's, that the page names. */
 const BLOCK_FIELDS = ["count", "activity", "area", "route", "facing", "seed", "follows_ground", "ground_offset"];
+const AREA_FIELDS = ["radii"];
 const ROUTE_FIELDS = ["points", "closed", "width", "speed"];
 
 /**
- * Whether a field the page names holds a non-finite number, at any
- * depth: the block's fields, `area.radii` and its elements, the route's
- * fields, and each point and its elements. Loops, never a spread: a
- * block's list can be longer than a call's arguments may be.
- * @param {Record<string, any>} block
+ * An object's named fields, each `null` read as absent, as `ext-npc` and
+ * the core read it; other keys are not copied.
+ * @param {Record<string, any>} obj @param {string[]} names
+ * @returns {Record<string, any>}
  */
-function namedNonFinite(block) {
+function fields(obj, names) {
+  /** @type {Record<string, any>} */
+  const out = {};
+  for (const k of names) out[k] = obj[k] === null ? undefined : obj[k];
+  return out;
+}
+
+/**
+ * Whether a non-finite number stands where the page's third rule looks:
+ * as the value of a field the page names (the block's, its area's, its
+ * route's), or as an element of `radii` or of a point. Nothing deeper:
+ * `activity: [Infinity]` is an activity of the wrong type. Loops, never
+ * a spread: a block's list can be longer than a call's arguments may be.
+ * @param {Record<string, any>} block @param {Record<string, any>|null} area @param {Record<string, any>|null} route
+ */
+function namedNonFinite(block, area, route) {
   for (const k of BLOCK_FIELDS) if (nonFinite(block[k])) return true;
-  const { area, route } = block;
-  if (isObj(area)) {
+  if (area) {
+    if (nonFinite(area.radii)) return true;
     const radii = area.radii;
-    if (nonFinite(radii)) return true;
     if (Array.isArray(radii)) for (let k = 0; k < radii.length; k++) if (nonFinite(radii[k])) return true;
   }
-  if (isObj(route)) {
+  if (route) {
     for (const k of ROUTE_FIELDS) if (nonFinite(route[k])) return true;
     const points = route.points;
     if (Array.isArray(points)) {
       for (let k = 0; k < points.length; k++) {
         const p = points[k];
-        if (nonFinite(p)) return true;
         if (Array.isArray(p)) for (let c = 0; c < p.length; c++) if (nonFinite(p[c])) return true;
       }
     }
@@ -166,10 +179,15 @@ function namedNonFinite(block) {
 function readBlock(block) {
   // Not an object: the entity is drawn as without the extension.
   if (!isObj(block)) return null;
-  // Unknown keys are carried and ignored: only the named fields are read.
-  const { count, area, route, seed } = block;
-  // A non-finite number in a field the page names: no crowd.
-  if (namedNonFinite(block)) return null;
+  // Unknown keys are carried and ignored: only the named fields are read,
+  // and a named field whose value is null reads as absent.
+  const b = fields(block, BLOCK_FIELDS);
+  const { count, area, route, seed } = b;
+  const areaFields = isObj(area) ? fields(area, AREA_FIELDS) : null;
+  const routeFields = isObj(route) ? fields(route, ROUTE_FIELDS) : null;
+  // A non-finite number as a named field's value, or as an element of
+  // radii or of a point: no crowd.
+  if (namedNonFinite(b, areaFields, routeFields)) return null;
   // No readable count: absent, 0, negative or not an integer.
   if (!Number.isInteger(count) || /** @type {number} */ (count) < 1) return null;
   // Both or neither of area and route.
@@ -178,20 +196,20 @@ function readBlock(block) {
   /** @type {[number, number]|null} */
   let radii = null;
   if (area !== undefined) {
-    if (!isObj(area) || !Array.isArray(area.radii) || area.radii.length !== 2) return null;
-    if (!isNum(area.radii[0]) || !isNum(area.radii[1])) return null;
+    const r = areaFields?.radii;
+    if (!Array.isArray(r) || r.length !== 2 || typeof r[0] !== "number" || typeof r[1] !== "number") return null;
     // A radius below 0 reads as 0.
-    radii = [Math.max(0, area.radii[0]), Math.max(0, area.radii[1])];
+    radii = [Math.max(0, r[0]), Math.max(0, r[1])];
   }
   // A route that is not an object, or a route field of the wrong type: no crowd.
-  const readRouteOrNull = route === undefined ? null : isObj(route) ? readRoute(route) : null;
+  const readRouteOrNull = route === undefined ? null : routeFields ? readRoute(routeFields) : null;
   if (route !== undefined && !readRouteOrNull) return null;
   // A count above 4096 is clamped to it.
   const n = Math.min(/** @type {number} */ (count), MAX_COUNT);
   // A seed that is not an integer in 0..2⁵³−1: no crowd. Absent, 0.
   if (seed !== undefined && !(Number.isInteger(seed) && seed >= 0 && seed <= MAX_SEED)) return null;
   // A facing on a route is ignored; on an area, one it does not list reads as random.
-  const facing = ["random", "inward", "outward"].includes(block.facing) ? block.facing : "random";
+  const facing = ["random", "inward", "outward"].includes(b.facing) ? b.facing : "random";
   return {
     count: n,
     seed: /** @type {number} */ (seed ?? 0),
@@ -199,9 +217,9 @@ function readBlock(block) {
     route: readRouteOrNull,
     facing,
     // An activity, follows_ground or ground_offset of the wrong type reads as absent.
-    activity: typeof block.activity === "string" ? block.activity : null,
-    follows_ground: block.follows_ground === true,
-    ground_offset: isNum(block.ground_offset) ? block.ground_offset : 0,
+    activity: typeof b.activity === "string" ? b.activity : null,
+    follows_ground: b.follows_ground === true,
+    ground_offset: isNum(b.ground_offset) ? b.ground_offset : 0,
   };
 }
 
@@ -209,8 +227,8 @@ function readBlock(block) {
  * The route's fields, or `null` for no crowd: a field of the wrong type
  * (a `points` that is not a list of `[x, y, z]`, a `closed` that is not
  * a boolean, a `width` or a `speed` that is not a number). An absent
- * field is its default; a width below 0 reads as 0.
- * @param {Record<string, any>} route
+ * field, or one that is `null`, is its default; a width below 0 reads as 0.
+ * @param {Record<string, any>} route the route's named fields, `null` already read as absent
  * @returns {{points: Vec3[], closed: boolean, width: number, speed: number}|null}
  */
 function readRoute(route) {
@@ -253,8 +271,9 @@ function areaMembers(n, [rx, rz], facing, u) {
  * Members on a route at `t`.
  * @param {number} n @param {{points: Vec3[], closed: boolean, width: number, speed: number}} route
  * @param {number[]} u @param {number} t
- * @returns {{position: Vec3, yaw: number}[]|null} `null` for a route
- *   whose length is not finite, or a member whose arc length is not
+ * @returns {{position: Vec3, yaw: number}[]|null} `null` where a
+ *   member's arc length, after the fold, or its position does not come
+ *   out as a finite number (a route whose length is not finite included)
  */
 function routeMembers(n, { points, closed, width, speed }, u, t) {
   /** @type {[Vec3, Vec3][]} */
@@ -264,9 +283,7 @@ function routeMembers(n, { points, closed, width, speed }, u, t) {
   const lengths = segs.map(([a, b]) => Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]));
   let L = 0;
   for (const l of lengths) L += l;
-  // A route whose length is not finite (finite points far enough apart
-  // that a segment's length overflows): no crowd.
-  if (!Number.isFinite(L)) return null;
+  // A route of fewer than two points or of no length does not read t.
   if (points.length < 2 || !(L > 1e-9)) {
     /** @type {Vec3} */
     const at = points.length ? points[0] : [0, 0, 0];
@@ -287,10 +304,15 @@ function routeMembers(n, { points, closed, width, speed }, u, t) {
   const out = [];
   for (let i = 0; i < n; i++) {
     let s = (L * (i + u[0])) / n + speed * t;
-    // An arc length that is not finite (a speed × t that overflows, or a
-    // t that is not finite): no pose, so no crowd.
-    if (!Number.isFinite(s)) return null;
     s -= L * Math.floor(s / L);
+    // An arc length that does not come out finite, before the fold or in
+    // it (a length, a speed × t or an L × (i + u₀) that overflows, a t
+    // that is not finite, an s / L that overflows): no crowd at t.
+    if (!Number.isFinite(s)) return null;
+    // A finite result that rounding leaves outside [0, L) is taken as 0
+    // (written so that it would take a NaN too, which the check above
+    // has already refused).
+    if (!(s >= 0 && s < L)) s = 0;
     // The first segment whose cumulative end exceeds s, the last if none does.
     let k = segs.length - 1, start = L - lengths[k];
     for (let j = 0, cum = 0; j < segs.length; j++) {
@@ -302,14 +324,16 @@ function routeMembers(n, { points, closed, width, speed }, u, t) {
     const psi = segYaw[k];
     const off = (u[i + 1] - 0.5) * width;
     const r = psi / DEG;
-    out.push({
-      position: /** @type {Vec3} */ ([
-        a[0] + f * (b[0] - a[0]) + off * Math.cos(r),
-        a[1] + f * (b[1] - a[1]),
-        a[2] + f * (b[2] - a[2]) - off * Math.sin(r),
-      ]),
-      yaw: speed < 0 ? psi + 180 : psi,
-    });
+    /** @type {Vec3} */
+    const position = [
+      a[0] + f * (b[0] - a[0]) + off * Math.cos(r),
+      a[1] + f * (b[1] - a[1]),
+      a[2] + f * (b[2] - a[2]) - off * Math.sin(r),
+    ];
+    // A position that does not come out finite (coordinates and a width
+    // too large): no crowd at t.
+    if (!Number.isFinite(position[0]) || !Number.isFinite(position[1]) || !Number.isFinite(position[2])) return null;
+    out.push({ position, yaw: speed < 0 ? psi + 180 : psi });
   }
   return out;
 }
@@ -330,11 +354,16 @@ function routeMembers(n, { points, closed, width, speed }, u, t) {
  * carries an `ext-npc` block is posed by its walk, which this package
  * does not evaluate: its members' `origin` is `null` there.
  *
- * `t` is read only on a route, and must be finite: a route member's arc
- * length `L × (i + u₀) / count + speed × t` that is not finite — a
- * non-finite `t`, or a `speed × t` that overflows — gives `null`, as a
- * route whose length is not finite does. No member is returned with a
- * position or a yaw that is not finite.
+ * Where a route's length, or a member's arc length (before or after the
+ * fold) or position, does not come out as a finite number, the formulas
+ * evaluated as written in double precision, it returns `null`, no crowd
+ * at that `t`: for example a `t` that is not finite, a `speed × t` or an
+ * `L × (i + u₀)` that overflows, an `s / L` that overflows in the fold,
+ * or coordinates and a width so large that a position overflows. No
+ * member is returned with a position or a yaw that is not finite. `t`
+ * is read only on a route of two points or more and of a length above
+ * 1e-9 m: an area, and a route of fewer than two points or of no length,
+ * give the same members at every `t`.
  *
  * @param {World} world a manifest or a fold state
  * @param {WorldEntity|number} entity the crowd entity, or its id in `world`
@@ -356,9 +385,6 @@ export function crowdAt(world, entity, t, frame) {
     ? areaMembers(read.count, read.radii, read.facing, u)
     : routeMembers(read.count, /** @type {any} */ (read.route), u, t);
   if (!poses) return null;
-  for (const { position: p, yaw } of poses) {
-    if (!Number.isFinite(p[0]) || !Number.isFinite(p[1]) || !Number.isFinite(p[2]) || !Number.isFinite(yaw)) return null;
-  }
   // A reader that knows ext-npc reads a non-object block as no character.
   const walked = isObj(/** @type {any} */ (def)["ext-npc"]);
   const m = frame && !walked && frame.length === 16 ? frame : null;

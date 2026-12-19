@@ -166,7 +166,8 @@ and 2 m, at least 1.007366 m.
 route also `Pₘ₋₁ → P₀`; `L` is the sum of their lengths in three
 dimensions, so a vertical segment has a length. Member `i`'s arc length
 is `s_i = L × (i + u₀) / count + speed × t`, folded into `[0, L)` by `s
-− L × floor(s / L)`: an open route's member that passes the last point
+− L × floor(s / L)`, a finite result that rounding leaves outside
+`[0, L)` taken as 0: an open route's member that passes the last point
 reappears at the first, and a closed route's comes round. The member
 stands on the first segment whose cumulative end exceeds `s_i`, the last
 if none does, at the matching fraction of it.
@@ -257,8 +258,10 @@ in table order.
 |---|---|
 | `ext-crowd` that is not an object | carries it; the entity is drawn as without the extension |
 | an unknown key | carries it and ignores it |
-| a crowd with no readable `count` (absent, 0, negative or not an integer), both or neither of `area` and `route`, an `area` without `radii` of two finite numbers, or a non-finite number | no crowd: the entity is drawn as a plain entity |
-| a `route` that is not an object; a route field of the wrong type — a `points` that is not a list of `[x, y, z]`, each three numbers, a `closed` that is not a boolean, or a `width` or a `speed` that is not a number; or a route whose length is not a finite number | no crowd, as `ext-npc` treats a walk field of the wrong type; an absent field is its default, and `points` absent or `[]` is a route of fewer than two points ("Route") |
+| a field of the block, of `area` or of `route` whose value is `null` | reads it as absent, as `ext-npc` and the core read it; an element of a list is not a field, so a point that is `null` or holds `null` is a point of the wrong type |
+| a crowd with no readable `count` (absent, 0, negative or not an integer), both or neither of `area` and `route`, an `area` without `radii` of two finite numbers, or a non-finite number as the value of a field this page names or as an element of `radii` or of a point | no crowd: the entity is drawn as a plain entity |
+| a `route` that is not an object; a route field of the wrong type — a `points` that is not a list of `[x, y, z]`, each three numbers, a `closed` that is not a boolean, or a `width` or a `speed` that is not a number | no crowd, as `ext-npc` treats a walk field of the wrong type; an absent field is its default, and `points` absent or `[]` is a route of fewer than two points ("Route") |
+| a route whose length, or a member's arc length (before or after the fold) or position, does not come out as a finite number, the formulas evaluated as written in double precision — coordinates, a width, a speed or a time too large | no crowd at that time |
 | a `count` above 4096 | clamps it to 4096 |
 | a `seed` that is not an integer in 0..2⁵³−1 | no crowd, as `ext-npc` treats its seed |
 | a `facing` on a route | ignores it; a route faces along itself |
@@ -266,6 +269,12 @@ in table order.
 | `ext-crowd` and `ext-npc` on one entity | poses the entity by its walk, and the members ride it |
 | an `activity`, a `follows_ground` or a `ground_offset` of the wrong type | reads it as absent: no activity, `false`, 0 |
 | a radius or a width below 0 | reads it as 0 |
+
+The rows on `null`, on a route of the wrong type, on a value that does
+not come out finite, and on an `activity`, a `follows_ground` or a
+`ground_offset` of the wrong type, like the rounding clause of the fold
+under "Route", are this page's own, written from how `ext-npc` and the
+core read such values.
 
 ## Time, replay and strict determinism
 

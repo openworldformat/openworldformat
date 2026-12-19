@@ -244,11 +244,14 @@ crowdAt(manifest, 30, t, frame).members[i].origin; // world space, from the enti
 
 `crowdAt` returns `null` — no crowd, the entity drawn as a plain
 entity — for a block it cannot read, as the page's "Values a reader
-cannot read" says; it never throws. `t` must be finite: on a route,
-a `t` that is not finite, or a `speed × t` that overflows, leaves a
-member's arc length not finite and gives `null`, as a route whose
-length is not finite does, so no member is returned with a pose that is
-not finite; an area does not read `t`. `frame` is the crowd entity's
+cannot read" says; it never throws. Where a route's length, or a
+member's arc length (before or after the fold) or position, does not
+come out as a finite number in double precision, it returns `null`, no
+crowd at that `t` — for example a `t` that is not finite, a `speed × t`
+that overflows, or coordinates and a width too large — so no member is
+returned with a pose that is not finite. `t` is read only on a route of
+two points or more and of a length above 1e-9 m; an area, and a route
+of fewer than two points or of no length, do not read it. `frame` is the crowd entity's
 posed world transform at the same `t`, sixteen numbers in column-major
 order (a three.js `Matrix4`'s `elements`). The package has no one call
 that returns it: `posedLocal` in `render.js` gives one entity's posed

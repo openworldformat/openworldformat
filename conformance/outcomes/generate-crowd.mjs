@@ -109,6 +109,8 @@ function member(block, i, t) {
   };
   let s = r(r(r(L * r(i + u[0])) / n) + r(speed * r(t)));
   s = r(s - r(L * Math.floor(r(s / L))));
+  // A finite result that rounding leaves outside [0, L) is taken as 0.
+  if (s < 0 || s >= L) s = 0;
   // Every segment's cumulative start and end, 0 and L among them: the
   // boundaries no case may sit on.
   const ends = [0];
