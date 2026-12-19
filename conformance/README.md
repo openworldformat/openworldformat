@@ -24,6 +24,9 @@ the same scene, within the tolerance the format's conventions allow
 | `motion.json` | the motion behaviors' harder cases: a look-at under a turned parent aiming at a moving target listed after it, behaviors composed in array order, an orbit naming both centres (deliberately against the writer rule, to pin the reader), non-Y orbit axes, negative speeds, bounces on a path and on the defaults, paths too short to follow, vertical look-ats, an oriented ping-pong, look-at targets under an aiming turret and in a mutual pair, a bob along a non-unit axis on a turned entity, an orbit about an axis of no length; its outcomes pair with it |
 | `cinematography-motion.json` | `ext-cinematography` cameras under the motion behaviors, which turn their −Z (proposed for the extension's 0.5): aiming at a moving target, on an oriented loop, straight down, and at a target on their own origin; the extension's outcomes pair with it, and a renderer without the extension draws the set |
 | `extension-keys.json` | `ext-*` keys on `meta` (an `ext-game` declaration and an `ext-about` setting), on a creation definition, its part and an entity (an `ext-about` description on each): it pins that every key is carried through a read and the fold ("The fold is total", below). With the `ext-about` cases in `authoring/cases.json`, it is that extension's round-trip test |
+| `atmosphere.json` | the `ext-atmosphere` sketch's world: a sunset sky with both stops, a day from 17:00 running at 60, four keys, a sun in the hour form at latitude 30, and every covered at-rest copy written unrounded; a reader without the extension draws it at 17:00, at rest; its outcomes pair with it |
+| `atmosphere-day.json` | an `ext-atmosphere` equatorial day: a sun at latitude 0, declination 0, illuminance 10 000, no keys, the day from midnight at 60; its outcomes fold the variants (a day held still, a fixed sun, wrapping days, edits to the rate) over it |
+| `atmosphere-keys.json` | `ext-atmosphere` values by hour: a sky with both stops, keys carrying the fog density, the horizon colour and the ambient colour on different hours, no sun; its outcomes pair with it |
 
 `assets/textures/` holds the checker and grid textures `textures.json`
 references. Worlds referencing `assets/` are packages in miniature: the
@@ -77,6 +80,73 @@ file is stale, `--f32` prints the float32 measurement). The Swift
 package runs them (`swift test`), and so does the JS renderer
 (`js/test/motion-outcomes.test.mjs`, ticking its behaviors as the
 viewer's frame loop does); both pass every one.
+
+`outcomes/atmosphere.json`, `outcomes/atmosphere-day.json` and
+`outcomes/atmosphere-keys.json` pair with the three `atmosphere` worlds:
+the hour, the sun and the keyed values of the `ext-atmosphere`
+extension at stated times ([spec/extensions/atmosphere.md](../spec/extensions/atmosphere.md),
+proposed), cases 1 to 10 of its RFC
+([spec/rfcs/environment-state.md](../spec/rfcs/environment-state.md),
+"Conformance"); each assertion names its `case`. A reader without the
+extension draws the worlds at rest and skips the files. The kind is
+one of its own:
+
+| Field | Required | Checks |
+|---|---|---|
+| `time_s` | yes | seconds of folded time from load at which the world is evaluated |
+| `ops` | no | ops folded over the paired world first (below); absent, the world as authored is evaluated |
+| `hour` | no | the hour, `wrap(start_hour + rate × t / 3600)`, compared on the 24-hour circle — the smaller of `d mod 24` and `24 − d mod 24` for a difference `d` — so an expected 0 passes 23.9999999 |
+| `sun.direction` | no | the beam of the driven sun: the way its light travels in world space (+X east, +Y up, −Z north), the negation of the direction toward the sun, a unit vector; compared by the angle between the two directions |
+| `sun.illuminance` | no | the driven sun's brightness in lux after the keys and the horizon step, passing when the absolute difference is at most `intensity_relative` times the expected value's magnitude or `intensity_absolute`, whichever is larger |
+| `sun.color` | no | the driven sun's colour after the keys, component by component |
+| `ambient_intensity` | no | compared as `sun.illuminance` is |
+| `fog_density` | no | absolute difference |
+| `background_color`, `zenith_color`, `horizon_color`, `ambient_color`, `fog_color` | no | the evaluated value (the background is the horizon colour wherever the sky or a key carries one), component by component |
+| `case` | no | the RFC's case number, for the reader; never compared |
+
+An assertion is `{"environment_at": {...}}`. Every field but `time_s` is
+optional, and a field that is absent is not asserted: a sun on the
+horizon step carries its `direction` and no `illuminance`, since no case
+asserts a brightness where float32 and double disagree on the sign of
+`U` (the generator refuses to write one within 1e-3 of the step). The
+file's top-level `tolerance` holds `hour` (hours), `angle_degrees`,
+`intensity_relative`, `intensity_absolute`, `density` and `color` (an
+sRGB component); an assertion may carry its own. Absent, they are 5e-5,
+1e-3, 1e-6, 1e-3, 1e-6 and 1e-4, the page's figures. Expected values are
+computed in double precision.
+
+**`ops`.** The ops are in committed form, as a log holds them: a
+`SetEnvironment` carries the whole environment, a `ModifyEntity` whole
+values for what it replaces (here, the light's whole `ext-atmosphere`
+block). A runner folds them in order with its own fold, as the ops of
+one log entry over the paired world, and evaluates the result at
+`time_s`; an assertion with no `ops` evaluates the world as authored.
+The world the ops leave may hold stale at-rest copies, which a claiming
+reader never reads: the cases that move `start_hour` leave
+`meta.time_of_day` and the light's `direction` and `intensity` as
+authored, on purpose. Ops fold without intake, as a merge does, so they
+can leave what an implementing authority would refuse: case 9's key
+carrying `background_color` beside the horizon stops arrives that way,
+while all three worlds, as written, are ones an implementing authority
+would accept. Case 10 is an assertion at `time_s` 0 whose expected
+values are the sketch world's own copies, so a claiming reader's
+evaluation must equal them.
+
+`outcomes/generate-atmosphere.mjs` writes the three worlds, their
+copies computed from its own evaluation, and the three files, the same
+bytes every run, from an evaluator written from the page's formulas
+that imports nothing from any reference
+(`node conformance/outcomes/generate-atmosphere.mjs`; `--check` fails if
+a file is stale, `--f32` prints the float32 measurement). Rounding the
+fields, the time and every operation to float32, the worst error over
+every assertion is 3.7e-6° of direction, 2.4e-8 of a colour component
+and 3.4e-10 of density, and none in the hour, the illuminances or
+`ambient_intensity`; over a grid of days with |rate × t| ≤ 432 000 the
+hour's worst float32 error is 1.95e-5 h, inside 5e-5. At hour 6 on the
+equator `U` is 6.1e-17 in double and −4.4e-8 in float32. The JS package
+runs them (`js/test/atmosphere-outcomes.test.mjs`, over `environmentAt`)
+and passes every one; the other references fold and validate the worlds
+and evaluate nothing.
 
 `geometry/shapes.json` is the geometry parity fixture
 ([spec/world.md](../spec/world.md), "The geometry of the shapes"): for

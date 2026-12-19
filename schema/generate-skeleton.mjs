@@ -5,16 +5,37 @@
  * definition, read from the normative schemas and from nothing else.
  *
  * The schemas (`world.schema.json`, `state.schema.json`,
- * `extensions/*.schema.json`) are generated from the reference Rust
- * crate and never hand-edited; this script only reads them. A note that
- * reads badly is fixed in the Rust doc comment the schema comes from,
- * never here: nothing in this file names a field, a definition or a
- * variant. The walk stops, naming the keyword and its path, on a schema
- * keyword it does not know and on a description, default or
- * entity-reference marker where the page has no line for it (an array's
- * items, a tuple member, one alternative of a member's union); and,
- * naming the definition and its file, on a name whose anchor GitHub and
- * the site would cut differently.
+ * `extensions/*.schema.json`) are read and never written: this script
+ * only reads them. Some are generated from the reference Rust crate
+ * (`world.schema.json`, `extensions/ext-cinematography.schema.json`),
+ * the others are written by hand. A note that reads badly is fixed where
+ * its schema comes from — the Rust doc comment for a generated schema,
+ * the schema file for a hand-written one — never here: nothing in this
+ * file names a field, a definition or a variant. The walk stops, naming
+ * the keyword and its path, on a schema keyword it does not know and on
+ * a description, default or entity-reference marker where the page has
+ * no line for it (an array's items, a tuple member, one alternative of a
+ * member's union); and, naming the definition and its file, on a name
+ * whose anchor GitHub and the site would cut differently.
+ *
+ * A conditional rule on an object (`dependentRequired`, `allOf`, `if`,
+ * `then`, `else`, `not`, `contains`) is not a shape: it is not walked
+ * for members, and the section lists it under the block, in the
+ * schema's own words. Inside a rule only presence logic is read (those
+ * keywords, `anyOf`, `oneOf`, `required`, `properties`, `items` and
+ * `description`); any other keyword there stops the walk. And every
+ * name a rule mentions must be a member the page shows, where the rule
+ * speaks of it: the rule is read against the object it sits on, a
+ * `properties` entry moves to that member's schema and `items` or
+ * `contains` to an array's items (each through a lone `$ref` and
+ * nullability, as a value is typed), and a name in `required`,
+ * `dependentRequired` or `properties` that is not a member there stops
+ * the walk. It stops too where a name is checked against anything but
+ * one object with members (a union of several forms, a map, a scalar),
+ * and where `items` or `contains` meets anything but an array with
+ * items, so `contains` directly on the object a rule sits on stops. So a
+ * rule can never bring in a member or a value shape the page does not
+ * show.
  *
  *   node schema/generate-skeleton.mjs           # write spec/skeleton.md
  *   node schema/generate-skeleton.mjs --check   # exit 1 if it differs
@@ -38,6 +59,10 @@ const VALUE_KEYWORDS = new Set([
 ]);
 /** Keywords a schema file's root may carry besides those. */
 const ROOT_KEYWORDS = new Set(["$schema", "$defs", "title"]);
+/** Conditional rules an object may carry: listed under its block, never walked for members. */
+const RULE_KEYWORDS = new Set(["dependentRequired", "allOf", "if", "then", "else", "not", "contains"]);
+/** All a rule may hold inside: presence logic only. */
+const RULE_INNER_KEYWORDS = new Set([...RULE_KEYWORDS, "anyOf", "oneOf", "required", "properties", "items", "description"]);
 
 // ---------------------------------------------------------------------------
 // Text
@@ -128,9 +153,37 @@ function checkKeywords(node, ptr, isRoot) {
     throw new SchemaError(`a schema must be an object, at ${ptr}`);
   }
   for (const key of Object.keys(node)) {
-    if (VALUE_KEYWORDS.has(key) || (isRoot && ROOT_KEYWORDS.has(key))) continue;
+    if (VALUE_KEYWORDS.has(key) || RULE_KEYWORDS.has(key) || (isRoot && ROOT_KEYWORDS.has(key))) continue;
     throw new SchemaError(`unknown schema keyword "${key}" at ${ptr}`);
   }
+}
+
+const ruleKeys = (node) => Object.keys(node).filter((k) => RULE_KEYWORDS.has(k));
+
+function checkDependentRequired(v, at) {
+  if (typeof v !== "object" || v === null || Array.isArray(v) ||
+    !Object.values(v).every((d) => Array.isArray(d) && d.every((x) => typeof x === "string"))) {
+    throw new SchemaError(`"dependentRequired" that is not a map of names to lists of names at ${at}`);
+  }
+}
+
+/** `a`, `a` and `b`, `a`, `b` and `c`. */
+function nameList(names) {
+  const q = names.map((n) => `\`${n}\``);
+  return q.length <= 1 ? q.join("") : `${q.slice(0, -1).join(", ")} and ${q[q.length - 1]}`;
+}
+
+/** Every description in a rule's subtree, in document order. */
+function ruleDescriptions(node, out = []) {
+  if (Array.isArray(node)) node.forEach((n) => ruleDescriptions(n, out));
+  else if (node && typeof node === "object") {
+    for (const [k, v] of Object.entries(node)) {
+      if (k === "description") out.push(v);
+      else if (k === "properties") Object.values(v).forEach((n) => ruleDescriptions(n, out));
+      else if (k !== "required" && k !== "dependentRequired") ruleDescriptions(v, out);
+    }
+  }
+  return out;
 }
 
 /** The keywords a member's line shows: on a node the page gives no line of its own, the walk stops. */
@@ -205,9 +258,141 @@ class Renderer {
     this.defs = source.schema.$defs ?? {};
     /** Definitions this section refers to, in order of mention. */
     this.mentions = [];
+    /** The rule lines this section lists under its block. */
+    this.rules = [];
+    /** The pointer of the definition being drawn. */
+    this.base = "";
   }
 
   ptr(p) { return `${this.source.file}#${p}`; }
+
+  /**
+   * A rule's subtree, read against `ctx`, the schema of the value the
+   * rule speaks of: presence logic only, and every name a member of
+   * `ctx`, or the walk stops naming the keyword or the name and its path.
+   * @param {any} node @param {string} p pointer of `node` @param {any} ctx
+   */
+  checkRule(node, p, ctx) {
+    if (typeof node !== "object" || node === null || Array.isArray(node)) {
+      throw new SchemaError(`a rule must be an object, at ${this.ptr(p)}`);
+    }
+    const at = (k) => `${p}/${escapePtr(k)}`;
+    for (const k of Object.keys(node)) {
+      if (!RULE_INNER_KEYWORDS.has(k)) {
+        throw new SchemaError(`schema keyword "${k}" inside a conditional rule at ${this.ptr(at(k))}: a rule states only which members are present`);
+      }
+    }
+    // The members a name may be, at the place the rule speaks of.
+    const members = (name, where) => {
+      const t = this.typed(ctx);
+      const props = t && typeof t === "object" && !t.anyOf && !t.oneOf && t.properties;
+      if (!props || typeof props !== "object" || Array.isArray(props) || !Object.keys(props).length) {
+        throw new SchemaError(`"${name}" in a conditional rule at ${this.ptr(where)} names no member there: the rule speaks of no object with members`);
+      }
+      return props;
+    };
+    const member = (name, where) => {
+      const props = members(name, where);
+      if (!Object.hasOwn(props, name)) {
+        throw new SchemaError(`"${name}" in a conditional rule at ${this.ptr(where)} names no member there`);
+      }
+      return props[name];
+    };
+    const itemsOf = (k, where) => {
+      const t = this.typed(ctx);
+      const items = t && typeof t === "object" && t.items;
+      if (!items || typeof items !== "object" || Array.isArray(items)) {
+        throw new SchemaError(`"${k}" in a conditional rule at ${this.ptr(where)} names no member there: the rule speaks of no array with items`);
+      }
+      return items;
+    };
+    for (const [k, v] of Object.entries(node)) {
+      if (k === "description") {
+        if (typeof v !== "string") throw new SchemaError(`a description that is not a string at ${this.ptr(at(k))}`);
+      } else if (k === "required") {
+        if (!Array.isArray(v) || !v.every((x) => typeof x === "string")) throw new SchemaError(`"required" that is not a list of names at ${this.ptr(at(k))}`);
+        v.forEach((n, i) => member(n, `${at(k)}/${i}`));
+      } else if (k === "dependentRequired") {
+        checkDependentRequired(v, this.ptr(at(k)));
+        for (const [n, deps] of Object.entries(v)) {
+          member(n, `${at(k)}/${escapePtr(n)}`);
+          deps.forEach((d, i) => member(d, `${at(k)}/${escapePtr(n)}/${i}`));
+        }
+      } else if (k === "properties") {
+        if (typeof v !== "object" || v === null || Array.isArray(v)) throw new SchemaError(`"properties" that is not an object at ${this.ptr(at(k))}`);
+        for (const [n, sub] of Object.entries(v)) {
+          const where = `${at(k)}/${escapePtr(n)}`;
+          this.checkRule(sub, where, member(n, where));
+        }
+      } else if (k === "items" || k === "contains") {
+        this.checkRule(v, at(k), itemsOf(k, at(k)));
+      } else if (k === "allOf" || k === "anyOf" || k === "oneOf") {
+        if (!Array.isArray(v)) throw new SchemaError(`"${k}" that is not a list at ${this.ptr(at(k))}`);
+        v.forEach((sub, i) => this.checkRule(sub, `${at(k)}/${i}`, ctx));
+      } else {
+        this.checkRule(v, at(k), ctx);
+      }
+    }
+  }
+
+  /**
+   * The rule lines of one object: a sentence per `dependentRequired`
+   * entry, built from the names, and for every other rule the first
+   * sentence of each description in it, or a line that says it is not
+   * shown. A rule below the definition's own object names the member it
+   * sits on.
+   */
+  collectRules(node, p) {
+    const keys = ruleKeys(node);
+    if (!keys.length) return;
+    const where = this.memberPath(p);
+    const on = where ? `On \`${where}\`: ` : "";
+    const schemaLink = `[\`${path.basename(this.source.file)}\`](../schema/${this.source.file})`;
+    // Every rule is read against the object it sits on, from the object's own pointer.
+    this.checkRule(Object.fromEntries(keys.map((k) => [k, node[k]])), p, node);
+    const fromDescriptions = (rule) => {
+      const sentences = ruleDescriptions(rule).map(firstSentence).filter(Boolean);
+      if (!sentences.length) return [`${on}a conditional rule this page does not show; see ${schemaLink}.`];
+      return sentences.map((t) => `${on}${prose(t)}`);
+    };
+    let ifDone = false;
+    for (const k of keys) {
+      if (k === "dependentRequired") {
+        for (const [name, deps] of Object.entries(node[k])) {
+          if (deps.length) this.rules.push(`${on}\`${name}\` needs ${nameList(deps)}.`);
+        }
+      } else if (k === "allOf") {
+        node[k].forEach((rule) => this.rules.push(...fromDescriptions(rule)));
+      } else if (k === "if" || k === "then" || k === "else") {
+        // One rule: the condition and its branches together.
+        if (ifDone) continue;
+        ifDone = true;
+        const rule = {};
+        for (const b of ["if", "then", "else"]) {
+          if (node[b] !== undefined) rule[b] = node[b];
+        }
+        const sentences = ruleDescriptions(rule).map(firstSentence).filter(Boolean);
+        if (!sentences.length) this.rules.push(`${on}a conditional rule this page does not show; see ${schemaLink}.`);
+        else this.rules.push(...sentences.map((t) => `${on}${prose(t)}`));
+      } else {
+        this.rules.push(...fromDescriptions(node[k]));
+      }
+    }
+  }
+
+  /** `keys[].hour`: the member a pointer below the definition names; "" at the definition. */
+  memberPath(p) {
+    const rest = p.slice(this.base.length).split("/").filter(Boolean);
+    const out = [];
+    for (let i = 0; i < rest.length; i++) {
+      const seg = rest[i];
+      if (seg === "properties" && i + 1 < rest.length) out.push(rest[++i].replace(/~1/g, "/").replace(/~0/g, "~"));
+      else if (seg === "items") out.push("[]");
+      else if (seg === "additionalProperties") out.push("<key>");
+      else if ((seg === "anyOf" || seg === "oneOf") && i + 1 < rest.length) out.push(`(form ${Number(rest[++i]) + 1})`);
+    }
+    return out.join(".").replace(/\.\[\]/g, "[]").replace(/\.\(/g, " (");
+  }
 
   /** The node that types a value: through a lone `$ref` and nullability. */
   typed(node) {
@@ -239,6 +424,11 @@ class Renderer {
    */
   value(node, p, indent, isRoot = false, isAlternative = false) {
     checkKeywords(node, this.ptr(p), isRoot);
+    const rules = ruleKeys(node);
+    if (rules.length && (node.anyOf !== undefined || node.oneOf !== undefined || node.$ref !== undefined ||
+      node.properties === undefined || (node.type !== undefined && node.type !== "object"))) {
+      throw new SchemaError(`schema keyword "${rules[0]}" at ${this.ptr(p)}: a conditional rule sits only on an object with members`);
+    }
     const union = node.anyOf ?? node.oneOf;
     if (union !== undefined) {
       const kw = node.anyOf !== undefined ? "anyOf" : "oneOf";
@@ -351,6 +541,7 @@ class Renderer {
   }
 
   object(node, p, indent, nullable, isAlternative) {
+    this.collectRules(node, p);
     const notes = boundNotes(node);
     const props = Object.entries(node.properties ?? {});
     // A closed object refuses members it does not name. A one-member
@@ -465,9 +656,11 @@ function readingOrder(source) {
   const defs = source.schema.$defs ?? {};
   const visited = new Set();
   const order = [];
+  let rules = false;
   const mentionsOf = (node, p, isRoot) => {
     const r = new Renderer(source);
     definitionBlock(r, node, p, isRoot);
+    if (r.rules.length) rules = true;
     return r.mentions;
   };
   const visit = (name) => {
@@ -485,7 +678,7 @@ function readingOrder(source) {
   }
   for (const name of Object.keys(defs)) if (!referenced.has(name)) visit(name);
   for (const name of Object.keys(defs)) visit(name);
-  return { root, order };
+  return { root, order, rules };
 }
 
 /** A file's root is a section of its own when it describes a value. */
@@ -509,6 +702,7 @@ function section(source, name, node, p, level, isRoot, anchors) {
   if (sentence) out.push(prose(sentence), "");
   const block = definitionBlock(r, node, p, isRoot);
   out.push("```jsonc", ...block, "```", "");
+  if (r.rules.length) out.push("Rules among its members:", "", ...r.rules.map((l) => `- ${l}`), "");
   if (r.mentions.length) {
     const links = r.mentions.map((m) => `[${m}](#${anchors.get(`${source.file}\0${m}`)})`);
     out.push(`Refers to ${links.join(", ")}.`, "");
@@ -522,10 +716,13 @@ function headingOf(source, name) {
 
 function definitionBlock(r, node, p, isRoot) {
   checkKeywords(node, r.ptr(p), isRoot);
+  r.base = p;
   const union = node.anyOf ?? node.oneOf;
   const real = union ? union.filter((a) => !isNull(a)) : [];
   if (union && real.length > 1) {
     const kw = node.anyOf !== undefined ? "anyOf" : "oneOf";
+    const rules = ruleKeys(node);
+    if (rules.length) throw new SchemaError(`schema keyword "${rules[0]}" at ${r.ptr(p)}: a conditional rule sits only on an object with members`);
     for (const k of ["type", "properties", "items", "$ref", "enum", "const", "additionalProperties", "prefixItems"]) {
       if (node[k] !== undefined) throw new SchemaError(`"${kw}" beside "${k}" at ${r.ptr(p)}`);
     }
@@ -687,6 +884,14 @@ export function renderPage({ world, state, extensions }) {
     "the form its JSON takes. An object written with its one member on",
     "the opening line (`{ \"Sphere\": {`) holds that member; `optional`",
     "marks one that need not be there.",
+    ...(plans.some((pl) => pl.rules) ? [
+      "",
+      "\"Rules among its members\", under a block, lists what the schema",
+      "asks of the members together: \"`a` needs `b`\" for a member that",
+      "needs another, and for any other rule the first sentence of each",
+      "description in it, or a line that names the rule as not shown and",
+      "links its schema.",
+    ] : []),
     "",
     "## Outline",
     "",

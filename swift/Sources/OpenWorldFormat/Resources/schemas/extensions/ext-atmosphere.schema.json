@@ -1,0 +1,197 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "ExtAtmosphere",
+  "description": "The ext-atmosphere extension, version 0.1 (experimental): the sky's label and colours, the hour and how it moves, values by hour, and a sun that can follow the hour. Everything rides under the namespaced 'ext-atmosphere' key: on the environment (sky, time_of_day, keys) and on one directional light entity (sun). The core schema leaves room for the key (unknown fields are allowed and must-ignored); this schema pins the extension's own shape. The block wins: a reader that claims the extension evaluates it and never reads the core at-rest copies (spec/extensions/atmosphere.md, 'The at-rest copies'). Rules a JSON Schema cannot hold — keys strictly increasing by hour, an hour-form sun with no time_of_day block, one sun per world, a sun block only on a directional light, the copies — are the page's. Spec: spec/extensions/atmosphere.md.",
+  "type": "object",
+  "$defs": {
+    "Color": {
+      "description": "sRGB-encoded RGBA, four components in 0..=1, as the core's colours. Keyed colours interpolate in these stored numbers, not in linear light.",
+      "type": "array",
+      "items": { "type": "number", "minimum": 0, "maximum": 1 },
+      "minItems": 4,
+      "maxItems": 4
+    },
+    "Degrees90": {
+      "type": "number",
+      "minimum": -90,
+      "maximum": 90
+    },
+    "Sky": {
+      "description": "The sky's label and its two stops, both optional and keyable. Where the sky or a key carries horizon_color, the core background_color is only its copy.",
+      "type": "object",
+      "properties": {
+        "preset": {
+          "description": "The name of the tool choice that produced these values, free text. A reader MUST NOT derive any value from it; a writer that changes a value its preset set SHOULD remove the label or write 'custom'.",
+          "type": "string"
+        },
+        "zenith_color": {
+          "description": "The sky's upper stop. Absent, a gradient viewer reads it as the horizon stop.",
+          "$ref": "#/$defs/Color"
+        },
+        "horizon_color": {
+          "description": "The sky's lower stop. Absent, a gradient viewer reads it as the background.",
+          "$ref": "#/$defs/Color"
+        }
+      },
+      "additionalProperties": false
+    },
+    "TimeOfDay": {
+      "description": "The time_of_day block: hour(t) = wrap(start_hour + rate * t / 3600), t the seconds of folded time since load, wrap(x) = x - 24 * floor(x / 24) with a result of 24 read as 0. An absent block reads as start 12, rate 0.",
+      "type": "object",
+      "properties": {
+        "start_hour": {
+          "description": "The hour at t = 0, in 0..=24; 24 reads as 0. Writers MUST write it; absent reads as 12.",
+          "type": "number",
+          "minimum": 0,
+          "maximum": 24,
+          "default": 12
+        },
+        "rate": {
+          "description": "Hours of the day per hour of folded time: 0 stands still, 1 is real time, 60 is a 24-minute day, negative runs backwards.",
+          "type": "number",
+          "default": 0
+        }
+      },
+      "required": ["start_hour"],
+      "additionalProperties": false
+    },
+    "Key": {
+      "description": "Values at one hour. Per field, the keys that carry it interpolate linearly round the 24-hour circle; one key gives a constant; a field no key carries keeps its block or core value.",
+      "type": "object",
+      "properties": {
+        "hour": {
+          "description": "The hour the key's values hold at, in 0..24 (24 excluded). Keys are strictly increasing by hour.",
+          "type": "number",
+          "minimum": 0,
+          "exclusiveMaximum": 24
+        },
+        "background_color": {
+          "description": "Keys the core background_color; refused while the sky or a key carries horizon_color.",
+          "$ref": "#/$defs/Color"
+        },
+        "zenith_color": { "description": "Keys the sky's upper stop.", "$ref": "#/$defs/Color" },
+        "horizon_color": { "description": "Keys the sky's lower stop.", "$ref": "#/$defs/Color" },
+        "ambient_color": { "description": "Keys the core ambient_color.", "$ref": "#/$defs/Color" },
+        "ambient_intensity": {
+          "description": "Keys the core ambient_intensity, in its units.",
+          "type": "number"
+        },
+        "fog_color": { "description": "Keys the core fog_color.", "$ref": "#/$defs/Color" },
+        "fog_density": {
+          "description": "Keys the core fog_density, in its meaning.",
+          "type": "number"
+        },
+        "sun_illuminance": {
+          "description": "Replaces the sun block's illuminance by hour; lux, 0 or more.",
+          "type": "number",
+          "minimum": 0
+        },
+        "sun_color": { "description": "Replaces the sun block's color by hour.", "$ref": "#/$defs/Color" }
+      },
+      "required": ["hour"],
+      "additionalProperties": false
+    },
+    "Environment": {
+      "description": "The environment's ext-atmosphere block.",
+      "type": "object",
+      "properties": {
+        "sky": { "$ref": "#/$defs/Sky" },
+        "time_of_day": { "$ref": "#/$defs/TimeOfDay" },
+        "keys": {
+          "description": "Values by hour, strictly increasing by hour (which this schema cannot check).",
+          "type": "array",
+          "items": { "$ref": "#/$defs/Key" }
+        }
+      },
+      "additionalProperties": false,
+      "dependentRequired": { "keys": ["time_of_day"] },
+      "allOf": [
+        {
+          "description": "With a horizon_color on the sky, no key carries background_color.",
+          "if": {
+            "properties": { "sky": { "required": ["horizon_color"] } },
+            "required": ["sky"]
+          },
+          "then": {
+            "properties": { "keys": { "items": { "not": { "required": ["background_color"] } } } }
+          }
+        },
+        {
+          "description": "With a horizon_color on any key, no key carries background_color.",
+          "if": {
+            "properties": { "keys": { "contains": { "required": ["horizon_color"] } } },
+            "required": ["keys"]
+          },
+          "then": {
+            "properties": { "keys": { "items": { "not": { "required": ["background_color"] } } } }
+          }
+        }
+      ]
+    },
+    "Sun": {
+      "description": "The sun block, on a directional light. A block carrying altitude_deg or azimuth_deg is the fixed form; any other is the hour form. The direction toward the sun is (E, U, -N) in world space (+X east, +Y up, -Z north); the light shines along its negation. Fixed: E = cos(alt) sin(az), N = cos(alt) cos(az), U = sin(alt). Hour: h = 15 deg * (hour - 12), E = -cos(dec) sin(h), N = cos(lat) sin(dec) - sin(lat) cos(dec) cos(h), U = sin(lat) sin(dec) + cos(lat) cos(dec) cos(h). The brightness is illuminance, then a keyed sun_illuminance, then 0 while U <= 0.",
+      "type": "object",
+      "properties": {
+        "illuminance": {
+          "description": "The sun's brightness, lux, 0 or more. Required: a block without it is skipped.",
+          "type": "number",
+          "minimum": 0
+        },
+        "color": {
+          "description": "The sun's colour; absent, the light's own colour stands.",
+          "$ref": "#/$defs/Color"
+        },
+        "altitude_deg": {
+          "description": "Fixed form: degrees above the horizon, in -90..=90.",
+          "$ref": "#/$defs/Degrees90"
+        },
+        "azimuth_deg": {
+          "description": "Fixed form: degrees clockwise from north seen from above.",
+          "type": "number"
+        },
+        "latitude_deg": {
+          "description": "Hour form: degrees, north positive, in -90..=90. Writers MUST write it; absent reads as 0. Never read from ext-h3.",
+          "$ref": "#/$defs/Degrees90",
+          "default": 0
+        },
+        "declination_deg": {
+          "description": "Hour form: the sun's angle north of the sky's equator, degrees in -90..=90; 0 at an equinox.",
+          "$ref": "#/$defs/Degrees90",
+          "default": 0
+        }
+      },
+      "required": ["illuminance"],
+      "additionalProperties": false,
+      "if": {
+        "anyOf": [{ "required": ["altitude_deg"] }, { "required": ["azimuth_deg"] }]
+      },
+      "then": {
+        "description": "The fixed form: both angles, and neither of the hour form's fields.",
+        "required": ["altitude_deg", "azimuth_deg"],
+        "not": {
+          "anyOf": [{ "required": ["latitude_deg"] }, { "required": ["declination_deg"] }]
+        }
+      },
+      "else": {
+        "description": "The hour form: latitude_deg is required.",
+        "required": ["latitude_deg"]
+      }
+    },
+    "LightBlock": {
+      "description": "A light entity's ext-atmosphere block.",
+      "type": "object",
+      "properties": {
+        "sun": { "$ref": "#/$defs/Sun" }
+      },
+      "additionalProperties": false
+    },
+    "EntityBlock": {
+      "description": "What an entity carries under 'ext-atmosphere': the sun block, on a directional light only.",
+      "$ref": "#/$defs/LightBlock"
+    },
+    "EnvironmentBlock": {
+      "description": "What the environment carries under 'ext-atmosphere'.",
+      "$ref": "#/$defs/Environment"
+    }
+  }
+}
