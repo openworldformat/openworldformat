@@ -1,7 +1,10 @@
 # RFC: Environment state — sky, sun, time of day, clouds and weather
 
-**Status:** proposed (2026-12-05), its decisions taken on 2026-12-05.
-This note states the problem, the alternatives and the cost, per
+**Status:** proposed (2026-12-05), its decisions taken on 2026-12-05;
+entered the registry as the proposed extension `ext-atmosphere`,
+version 0.1, and is now experimental. The normative text is
+[`spec/extensions/atmosphere.md`](../extensions/atmosphere.md); this
+note states the problem, the alternatives and the cost, per
 [CONTRIBUTING](../../CONTRIBUTING.md). The maintainer decided the 24
 points of version 0.1 under "The decisions" on 2026-12-05, each as
 recommended, and recorded the five for version 0.2 (decisions 25 to 29)
@@ -9,9 +12,12 @@ as the shape to take when 0.2 enters, not as decided. Every choice is
 numbered, with its options and why, and what the decision turns down;
 the alternatives and their costs stay below as the record. Statements
 that follow from the format or from a decision are kept apart, under
-"What follows". Nothing is normative yet: the schema, the references,
-the spec pages and the registry are unchanged until the landing
-condition below is met, and the status stays "proposed" until then.
+"What follows". Both stages of the landing condition below are done:
+the extension entered the registry as proposed, version 0.1, with its
+page and its schema, and the five references admit the name and carry
+both blocks; it is experimental with the second — the JS package's
+evaluator and implementing authority, the conformance machinery and
+cases 1 to 12. Case 13 waits on the lights question (decision 24).
 
 ## The problem
 

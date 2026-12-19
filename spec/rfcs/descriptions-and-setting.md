@@ -1,7 +1,9 @@
 # RFC: A description on an entity, and the world's setting as data
 
-**Status:** proposed (2026-12-04), its decisions taken on 2026-12-04.
-This note states the problem, the alternatives and the cost, per
+**Status:** proposed (2026-12-04), its decisions taken on 2026-12-04;
+landed as the experimental extension `ext-about`, version 0.1. The normative
+text is [`spec/extensions/about.md`](../extensions/about.md); this note
+states the problem, the alternatives and the cost, per
 [CONTRIBUTING](../../CONTRIBUTING.md). The maintainer decided all nine
 points under "The alternatives (decisions)" on 2026-12-04: eight as
 recommended, and decision 4 — a description on a whole creation — now,
@@ -9,10 +11,12 @@ as an `ext-about` key, where the draft had recommended deferring it. The
 follow-up question under decision 4 was decided the same day: the first
 schema pull request gives both `meta` and creation definitions their
 `extra` map. The alternatives and their costs stay below as the record,
-and nothing is left open. Nothing is normative yet: the
-schema, the references and the spec pages are unchanged until the
-landing condition below is met, and the status stays "proposed" until
-then.
+and nothing is left open. Both steps of the landing condition below are
+done: `meta` and creation definitions carry `ext-*` keys in every
+reference, and the extension is in the registry as experimental with
+its page, a validator in each of the five references and its round-trip
+test. It leaves experimental when two implementers sign off and a
+producer ships a package using it.
 
 In short: one extension, `ext-about`, carries a plain-text description
 on an entity and on a creation definition, and the world's setting —
