@@ -12,6 +12,7 @@ final class ConformanceTests: XCTestCase {
         "atmosphere-day": 2,
         "atmosphere-keys": 2,
         "behaviors": 18,
+        "crowd": 10,
         "extension-keys": 3,
         "h3": 6,
         "hierarchy_rotations": 9,

@@ -1,0 +1,68 @@
+// The ext-crowd outcomes (spec/extensions/crowd.md, version 0.1):
+// conformance/outcomes/crowd.json, run against `crowdAt`. Each assertion's
+// `ops` are folded with this package's own fold, as the ops of one entry
+// over the paired world; the crowd entity's posed world transform comes
+// from the renderer's pose code (posed-frame.mjs). Every assertion must
+// hold, within the file's tolerance (conformance/README.md, "crowd_member").
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { parseManifest, foldLog } from "../src/index.js";
+import { crowdAt } from "../src/crowd.js";
+import { posedFrame } from "./posed-frame.mjs";
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
+const read = (/** @type {string} */ p) => readFileSync(path.join(root, p), "utf8");
+
+const DEFAULTS = { length: 1e-4, angle_degrees: 1e-3 };
+const FIELDS = new Set(["case", "entity", "member", "time_s", "ops", "tolerance",
+  "position", "yaw_degrees", "origin", "first_draw", "member_draw"]);
+
+/** The difference of two yaws on the circle, in degrees. */
+const yawOff = (/** @type {number} */ a, /** @type {number} */ b) => {
+  const d = Math.abs(a - b) % 360;
+  return Math.min(d, 360 - d);
+};
+const largest = (/** @type {number[]} */ a, /** @type {number[]} */ b) =>
+  Math.max(...b.map((x, i) => Math.abs(a[i] - x)));
+
+/**
+ * Every failure of one outcome file, as lines naming the case.
+ * @param {any} outcomes the parsed file
+ * @returns {string[]}
+ */
+function crowdFailures(outcomes) {
+  const world = parseManifest(read(outcomes.world));
+  const failures = [];
+  for (const [n, assertion] of outcomes.expect.entries()) {
+    const [[kind, body]] = Object.entries(assertion);
+    const at = `#${n} ${body.case ?? ""}: ${body.entity} member ${body.member} at ${body.time_s}`;
+    if (kind !== "crowd_member") { failures.push(`${at}: unknown kind ${kind}`); continue; }
+    const unknown = Object.keys(body).filter((k) => !FIELDS.has(k));
+    if (unknown.length) { failures.push(`${at}: fields the kind does not define: ${unknown.join(", ")}`); continue; }
+    const tol = { ...DEFAULTS, ...outcomes.tolerance, ...body.tolerance };
+    const state = foldLog(world, body.ops ? [{ revision: 1, ops: body.ops }] : []);
+    const entity = state.entities.find((e) => e.name === body.entity);
+    if (!entity) { failures.push(`${at}: no entity`); continue; }
+    const frame = body.origin ? posedFrame(state, entity.id, body.time_s) : undefined;
+    const got = crowdAt(state, entity, body.time_s, frame);
+    const m = got?.members[body.member];
+    if (!got || !m) { failures.push(`${at}: no such member`); continue; }
+    if (body.position && !(largest(m.position, body.position) <= tol.length)) failures.push(`${at}: position ${JSON.stringify(m.position)}`);
+    if (body.yaw_degrees !== undefined && !(yawOff(m.yaw, body.yaw_degrees) <= tol.angle_degrees)) failures.push(`${at}: yaw ${m.yaw}`);
+    if (body.origin && !(m.origin && largest(m.origin, body.origin) <= tol.length)) failures.push(`${at}: origin ${JSON.stringify(m.origin)}`);
+    if (body.first_draw !== undefined && got.draws[0] !== body.first_draw) failures.push(`${at}: first draw ${got.draws[0]}`);
+    if (body.member_draw !== undefined && got.draws[body.member + 1] !== body.member_draw) {
+      failures.push(`${at}: member draw ${got.draws[body.member + 1]}`);
+    }
+  }
+  return failures;
+}
+
+test("conformance/outcomes/crowd.json: crowdAt meets every assertion", () => {
+  const outcomes = JSON.parse(read("conformance/outcomes/crowd.json"));
+  const failures = crowdFailures(outcomes);
+  assert.deepEqual(failures, [], `${failures.length} failures in ${outcomes.expect.length} assertions:\n${failures.join("\n")}`);
+});
