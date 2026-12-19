@@ -2,8 +2,8 @@
 
 **Status: proposed.** This page reserves the name and states the shape;
 [`schema/extensions/ext-atmosphere.schema.json`](../../schema/extensions/ext-atmosphere.schema.json)
-pins the fields. No reference evaluates the hour, the sun or the keys
-yet and no conformance case pins them; the extension becomes
+pins the fields. The JS reference package evaluates the hour, the sun
+and the keys; no conformance case pins them yet; the extension becomes
 experimental with a reference evaluator, an implementing authority for
 the authoring cases, and the conformance machinery and cases 1 to 12
 of its RFC, and leaves experimental when two implementers sign off and a
@@ -501,10 +501,11 @@ the extension to become experimental.
 
 ## Reference implementations
 
-None yet. Nothing in the references evaluates the block: the five
-admit the name in strict mode and carry both blocks through the fold
-untouched; none evaluates the hour, the sun or the keys, and none reads
-the block strictly or warns about a copy.
+The JS package's `openworldformat/atmosphere` evaluates the block:
+`environmentAt` gives the hour, the sun and the keyed values at a time
+`t`. No conformance case pins it yet. The five references admit the
+name in strict mode and carry both blocks through the fold untouched;
+none reads the block strictly or warns about a copy.
 
 ## The path to core
 
