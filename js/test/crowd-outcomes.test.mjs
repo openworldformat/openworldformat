@@ -32,7 +32,8 @@ const largest = (/** @type {number[]} */ a, /** @type {number[]} */ b) =>
 const isVec3 = (/** @type {unknown} */ v) =>
   Array.isArray(v) && v.length === 3 && v.every((x) => typeof x === "number" && Number.isFinite(x));
 const isNum = (/** @type {unknown} */ v) => typeof v === "number" && Number.isFinite(v);
-/** A tolerance: an object holding only `length` and `angle_degrees`, each a finite number of 0 or more. */
+/** A tolerance: an object holding no key but `length` and `angle_degrees`, each a finite number of 0 or more
+ *  where present; an absent one takes the default. */
 const isTolerance = (/** @type {any} */ v) =>
   v !== null && typeof v === "object" && !Array.isArray(v)
   && Object.keys(v).every((k) => (k === "length" || k === "angle_degrees") && isNum(v[k]) && v[k] >= 0);
@@ -73,10 +74,18 @@ function crowdFailures(outcomes) {
     if ("tolerance" in body && !isTolerance(body.tolerance)) bad.push("tolerance");
     if (bad.length) { failures.push(`${at}: missing or malformed: ${bad.join(", ")}`); continue; }
     const tol = { ...DEFAULTS, ...outcomes.tolerance, ...body.tolerance };
-    const state = foldLog(world, body.ops ? [{ revision: 1, ops: body.ops }] : []);
-    // Ops that leave the world as authored never applied (a misspelt kind,
-    // an op the fold does not classify as an edit): the variant is not tested.
-    if (body.ops && isDeepStrictEqual(state, authored)) { failures.push(`${at}: its ops leave the world as authored`); continue; }
+    // Each op must change the folded world: one that does not never applied
+    // (a misspelt kind, an entry that is not an op), and its variant would
+    // go untested wherever the expected values equal the authored crowd's.
+    let state = authored;
+    const idle = [];
+    for (const [k] of (body.ops ?? []).entries()) {
+      const next = foldLog(world, [{ revision: 1, ops: body.ops.slice(0, k + 1) }]);
+      // The fold's count of applied edits is not the world.
+      if (isDeepStrictEqual({ ...next, appliedEdits: 0 }, { ...state, appliedEdits: 0 })) idle.push(k);
+      state = next;
+    }
+    if (idle.length) { failures.push(`${at}: op ${idle.join(", ")} leaves the folded world unchanged`); continue; }
     const entity = state.entities.find((e) => e.name === body.entity);
     if (!entity) { failures.push(`${at}: no entity`); continue; }
     const frame = body.origin !== undefined ? posedFrame(state, entity.id, body.time_s) : undefined;

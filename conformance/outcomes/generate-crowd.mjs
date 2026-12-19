@@ -9,19 +9,23 @@
 //   node conformance/outcomes/generate-crowd.mjs --check  fail if either differs
 //   node conformance/outcomes/generate-crowd.mjs --f32    the worst error a
 //       float32 pipeline makes on every assertion (fields, time and every
-//       operation rounded to float32), against the file's tolerances
+//       operation rounded to float32), against the file's tolerances, and
+//       the large area crowd below
 //
 // Plain Node, no dependencies. The kind crowd_member and its tolerance
-// are defined in conformance/README.md. The generator refuses to write a
-// case that sits where float32 and double can fall on different sides of
-// a rule, four in all: a route member within 1e-3 m of a segment's end,
-// the route's start or its end; a route whose length is within 1e-10 m
-// of the 1e-9 m of a route of no length, on either side; a route segment
-// whose horizontal length is above 0 and below 1e-6 m, near the 1e-12 m
-// below which it borrows a yaw, on a route long enough to read its yaws;
-// and an area member facing inward or
-// outward whose horizontal offset is above 0 and below 1e-6 m, near the
-// 1e-12 m below which it faces as random.
+// are defined in conformance/README.md. Every run, --check included,
+// evaluates every assertion again in float32 and refuses to write, or
+// fails, when one leaves the tolerance; a case whose coordinates float32
+// rounds across a rule is refused there. Before that, four guards on the
+// double-precision values refuse a case that sits near a rule's
+// threshold, where float32 and double can fall on different sides: a
+// route member within 1e-3 m of a segment's end, the route's start or its
+// end; a route whose length is within 1e-10 m of the 1e-9 m of a route of
+// no length, on either side; a route segment whose horizontal length is
+// above 0 and below 1e-6 m, near the 1e-12 m below which it borrows a
+// yaw, on a route long enough to read its yaws; and an area member facing
+// inward or outward whose horizontal offset is above 0 and below 1e-6 m,
+// near the 1e-12 m below which it faces as random.
 //
 // --f32 also prints, for an area crowd of 4096 in a circle of radius 2 m
 // over the seeds SPIRAL_SEEDS names, the range of the first member whose
@@ -75,7 +79,8 @@ const DEG = 180 / Math.PI;
 const sin = (x) => r(Math.sin(x));
 const cos = (x) => r(Math.cos(x));
 const yawOf = (dx, dz) => r(Math.atan2(dx, dz) * DEG);
-const hyp = (...v) => r(Math.hypot(...v));
+/** The core's length (spec/world.md): √(x² + y² + z²), squares that overflow giving an infinite length. */
+const hyp = (...v) => r(Math.sqrt(v.reduce((sum, x) => r(sum + r(x * x)), 0)));
 
 /** The block as a reader reads it (the cases use readable blocks, and the
  *  rows the ops exercise: a count above 4096, an absent seed, a facing on
@@ -115,7 +120,7 @@ function member(block, i, t) {
   for (const l of lens) L = r(L + l);
   // Each segment's horizontal length, against the 1e-12 m below which it borrows a yaw.
   const flats = segs.map(([a, c]) => hyp(c[0] - a[0], c[2] - a[2]));
-  if (pts.length < 2 || !(L > 1e-9)) {
+  if (pts.length < 2 || !(L > 1e-9) || !Number.isFinite(L)) {
     return { position: pts.length ? [...pts[0]] : [0, 0, 0], yaw: 0, d, n, L, flats };
   }
   const own = segs.map(([a, c], k) => (flats[k] > 1e-12 ? yawOf(c[0] - a[0], c[2] - a[2]) : null));
@@ -303,6 +308,8 @@ const CASES = [
     ops: [setBlock('post', { route: { points: [[1, 0, 1], [1, 0, 1]], width: 2, speed: 1 } })] },
   { case: 'a route of no length: 0.5 nm along a horizontal direction, with a width', crowd: 'post', times: [5], members: [0, 2], fields: ['position', 'yaw_degrees'],
     ops: [setBlock('post', { route: { points: [[0, 1, 0], [-3e-10, 1, -4e-10]], width: 2, speed: 1 } })] },
+  { case: 'a route of no length: a segment of [1e200, 0, 0], whose length overflows as the core measures it', crowd: 'post', times: [5], members: [0, 2],
+    fields: ['position', 'yaw_degrees'], ops: [setBlock('post', { route: { points: [[1, 0, 1], [1e200, 0, 1]], width: 2, speed: 1 } })] },
   { case: 'a route of no points: every member at the origin', crowd: 'post', times: [5], members: [1], fields: ['position', 'yaw_degrees'],
     ops: [setBlock('post', { route: { points: [], width: 2, speed: 1 } })] },
   { case: 'a radius below 0 reads as 0', crowd: 'campfire crowd', times: [0], members: [0, 1], fields: ['position', 'yaw_degrees'],
@@ -393,11 +400,13 @@ const COMMENT = 'Outcome assertions for conformance/crowd.json, ext-crowd 0.1 (s
   + 'cannot read" an assertion can pin: a count above 4096, a facing not listed, a facing on a route, a crowd beside '
   + 'ext-npc (position and yaw, no origin asserted), a width below 0, a radius below 0 and an unknown key; by ops, the field '
   + 'table\'s default of an absent seed (0); by ops, the "Route" section\'s rules: a route of no length (two points at '
-  + 'one place, and two points 0.5 nm apart along a horizontal direction other than +Z, with a width), a route of no '
+  + 'one place, two points 0.5 nm apart along a horizontal direction other than +Z, with a width, and a segment of '
+  + '[1e200, 0, 0], whose length overflows as the core measures a length), a route of no '
   + 'points, and a route at speed 0, which stands; by ops, a crowd entity with a behavior of its own, its members\' '
   + 'origins; and a member with no horizontal offset, which faces as random. No route member stands within 1e-3 m of a '
   + 'segment\'s end, no route\'s length is within 1e-10 m of 1e-9 m, no route segment has a horizontal length above 0 '
-  + 'and below 1e-6 m, and no member facing inward or outward has a horizontal offset above 0 and below 1e-6 m. The kind '
+  + 'and below 1e-6 m, no member facing inward or outward has a horizontal offset above 0 and below 1e-6 m, and every '
+  + 'assertion holds within the tolerance in the generator\'s own float32 evaluation. The kind '
   + 'crowd_member, ops and the tolerance are defined in conformance/README.md. Generated by '
   + 'conformance/outcomes/generate-crowd.mjs.';
 
@@ -412,33 +421,37 @@ const outcomeText = () => `{\n  "comment": ${JSON.stringify(COMMENT)},\n  "world
   + `  "expect": [\n${EXPECT.map((a) => `    ${spaced({ crowd_member: a })}`).join(',\n')}\n  ]\n}\n`;
 const worldText = () => `${JSON.stringify(WORLD, null, 2)}\n`;
 
-if (args.has('--f32')) {
-  // Every assertion in float32 against the file's expected values.
-  const yawOff = (a, b) => { const d = Math.abs(a - b) % 360; return Math.min(d, 360 - d); };
-  const worst = { position: [0, ''], yaw_degrees: [0, ''], origin: [0, ''] };
-  for (const c of CASES) {
-    for (const t of c.times) {
-      for (const i of c.members) {
-        const want = assertion(c, t, i);
-        r = Math.fround;
+// Every assertion evaluated again in float32 (fields, time and every
+// operation rounded) against its expected values: the worst error per
+// field, and every assertion that leaves the tolerance.
+const yawOff = (a, b) => { const d = Math.abs(a - b) % 360; return Math.min(d, 360 - d); };
+const worst = { position: [0, ''], yaw_degrees: [0, ''], origin: [0, ''] };
+const outside = [];
+for (const c of CASES) {
+  for (const t of c.times) {
+    for (const i of c.members) {
+      const want = assertion(c, t, i);
+      r = Math.fround;
+      let got;
+      try {
         const world = fold(JSON.parse(worldText()), c.ops);
         const e = byName(world, c.crowd);
         const m = member(e[EXT], i, t);
-        const got = { position: m.position, yaw_degrees: m.yaw, origin: toWorld(world, e, m.position, t) };
-        r = (x) => x;
-        const where = `${c.case}, member ${i} at ${t}`;
-        for (const f of ['position', 'origin']) {
-          if (!want[f]) continue;
-          const off = Math.max(...want[f].map((x, k) => Math.abs(x - got[f][k])));
-          if (off > worst[f][0]) worst[f] = [off, where];
-        }
-        if (want.yaw_degrees !== undefined) {
-          const off = yawOff(want.yaw_degrees, got.yaw_degrees);
-          if (off > worst.yaw_degrees[0]) worst.yaw_degrees = [off, where];
-        }
+        got = { position: m.position, yaw_degrees: m.yaw, origin: toWorld(world, e, m.position, t) };
+      } finally { r = (x) => x; }
+      const where = `${c.case}, member ${i} at ${t}`;
+      for (const f of ['position', 'origin', 'yaw_degrees']) {
+        if (want[f] === undefined) continue;
+        const off = f === 'yaw_degrees' ? yawOff(want[f], got[f]) : Math.max(...want[f].map((x, k) => Math.abs(x - got[f][k])));
+        const tol = f === 'yaw_degrees' ? TOLERANCE.angle_degrees : TOLERANCE.length;
+        if (!(off <= worst[f][0]) || worst[f][1] === '') worst[f] = [off, where];
+        if (!(off <= tol)) outside.push(`${where}: float32 ${f} off by ${off}`);
       }
     }
   }
+}
+
+if (args.has('--f32')) {
   // A large area crowd in float32: count 4096, radius 2 m, these seeds.
   const spiral = { count: 4096, area: { radii: [2, 2] }, facing: 'random' };
   const firsts = [];
@@ -461,14 +474,17 @@ if (args.has('--f32')) {
   console.log(`float32, an area crowd of 4096 at radius 2 m, seeds ${SPIRAL_SEEDS.join(', ')}: the first member past ${TOLERANCE.length} m `
     + `is ${out.length ? `${Math.min(...out)} to ${Math.max(...out)}` : 'none'}${out.length < firsts.length ? ` (${firsts.length - out.length} seeds none)` : ''}; `
     + `members 0 to 11 worst ${early.toExponential(2)} m`);
-  let ok = true;
   for (const [f, [e, where]] of Object.entries(worst)) {
     const tol = f === 'yaw_degrees' ? TOLERANCE.angle_degrees : TOLERANCE.length;
     console.log(`float32: ${f} worst ${e.toExponential(2)} (${where}), tolerance ${tol}`);
-    if (e > tol) ok = false;
   }
-  process.exit(ok ? 0 : 1);
+  for (const o of outside) console.log(`outside the tolerance: ${o}`);
+  process.exit(outside.length ? 1 : 0);
 }
+
+// The plain run and --check refuse a case that the generator's own
+// float32 evaluation puts outside the tolerance.
+if (outside.length) throw new Error(`float32 leaves the tolerance:\n${outside.join('\n')}`);
 
 const files = [['conformance/crowd.json', worldText()], ['conformance/outcomes/crowd.json', outcomeText()]];
 let stale = 0;
