@@ -89,7 +89,8 @@ const nonFinite = (v) => typeof v === "number" && !Number.isFinite(v);
 
 /** `[x, y, z]` of three numbers, or `null`. @param {unknown} v @returns {Vec3|null} */
 function point(v) {
-  if (!Array.isArray(v) || v.length !== 3 || !v.every((c) => typeof c === "number")) return null;
+  if (!Array.isArray(v) || v.length !== 3) return null;
+  if (typeof v[0] !== "number" || typeof v[1] !== "number" || typeof v[2] !== "number") return null;
   return /** @type {Vec3} */ ([v[0], v[1], v[2]]);
 }
 
@@ -149,9 +150,9 @@ function readBlock(block) {
     // A radius below 0 reads as 0.
     radii = [Math.max(0, area.radii[0]), Math.max(0, area.radii[1])];
   }
-  // A route that is not an object holds no route this page describes:
-  // read as an area without its radii (not stated by the page).
-  if (route !== undefined && !isObj(route)) return null;
+  // A route that is not an object, or a route field of the wrong type: no crowd.
+  const readRouteOrNull = route === undefined ? null : isObj(route) ? readRoute(route) : null;
+  if (route !== undefined && !readRouteOrNull) return null;
   // A count above 4096 is clamped to it.
   const n = Math.min(/** @type {number} */ (count), MAX_COUNT);
   // A seed that is not an integer in 0..2⁵³−1: no crowd. Absent, 0.
@@ -162,8 +163,9 @@ function readBlock(block) {
     count: n,
     seed: /** @type {number} */ (seed ?? 0),
     radii,
-    route: isObj(route) ? readRoute(route) : null,
+    route: readRouteOrNull,
     facing,
+    // An activity, follows_ground or ground_offset of the wrong type reads as absent.
     activity: typeof block.activity === "string" ? block.activity : null,
     follows_ground: block.follows_ground === true,
     ground_offset: isNum(block.ground_offset) ? block.ground_offset : 0,
@@ -171,18 +173,25 @@ function readBlock(block) {
 }
 
 /**
- * The route's fields, each of the wrong type read as its default (not
- * stated by the page); a width below 0 reads as 0.
+ * The route's fields, or `null` for no crowd: a field of the wrong type
+ * (a `points` that is not a list of `[x, y, z]`, a `closed` that is not
+ * a boolean, a `width` or a `speed` that is not a number). An absent
+ * field is its default; a width below 0 reads as 0.
  * @param {Record<string, any>} route
+ * @returns {{points: Vec3[], closed: boolean, width: number, speed: number}|null}
  */
 function readRoute(route) {
-  const pts = Array.isArray(route.points) ? route.points.map(point) : [];
-  return {
-    points: /** @type {Vec3[]} */ (pts.every((p) => p !== null) ? pts : []),
-    closed: route.closed === true,
-    width: isNum(route.width) ? Math.max(0, route.width) : 0,
-    speed: isNum(route.speed) ? route.speed : 0,
-  };
+  const { points = [], closed = false, width = 0, speed = 0 } = route;
+  if (!Array.isArray(points) || typeof closed !== "boolean") return null;
+  if (typeof width !== "number" || typeof speed !== "number") return null;
+  /** @type {Vec3[]} */
+  const pts = new Array(points.length);
+  for (let k = 0; k < points.length; k++) {
+    const p = point(points[k]);
+    if (!p) return null;
+    pts[k] = p;
+  }
+  return { points: pts, closed, width: Math.max(0, width), speed };
 }
 
 /**
@@ -211,7 +220,8 @@ function areaMembers(n, [rx, rz], facing, u) {
  * Members on a route at `t`.
  * @param {number} n @param {{points: Vec3[], closed: boolean, width: number, speed: number}} route
  * @param {number[]} u @param {number} t
- * @returns {{position: Vec3, yaw: number}[]}
+ * @returns {{position: Vec3, yaw: number}[]|null} `null` for a route
+ *   whose length is not finite
  */
 function routeMembers(n, { points, closed, width, speed }, u, t) {
   /** @type {[Vec3, Vec3][]} */
@@ -221,6 +231,9 @@ function routeMembers(n, { points, closed, width, speed }, u, t) {
   const lengths = segs.map(([a, b]) => Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]));
   let L = 0;
   for (const l of lengths) L += l;
+  // A route whose length is not finite (finite points far enough apart
+  // that a segment's length overflows): no crowd.
+  if (!Number.isFinite(L)) return null;
   if (points.length < 2 || !(L > 1e-9)) {
     /** @type {Vec3} */
     const at = points.length ? points[0] : [0, 0, 0];
@@ -300,6 +313,7 @@ export function crowdAt(world, entity, t, frame) {
   const poses = read.radii
     ? areaMembers(read.count, read.radii, read.facing, u)
     : routeMembers(read.count, /** @type {any} */ (read.route), u, t);
+  if (!poses) return null;
   // A reader that knows ext-npc reads a non-object block as no character.
   const walked = isObj(/** @type {any} */ (def)["ext-npc"]);
   const m = frame && !walked && frame.length === 16 ? frame : null;

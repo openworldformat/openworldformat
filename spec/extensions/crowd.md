@@ -256,11 +256,13 @@ in table order.
 | `ext-crowd` that is not an object | carries it; the entity is drawn as without the extension |
 | an unknown key | carries it and ignores it |
 | a crowd with no readable `count` (absent, 0, negative or not an integer), both or neither of `area` and `route`, an `area` without `radii` of two finite numbers, or a non-finite number | no crowd: the entity is drawn as a plain entity |
+| a `route` that is not an object; a route field of the wrong type — a `points` that is not a list of `[x, y, z]`, each three numbers, a `closed` that is not a boolean, or a `width` or a `speed` that is not a number; or a route whose length is not a finite number | no crowd, as `ext-npc` treats a walk field of the wrong type; an absent field is its default, and `points` absent or `[]` is a route of fewer than two points ("Route") |
 | a `count` above 4096 | clamps it to 4096 |
 | a `seed` that is not an integer in 0..2⁵³−1 | no crowd, as `ext-npc` treats its seed |
 | a `facing` on a route | ignores it; a route faces along itself |
 | a `facing` on an area that it does not list | reads it as `random` |
 | `ext-crowd` and `ext-npc` on one entity | poses the entity by its walk, and the members ride it |
+| an `activity`, a `follows_ground` or a `ground_offset` of the wrong type | reads it as absent: no activity, `false`, 0 |
 | a radius or a width below 0 | reads it as 0 |
 
 ## Time, replay and strict determinism
