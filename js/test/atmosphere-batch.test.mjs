@@ -1,12 +1,16 @@
 // The ext-atmosphere authority (spec/extensions/atmosphere.md, "Intake")
 // sees an edit inside a `Batch` as it sees one sent alone (spec/session.md:
 // a Batch's inner ops are taken in order, each against a trial holding the
-// earlier ones). Every check gives the same outcome, the same pointer and
-// the same warnings whether a batch's edits are sent one by one, grouped
-// in one `Batch`, or grouped in a `Batch` inside a `Batch`; only the op
-// index differs, since the grouped edits are all the one sent op. A
-// refusal from an inner edit points into that edit, with no
-// `/Batch/ops/<i>` prefix, as the value checks already do.
+// earlier ones). A batch's edits sent one by one, grouped in one `Batch`,
+// or grouped in a `Batch` inside a `Batch` commit or refuse alike, with
+// the same world and the same warnings when they commit; when they
+// refuse, a refusal names the same rule at the same pointer, and its op
+// index is the sent op that holds the edit — every grouped edit is that
+// one op. One difference is the rule: a `Batch` stops at its first
+// refused inner op, so where two edits each fail by themselves a flat
+// send lists both refusals and a grouped send only the first. A refusal
+// from an inner edit points into that edit, with no `/Batch/ops/<i>`
+// prefix, as the value checks already do.
 
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -96,7 +100,10 @@ test("a sun block and then its light, changed by two inner edits, point at the l
     { ModifyEntity: { id: "lamp", patch: { light: { light_type: "spot" } } } },
   ];
   assert.deepEqual(/** @type {any} */ (ingest(w, ops)).errors, ["op 1: /light/light_type: a sun block needs a directional light"]);
-  assert.deepEqual(sameEveryWay(w, ops, "sun then light").errors, ["op 0: /light/light_type: a sun block needs a directional light"]);
+  sameEveryWay(w, ops, "sun then light");
+  for (const sent of [grouped(ops), nested(ops)]) {
+    assert.deepEqual(/** @type {any} */ (ingest(w, sent)).errors, ["op 0: /light/light_type: a sun block needs a directional light"]);
+  }
 });
 
 test("time_of_day removed and then the keys changed, by two inner edits, point at the keys' edit as when sent apart", () => {
@@ -108,5 +115,9 @@ test("time_of_day removed and then the keys changed, by two inner edits, point a
     { SetEnvironment: { env: { "ext-atmosphere": { keys: [{ hour: 6, fog_density: 0.02 }] } } } },
   ];
   assert.deepEqual(/** @type {any} */ (ingest(base, ops)).errors, ["op 2: /ext-atmosphere/time_of_day: keys need a time_of_day block"]);
-  assert.deepEqual(sameEveryWay(base, ops, "time_of_day then keys").errors, ["op 0: /ext-atmosphere/time_of_day: keys need a time_of_day block"]);
+  sameEveryWay(base, ops, "time_of_day then keys");
+  // After an unrelated sent op, the grouped edits are all op 1.
+  for (const sent of [[ground, ...grouped(ops)], [ground, ...nested(ops)]]) {
+    assert.deepEqual(/** @type {any} */ (ingest(base, sent)).errors, ["op 1: /ext-atmosphere/time_of_day: keys need a time_of_day block"]);
+  }
 });
