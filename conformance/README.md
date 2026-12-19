@@ -113,8 +113,10 @@ it carries a field this table does not name, so a misspelt expected
 value is never passed unasserted. The ops include the rows of the
 page's "Values a reader cannot read" an assertion can pin: a count
 above 4096 (clamped), an absent seed (0), a facing an area does not
-list (random), a facing on a route (ignored), a width below 0 (0) and a
-route of two points at one place (no length); ops fold without intake,
+list (random), a facing on a route (ignored), a width and a radius below
+0 (0), an unknown key (ignored) and a route of two points at one place
+or of none (no length); and a member with no horizontal offset, which
+faces as random. Ops fold without intake,
 so they can leave blocks an implementing authority would refuse, while
 the world, as written, is one it would accept.
 
