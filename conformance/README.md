@@ -159,7 +159,7 @@ the other references fold and validate the world and evaluate nothing.
 `outcomes/atmosphere-keys.json` pair with the three `atmosphere` worlds:
 the hour, the sun and the keyed values of the `ext-atmosphere`
 extension at stated times ([spec/extensions/atmosphere.md](../spec/extensions/atmosphere.md),
-proposed), cases 1 to 10 of its RFC
+experimental), cases 1 to 10 of its RFC
 ([spec/rfcs/environment-state.md](../spec/rfcs/environment-state.md),
 "Conformance"); each assertion names its `case`. A reader without the
 extension draws the worlds at rest and skips the files. The kind is
