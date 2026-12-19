@@ -17,6 +17,10 @@
 // runtime (its imports of these types are JSDoc-only, erased at build).
 import { createHash } from "node:crypto";
 import { ENTITY_REFS } from "./entity-refs.mjs";
+// The ext-atmosphere evaluator, for the implementing authority's copy
+// warnings; atmosphere.js imports nothing from here at runtime (its
+// imports of these types are JSDoc-only), so there is no cycle.
+import { environmentAt } from "./atmosphere.js";
 
 /** The manifest schema version this fold reads. */
 export const SUPPORTED_SCHEMA_VERSION = 3;
@@ -1573,6 +1577,13 @@ export function ingest(state, batch) {
   const errors = [];
   /** @type {any[]} */
   const committed = [];
+  // ext-atmosphere's cross-field checks look at what the batch changed:
+  // each participant's value before the batch, and the last op that
+  // changed it, with the frame its pointers take in that op.
+  const atmosphereBefore = atmosphereParticipants(state);
+  let atmosphereNow = atmosphereBefore;
+  /** @type {Map<string, {op: number, frame: string, kind: string}>} */
+  const changedBy = new Map();
   ops.forEach((raw, i) => {
     try {
       const op = structuredClone(raw);
@@ -1588,6 +1599,11 @@ export function ingest(state, batch) {
         if (entity) resolveNames(step.state, entity);
       }
       bindCommittedRefs(step.state, c);
+      const after = atmosphereParticipants(step.state);
+      for (const key of new Set([...after.keys(), ...atmosphereNow.keys()])) {
+        if (atmosphereNow.get(key) !== after.get(key)) changedBy.set(key, { op: i, ...atmosphereFrameIn(op, key, trial) });
+      }
+      atmosphereNow = after;
       commitTrial(trial, step);
       committed.push(op);
     } catch (e) {
@@ -1595,8 +1611,16 @@ export function ingest(state, batch) {
     }
   });
   if (errors.length > 0) return { ok: false, errors };
+  errors.push(...atmosphereCrossFieldErrors(trial, atmosphereBefore, atmosphereNow, changedBy));
+  if (errors.length > 0) return { ok: false, errors };
   trial.appliedEdits += committed.length;
-  return { ok: true, ops: committed, spawned, state: trial, warnings: receiptWarnings(trial) };
+  return {
+    ok: true,
+    ops: committed,
+    spawned,
+    state: trial,
+    warnings: [...receiptWarnings(trial), ...atmosphereWarnings(trial)],
+  };
 }
 
 /** What the batch left that validation warns about and never refuses
@@ -1847,6 +1871,353 @@ function validateAboutEntity(entity, at) {
   });
 }
 
+// ---------------------------------------------------------------------------
+// ext-atmosphere: the implementing authority (spec/extensions/atmosphere.md,
+// "Intake"). Value checks on the block each op commits, cross-field checks
+// on the batch, and warnings about the at-rest copies on the receipt.
+// ---------------------------------------------------------------------------
+
+/** @param {unknown} v @returns {v is Record<string, any>} */
+const isPlainObject = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
+
+/** @type {(path: string, message: string) => never} */
+const atmosphereFail = (path, message) => { throw new Error(`${path}: ${message}`); };
+
+/** @param {any} value @param {string[]} allowed @param {string} path */
+function atmosphereKnown(value, allowed, path) {
+  for (const key of Object.keys(value)) {
+    if (!allowed.includes(key)) atmosphereFail(`${path}/${key}`, "unknown ext-atmosphere field");
+  }
+}
+
+/** @param {any} value @param {string} path @returns {Record<string, any>} */
+function atmosphereObject(value, path) {
+  if (!isPlainObject(value)) atmosphereFail(path, "expected an object");
+  return /** @type {Record<string, any>} */ (value);
+}
+
+/** A finite number within `[lo, hi]` (or `[lo, hi)` when `open`), at `path`.
+ * @param {any} value @param {string} path @param {number} lo @param {number} hi @param {boolean} [open] */
+function atmosphereNumber(value, path, lo = -Infinity, hi = Infinity, open = false) {
+  if (typeof value !== "number" || !Number.isFinite(value)) atmosphereFail(path, "expected a finite number");
+  if (value < lo || value > hi || (open && value === hi)) {
+    if (hi === Infinity) atmosphereFail(path, `expected a number of at least ${lo}`);
+    atmosphereFail(path, `expected a number in [${lo}, ${hi}${open ? ")" : "]"}`);
+  }
+}
+
+/** @param {any} value @param {string} path */
+function atmosphereColor(value, path) {
+  if (!Array.isArray(value)) atmosphereFail(path, "a colour must be an array of four numbers");
+  if (value.length !== 4) atmosphereFail(path, "a colour must contain exactly four numbers");
+  value.forEach((/** @type {any} */ c, /** @type {number} */ n) => {
+    if (typeof c !== "number" || !Number.isFinite(c) || c < 0 || c > 1) {
+      atmosphereFail(`${path}/${n}`, "colour components must be numbers in [0, 1]");
+    }
+  });
+}
+
+const ATMOSPHERE_KEY_COLORS = ["background_color", "zenith_color", "horizon_color", "ambient_color", "fog_color", "sun_color"];
+const ATMOSPHERE_KEY_FIELDS = ["hour", ...ATMOSPHERE_KEY_COLORS, "ambient_intensity", "fog_density", "sun_illuminance"];
+
+/** The environment's `ext-atmosphere` block, read strictly: every value
+ * check of the page's Intake. `at` is the frame of the op that carries the
+ * environment (`""` for a SetEnvironment's env, `/environment` for a
+ * ModifyWorld's patch); absent or `null`, there is no block to check.
+ * @param {any} block @param {string} at */
+function validateAtmosphereEnvironment(block, at) {
+  if (block === undefined || block === null) return;
+  const root = `${at}/ext-atmosphere`;
+  atmosphereObject(block, root);
+  atmosphereKnown(block, ["sky", "time_of_day", "keys"], root);
+  if (block.sky !== undefined) {
+    const path = `${root}/sky`;
+    const sky = atmosphereObject(block.sky, path);
+    atmosphereKnown(sky, ["preset", "zenith_color", "horizon_color"], path);
+    if (sky.preset !== undefined && typeof sky.preset !== "string") atmosphereFail(`${path}/preset`, "expected a string");
+    for (const f of ["zenith_color", "horizon_color"]) {
+      if (sky[f] !== undefined) atmosphereColor(sky[f], `${path}/${f}`);
+    }
+  }
+  if (block.time_of_day !== undefined) {
+    const path = `${root}/time_of_day`;
+    const tod = atmosphereObject(block.time_of_day, path);
+    atmosphereKnown(tod, ["start_hour", "rate"], path);
+    if (!("start_hour" in tod)) atmosphereFail(`${path}/start_hour`, "start_hour is required");
+    atmosphereNumber(tod.start_hour, `${path}/start_hour`, 0, 24);
+    if (tod.rate !== undefined) atmosphereNumber(tod.rate, `${path}/rate`);
+  }
+  if (block.keys !== undefined) {
+    const path = `${root}/keys`;
+    if (!Array.isArray(block.keys)) atmosphereFail(path, "expected an array of keys");
+    /** @type {number|undefined} */
+    let previous;
+    block.keys.forEach((/** @type {any} */ value, /** @type {number} */ i) => {
+      const keyPath = `${path}/${i}`;
+      const key = atmosphereObject(value, keyPath);
+      atmosphereKnown(key, ATMOSPHERE_KEY_FIELDS, keyPath);
+      if (!("hour" in key)) atmosphereFail(`${keyPath}/hour`, "hour is required");
+      atmosphereNumber(key.hour, `${keyPath}/hour`, 0, 24, true);
+      if (previous !== undefined && key.hour <= previous) {
+        atmosphereFail(`${keyPath}/hour`, "key hours must be strictly increasing");
+      }
+      previous = key.hour;
+      for (const f of ATMOSPHERE_KEY_COLORS) if (key[f] !== undefined) atmosphereColor(key[f], `${keyPath}/${f}`);
+      for (const f of ["ambient_intensity", "fog_density"]) {
+        if (key[f] !== undefined) atmosphereNumber(key[f], `${keyPath}/${f}`);
+      }
+      if (key.sun_illuminance !== undefined) atmosphereNumber(key.sun_illuminance, `${keyPath}/sun_illuminance`, 0);
+    });
+    const horizon = (isPlainObject(block.sky) && block.sky.horizon_color !== undefined)
+      || block.keys.some((/** @type {any} */ k) => k.horizon_color !== undefined);
+    if (horizon) {
+      block.keys.forEach((/** @type {any} */ k, /** @type {number} */ i) => {
+        if (k.background_color !== undefined) {
+          atmosphereFail(`${path}/${i}/background_color`,
+            "a key carries no background_color while the sky or a key carries horizon_color");
+        }
+      });
+    }
+  }
+}
+
+/** An entity's `ext-atmosphere` block, read strictly: the sun block's
+ * value checks. Pointers are relative to the entity or patch the op
+ * carries; absent or `null`, there is no block to check.
+ * @param {any} block */
+function validateAtmosphereEntity(block) {
+  if (block === undefined || block === null) return;
+  const root = "/ext-atmosphere";
+  atmosphereObject(block, root);
+  atmosphereKnown(block, ["sun"], root);
+  if (block.sun === undefined) return;
+  const path = `${root}/sun`;
+  const sun = atmosphereObject(block.sun, path);
+  atmosphereKnown(sun, ["illuminance", "color", "altitude_deg", "azimuth_deg", "latitude_deg", "declination_deg"], path);
+  if (!("illuminance" in sun)) atmosphereFail(`${path}/illuminance`, "illuminance is required");
+  atmosphereNumber(sun.illuminance, `${path}/illuminance`, 0);
+  if (sun.color !== undefined) atmosphereColor(sun.color, `${path}/color`);
+  if (sun.altitude_deg !== undefined || sun.azimuth_deg !== undefined) {
+    for (const [f, other] of [["altitude_deg", "azimuth_deg"], ["azimuth_deg", "altitude_deg"]]) {
+      if (!(f in sun)) atmosphereFail(`${path}/${f}`, `${f} is required with ${other}`);
+    }
+    for (const f of ["latitude_deg", "declination_deg"]) {
+      if (sun[f] !== undefined) atmosphereFail(`${path}/${f}`, `a fixed-form sun block takes no ${f}`);
+    }
+    atmosphereNumber(sun.altitude_deg, `${path}/altitude_deg`, -90, 90);
+    atmosphereNumber(sun.azimuth_deg, `${path}/azimuth_deg`);
+  } else {
+    if (!("latitude_deg" in sun)) atmosphereFail(`${path}/latitude_deg`, "latitude_deg is required in the hour form");
+    atmosphereNumber(sun.latitude_deg, `${path}/latitude_deg`, -90, 90);
+    if (sun.declination_deg !== undefined) atmosphereNumber(sun.declination_deg, `${path}/declination_deg`, -90, 90);
+  }
+}
+
+/** A value as text for comparing two worlds; absent is its own value.
+ * @param {any} v */
+const atmosphereText = (v) => (v === undefined ? "" : canonicalJson(v));
+
+/** @param {any} light */
+const isDirectional = (light) => isPlainObject(light) && (light.light_type ?? "directional") === "directional";
+
+/** What ext-atmosphere's cross-field rules read, as text by participant:
+ * the environment block's `keys` and `time_of_day`, and per entity its
+ * sun block (`sun:<id>`) and its light (`light:<id>`: the light's type,
+ * or none). A participant that is absent is left out.
+ * @param {FoldState} state @returns {Map<string, string>} */
+function atmosphereParticipants(state) {
+  /** @type {Map<string, string>} */
+  const out = new Map();
+  const block = /** @type {any} */ (state.environment)?.["ext-atmosphere"];
+  if (isPlainObject(block)) {
+    if (block.keys !== undefined) out.set("keys", atmosphereText(block.keys));
+    if (block.time_of_day !== undefined) out.set("time_of_day", atmosphereText(block.time_of_day));
+  }
+  for (const entity of state.entities) {
+    if (!isPlainObject(entity)) continue;
+    const sun = /** @type {any} */ (entity)["ext-atmosphere"]?.sun;
+    if (sun !== undefined) out.set(`sun:${entity.id}`, atmosphereText(sun));
+    const light = /** @type {any} */ (entity).light;
+    out.set(`light:${entity.id}`, isPlainObject(light) ? String(light.light_type ?? "directional") : "none");
+  }
+  return out;
+}
+
+/** The frame an op gives a participant's pointer: what the op carries
+ * the environment or the entity in, as the value checks' pointers.
+ * @param {any} op @param {string} key @returns {{frame: string, kind: string}} */
+function atmosphereFrame(op, key) {
+  const [kind] = Object.keys(op);
+  if (key === "keys" || key === "time_of_day") return { frame: kind === "ModifyWorld" ? "/environment" : "", kind };
+  if (key.startsWith("light:")) {
+    const light = kind === "ModifyEntity" ? op.ModifyEntity?.patch?.light : op[kind]?.entity?.light;
+    return { frame: isPlainObject(light) ? "/light/light_type" : "/light", kind };
+  }
+  return { frame: "", kind };
+}
+
+/** The frame for a participant an op changed, taken from the inner op of
+ * a `Batch` that last changed it, recursively; `before` is the world the
+ * op applies to.
+ * @param {any} op @param {string} key @param {FoldState} before
+ * @returns {{frame: string, kind: string}} */
+function atmosphereFrameIn(op, key, before) {
+  const [kind] = Object.keys(op);
+  if (kind !== "Batch" || !Array.isArray(op.Batch?.ops)) return atmosphereFrame(op, key);
+  let state = before;
+  /** @type {{inner: any, before: FoldState}|null} */
+  let last = null;
+  for (const inner of op.Batch.ops) {
+    const c = classifyOp(inner);
+    if (c.kind !== "edit") continue;
+    const step = freshTrial(state);
+    applyEdit(step.state, c.edit, c.value);
+    if (atmosphereParticipants(state).get(key) !== atmosphereParticipants(step.state).get(key)) last = { inner, before: state };
+    state = step.state;
+  }
+  return last ? atmosphereFrameIn(last.inner, key, last.before) : atmosphereFrame(op, key);
+}
+
+/** The page's three cross-field refusals, each firing only when the batch
+ * changed one of its participants — the value differs between the world
+ * before the batch and the world it leaves — and reported on the last op
+ * that changed one.
+ * @param {FoldState} trial @param {Map<string, string>} before @param {Map<string, string>} after
+ * @param {Map<string, {op: number, frame: string, kind: string}>} changedBy @returns {string[]} */
+function atmosphereCrossFieldErrors(trial, before, after, changedBy) {
+  /** @type {string[]} */
+  const errors = [];
+  /** @param {string} key */
+  const changed = (key) => before.get(key) !== after.get(key);
+  /** The last op among `keys` that changed one of them. @param {string[]} keys */
+  const lastOf = (keys) => keys.filter(changed).map((k) => ({ key: k, ...changedBy.get(k) }))
+    .filter((c) => c.op !== undefined)
+    .reduce((/** @type {any} */ a, c) => (a === null || /** @type {number} */ (c.op) >= a.op ? c : a), null);
+  const block = /** @type {any} */ (trial.environment)?.["ext-atmosphere"];
+  const hasTod = isPlainObject(block) && block.time_of_day !== undefined;
+  const suns = trial.entities.filter((e) => isPlainObject(e) && /** @type {any} */ (e)["ext-atmosphere"]?.sun !== undefined);
+
+  // Keys, or an hour-form sun block, with no time_of_day block.
+  if (!hasTod && isPlainObject(block) && block.keys !== undefined) {
+    const by = lastOf(["keys", "time_of_day"]);
+    if (by) errors.push(`op ${by.op}: ${by.frame}/ext-atmosphere/time_of_day: keys need a time_of_day block`);
+  }
+  if (!hasTod) {
+    for (const e of suns) {
+      const sun = /** @type {any} */ (e)["ext-atmosphere"].sun;
+      if (isPlainObject(sun) && (sun.altitude_deg !== undefined || sun.azimuth_deg !== undefined)) continue;
+      const by = lastOf([`sun:${e.id}`, "time_of_day"]);
+      if (!by) continue;
+      errors.push(by.key === "time_of_day"
+        ? `op ${by.op}: ${by.frame}/ext-atmosphere/time_of_day: entity ${e.id}'s hour-form sun block needs a time_of_day block`
+        : `op ${by.op}: /ext-atmosphere/sun: an hour-form sun block needs the environment's time_of_day block`);
+    }
+  }
+  // More than one light with a sun block.
+  if (suns.length > 1) {
+    const by = lastOf(suns.map((e) => `sun:${e.id}`));
+    if (by) {
+      const other = suns.map((e) => e.id).filter((id) => `sun:${id}` !== by.key).sort((a, b) => a - b)[0];
+      errors.push(`op ${by.op}: /ext-atmosphere/sun: a second sun block: entity ${other} already carries one`);
+    }
+  }
+  // A sun block on an entity without a directional light.
+  for (const e of suns) {
+    if (isDirectional(/** @type {any} */ (e).light)) continue;
+    const by = lastOf([`light:${e.id}`, `sun:${e.id}`]);
+    if (!by) continue;
+    // One op that changed both (a spawn) is reported at the block.
+    const sunBy = changed(`sun:${e.id}`) ? changedBy.get(`sun:${e.id}`) : undefined;
+    const pointer = sunBy && sunBy.op === by.op ? "/ext-atmosphere/sun" : by.frame;
+    errors.push(`op ${by.op}: ${pointer}: a sun block needs a directional light`);
+  }
+  return errors;
+}
+
+/** A number for a warning: four places, no trailing zeros. @param {number} n */
+const atmosphereShow = (n) => String(Math.round(n * 1e4) / 1e4 + 0);
+/** @param {any} v @returns {string} */
+const atmosphereShowValue = (v) => (Array.isArray(v) ? `[${v.map(atmosphereShow).join(", ")}]` : atmosphereShow(v));
+
+/** The at-rest copies the world the batch leaves holds untrue, or absent,
+ * against what its block gives at t = 0 within the `environment_at`
+ * tolerances (spec/extensions/atmosphere.md, "The at-rest copies" and
+ * "Intake"), and sun keys in a world with no sun block. Only the driven
+ * sun's copies are compared. Warnings never refuse.
+ * @param {FoldState} state @returns {string[]} */
+function atmosphereWarnings(state) {
+  const env = /** @type {any} */ (state.environment);
+  const block = isPlainObject(env) ? env["ext-atmosphere"] : undefined;
+  /** @type {string[]} */
+  const out = [];
+  const at0 = environmentAt(state, 0);
+  /** @param {string} copy @param {any} held @param {any} gives @param {(a: any, b: any) => boolean} close */
+  const compare = (copy, held, gives, close) => {
+    if (gives === null || gives === undefined) return;
+    if (held === undefined || held === null) {
+      out.push(`ext-atmosphere: ${copy} is absent, but the block gives ${atmosphereShowValue(gives)} at t = 0`);
+    } else if (!close(held, gives)) {
+      out.push(`ext-atmosphere: ${copy} is ${atmosphereShowValue(held)}, but the block gives ${atmosphereShowValue(gives)} at t = 0 (an untrue at-rest copy)`);
+    }
+  };
+  /** @param {number} tol @returns {(a: any, b: any) => boolean} */
+  const colorClose = (tol) => (a, b) => Array.isArray(a) && a.length === 4
+    && a.every((/** @type {any} */ c, /** @type {number} */ n) => typeof c === "number" && Math.abs(c - b[n]) <= tol);
+  /** @type {(a: any, b: number) => boolean} */
+  const luxClose = (a, b) => typeof a === "number" && Math.abs(a - b) <= Math.max(1e-6 * Math.abs(b), 1e-3);
+  /** @type {(a: any, b: number) => boolean} */
+  const densityClose = (a, b) => typeof a === "number" && Math.abs(a - b) <= 1e-6;
+
+  // The environment's copies, and the sun keys, are tied to its block.
+  const keys = isPlainObject(block) && Array.isArray(block.keys) ? block.keys.filter(isPlainObject) : [];
+  if (isPlainObject(block)) {
+    if (isPlainObject(block.time_of_day)) {
+      const meta = /** @type {any} */ (state.scene)?.meta;
+      compare("meta.time_of_day", meta?.time_of_day, at0.hour, (a, b) => {
+        if (typeof a !== "number") return false;
+        const d = Math.abs(a - b) % 24;
+        return Math.min(d, 24 - d) <= 5e-5;
+      });
+    }
+    compare("environment.background_color", env.background_color, at0.background_color, colorClose(1e-4));
+    compare("environment.ambient_color", env.ambient_color, at0.ambient_color, colorClose(1e-4));
+    compare("environment.ambient_intensity", env.ambient_intensity, at0.ambient_intensity, luxClose);
+    compare("environment.fog_color", env.fog_color, at0.fog_color, colorClose(1e-4));
+    compare("environment.fog_density", env.fog_density, at0.fog_density, densityClose);
+  }
+
+  // The driven sun's copies are tied to its own block, whatever the
+  // environment holds: the entity the evaluator drove is the first with
+  // that id in the document, as environmentAt reads it.
+  const driven = at0.sun
+    ? /** @type {any} */ (state.entities.find((e) => isPlainObject(e) && e.id === at0.sun?.id))
+    : undefined;
+  if (at0.sun && isPlainObject(driven) && isPlainObject(driven.light)) {
+    const entity = driven;
+    const light = entity.light;
+    const who = `entity '${entity.name}'`;
+    const beam = at0.sun.direction;
+    compare(`${who} light.direction`, light.direction, beam, (a, b) => {
+      if (!Array.isArray(a) || a.length !== 3 || !a.every((/** @type {any} */ c) => typeof c === "number")) return false;
+      const len = Math.hypot(a[0], a[1], a[2]);
+      if (!(len > 0)) return false;
+      const cos = (a[0] * b[0] + a[1] * b[1] + a[2] * b[2]) / len;
+      return (Math.acos(Math.min(1, Math.max(-1, cos))) * 180) / Math.PI <= 1e-3;
+    });
+    compare(`${who} light.intensity`, light.intensity, at0.sun.illuminance, luxClose);
+    const colorCovered = entity["ext-atmosphere"]?.sun?.color !== undefined || keys.some((k) => k.sun_color !== undefined);
+    if (colorCovered) compare(`${who} light.color`, light.color, at0.sun.color, colorClose(1e-4));
+  }
+  if (!state.entities.some((e) => isPlainObject(e) && /** @type {any} */ (e)["ext-atmosphere"]?.sun !== undefined)) {
+    for (const f of ["sun_illuminance", "sun_color"]) {
+      if (keys.some((k) => k[f] !== undefined)) {
+        out.push(`ext-atmosphere: a key carries ${f}, but no light carries a sun block; it lights nothing until one does`);
+      }
+    }
+  }
+  return out;
+}
+
 /** Refuse keys the format would drop, with a path to each.
  * @param {any} op */
 function strictOp(op) {
@@ -1871,6 +2242,7 @@ function strictOp(op) {
     check(entity?.light, LIGHT_KEYS, `${path}/light`);
     validateCinematographyTrack(entity?.["ext-cinematography"]);
     validateAboutEntity(entity, "");
+    validateAtmosphereEntity(entity?.["ext-atmosphere"]);
   };
   const [kind] = Object.keys(op);
   const body = op[kind];
@@ -1888,6 +2260,7 @@ function strictOp(op) {
       break;
     case "SetEnvironment":
       check(body?.env, ENVIRONMENT_KEYS, `/${kind}/env`);
+      validateAtmosphereEnvironment(body?.env?.["ext-atmosphere"], "");
       break;
     case "SetCamera":
       check(body?.camera, CAMERA_KEYS, `/${kind}/camera`);
@@ -1898,6 +2271,7 @@ function strictOp(op) {
       check(body?.patch?.environment, ENVIRONMENT_KEYS, `/${kind}/patch/environment`);
       check(body?.patch?.camera, CAMERA_KEYS, `/${kind}/patch/camera`);
       validateAbout(body?.patch?.meta, EXT_ABOUT_SETTING_FIELDS, "/meta");
+      validateAtmosphereEnvironment(body?.patch?.environment?.["ext-atmosphere"], "/environment");
       if (Array.isArray(body?.patch?.creations)) {
         body.patch.creations.forEach((/** @type {any} */ creation, /** @type {number} */ i) => {
           if (creation !== null && typeof creation === "object") {

@@ -112,12 +112,12 @@
     },
     "ext-atmosphere": {
       "version": "0.1.0",
-      "status": "proposed",
+      "status": "experimental",
       "spec": "spec/extensions/atmosphere.md",
       "rfc": "spec/rfcs/environment-state.md",
       "schema": "schema/extensions/ext-atmosphere.schema.json",
       "implementations": [
-        "js/src/atmosphere.js (npm openworldformat/atmosphere; the evaluator, cases 1 to 10, no strict read and no warnings)"
+        "js/src/atmosphere.js (npm openworldformat/atmosphere; the evaluator, cases 1 to 10) and js/src/index.js's ingest (the implementing authority: the strict read, the cross-field refusals and the copy warnings, case 12)"
       ],
       "conformance": [
         "conformance/atmosphere.json",
@@ -125,9 +125,11 @@
         "conformance/atmosphere-keys.json",
         "conformance/outcomes/atmosphere.json",
         "conformance/outcomes/atmosphere-day.json",
-        "conformance/outcomes/atmosphere-keys.json"
+        "conformance/outcomes/atmosphere-keys.json",
+        "conformance/authoring/cases.json",
+        "conformance/authoring/ext-atmosphere.json"
       ],
-      "notes": "Environment state: a block on the environment holds the sky (a free preset label no reader derives a value from, and a zenith and a horizon colour), the time_of_day block (start_hour, which writers MUST write, and rate, hours of the day per hour of folded time, the hour a closed-form function of t that wraps round the 24-hour circle) and keys (values by hour \u2014 the sky's stops, the background, ambient and fog values, the sun's illuminance and colour \u2014 interpolated per field in the stored sRGB numbers); a block on one directional light holds the sun, in a fixed form (altitude and azimuth) or an hour form (latitude and declination, the standard solar position), with an illuminance and an optional colour, its brightness 0 while the sun is at or below the horizon. The block wins: a claiming reader evaluates it, and the core values (the light's direction and intensity, the environment's values, meta.time_of_day) hold the at-rest copies for readers without the extension, and a producer MUST write the covered ones; an implementing authority reads the block strictly, refusing with a JSON pointer, and warns on the receipt where a copy is untrue, and one that does not admits the registered name and carries both blocks. Proposed with the page, the schema and its RFC, the 24 decisions of version 0.1 taken on 2026-12-05, each as recommended; clouds and weather are recorded there for a version 0.2 and not decided. The JS reference evaluator and the assertion kind environment_at, with its generator, three worlds and outcome files, hold cases 1 to 10 of the RFC; it becomes experimental with an implementing authority for the authoring cases and cases 11 and 12, and leaves experimental when two implementers sign off and a producer ships a package using it."
+      "notes": "Environment state: a block on the environment holds the sky (a free preset label no reader derives a value from, and a zenith and a horizon colour), the time_of_day block (start_hour, which writers MUST write, and rate, hours of the day per hour of folded time, the hour a closed-form function of t that wraps round the 24-hour circle) and keys (values by hour \u2014 the sky's stops, the background, ambient and fog values, the sun's illuminance and colour \u2014 interpolated per field in the stored sRGB numbers); a block on one directional light holds the sun, in a fixed form (altitude and azimuth) or an hour form (latitude and declination, the standard solar position), with an illuminance and an optional colour, its brightness 0 while the sun is at or below the horizon. The block wins: a claiming reader evaluates it, and the core values (the light's direction and intensity, the environment's values, meta.time_of_day) hold the at-rest copies for readers without the extension, and a producer MUST write the covered ones; an implementing authority reads the block strictly, refusing with a JSON pointer, and warns on the receipt where a copy is untrue, and one that does not admits the registered name and carries both blocks. Proposed with the page, the schema and its RFC, the 24 decisions of version 0.1 taken on 2026-12-05, each as recommended; clouds and weather are recorded there for a version 0.2 and not decided. The JS reference evaluator and the assertion kind environment_at, with its generator, three worlds and outcome files, hold cases 1 to 10 of the RFC; case 11, the blocks' round trip, is in the shared authoring suite and runs in all five references; the JS package's ingest is an implementing authority and holds case 12, the authority cases, in conformance/authoring/ext-atmosphere.json. Experimental with that evaluator, that authority and cases 1 to 12; it leaves experimental when two implementers sign off and a producer ships a package using it."
     }
   }
 }
