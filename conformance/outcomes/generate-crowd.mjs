@@ -12,10 +12,13 @@
 //       operation rounded to float32), against the file's tolerances
 //
 // Plain Node, no dependencies. The kind crowd_member and its tolerance
-// are defined in conformance/README.md. No case puts a route member within
-// 1e-3 m of a segment's end, the route's start or its end, where float32
-// and double can fall on different sides: the generator refuses to write
-// one.
+// are defined in conformance/README.md. The generator refuses to write a
+// case that sits where float32 and double can fall on different sides of
+// a rule: a route member within 1e-3 m of a segment's end, the route's
+// start or its end; a route whose length is within 1e-10 m of the 1e-9 m
+// of a route of no length; and an area member facing inward or outward
+// whose horizontal offset is above 0 and below 1e-6 m, near the 1e-12 m
+// below which it faces as random.
 
 import { readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
@@ -94,7 +97,7 @@ function member(block, i, t) {
   let L = 0;
   for (const l of lens) L = r(L + l);
   if (pts.length < 2 || !(L > 1e-9)) {
-    return { position: pts.length ? [...pts[0]] : [0, 0, 0], yaw: 0, d, n };
+    return { position: pts.length ? [...pts[0]] : [0, 0, 0], yaw: 0, d, n, L };
   }
   const own = segs.map(([a, c]) => (hyp(c[0] - a[0], c[2] - a[2]) > 1e-12 ? yawOf(c[0] - a[0], c[2] - a[2]) : null));
   const segYaw = (k) => {
@@ -277,12 +280,20 @@ const CASES = [
     ops: [setBlock('stall queue', { route: { ...byName(WORLD, 'stall queue')[EXT].route, width: -0.6 } })] },
   { case: 'a route of no length: two points at one place', crowd: 'post', times: [5], members: [0, 2], fields: ['position', 'yaw_degrees'],
     ops: [setBlock('post', { route: { points: [[1, 0, 1], [1, 0, 1]], width: 2, speed: 1 } })] },
+  { case: 'a route of no length: 0.5 nm along a horizontal direction, with a width', crowd: 'post', times: [5], members: [0, 2], fields: ['position', 'yaw_degrees'],
+    ops: [setBlock('post', { route: { points: [[0, 1, 0], [-3e-10, 1, -4e-10]], width: 2, speed: 1 } })] },
   { case: 'a route of no points: every member at the origin', crowd: 'post', times: [5], members: [1], fields: ['position', 'yaw_degrees'],
     ops: [setBlock('post', { route: { points: [], width: 2, speed: 1 } })] },
   { case: 'a radius below 0 reads as 0', crowd: 'campfire crowd', times: [0], members: [0, 1], fields: ['position', 'yaw_degrees'],
     ops: [setBlock('campfire crowd', { area: { radii: [-4, 2] } })] },
   { case: 'a member with no horizontal offset faces as random', crowd: 'lone figure', times: [0], members: [0], fields: ['position', 'yaw_degrees', 'member_draw'],
     ops: [setBlock('lone figure', { area: { radii: [0, 0] }, facing: 'inward' })] },
+  { case: 'a route at speed 0 stands: the stall queue at 20 s', crowd: 'stall queue', times: [20], members: [0, 9], fields: ['position', 'yaw_degrees'],
+    ops: [setBlock('stall queue', { route: { ...byName(WORLD, 'stall queue')[EXT].route, speed: 0 } })] },
+  { case: 'a crowd entity with a behavior of its own: the campfire crowd spinning', crowd: 'campfire crowd', times: [0, 2.5], members: [0, 11],
+    fields: ['position', 'origin'], ops: [{ ModifyEntity: { id: 30, patch: { behaviors: [{ Spin: { axis: [0, 1, 0], speed: 40 } }] } } }] },
+  { case: 'a crowd beside ext-npc: the members as without it', crowd: 'stall queue', times: [20], members: [0, 9], fields: ['position', 'yaw_degrees'],
+    ops: [{ ModifyEntity: { id: 31, patch: { 'ext-npc': { walk: { kind: 'idle' } } } } }] },
   { case: 'an unknown key is ignored', crowd: 'stall queue', times: [20], members: [0, 9], fields: ['position', 'yaw_degrees'],
     ops: [setBlock('stall queue', { formation: 'single file' })] },
 ];
@@ -299,6 +310,9 @@ function assertion(c, t, i) {
     const near = Math.min(...m.boundaries.map((b) => Math.abs(m.s - b)));
     if (!(near >= MARGIN)) throw new Error(`${at}: s ${m.s} is ${near} m from a segment's end`);
   }
+  // A route whose length is within a tenth of the 1e-9 m threshold could
+  // fall on its other side in another precision.
+  if (m.L !== undefined && Math.abs(m.L - 1e-9) < 1e-10) throw new Error(`${at}: a route length ${m.L} on the 1e-9 m threshold`);
   // An offset of exactly 0 is no offset in any precision; one near 1e-12 is a case on the threshold.
   if (m.flat !== undefined && m.facing !== 'random' && m.flat > 0 && m.flat < 1e-6) throw new Error(`${at}: on the no-offset threshold`);
   const out = { case: c.case, entity: c.crowd, member: i, time_s: t };
@@ -350,10 +364,15 @@ const COMMENT = 'Outcome assertions for conformance/crowd.json, ext-crowd 0.1 (s
   + 'crowd facing inward and at a count of 13, by ops; a crowd of one; an inward crowd on an entity turned, offset and '
   + 'scaled unevenly; an outward crowd under an orbiting, spinning parent; a closed route whose first, vertical segment '
   + 'borrows the closing segment\'s yaw; a negative speed on an open route whose first segment is vertical (no yaw to '
-  + 'borrow, 0) and whose third borrows the second\'s; a route of one point; and, by ops, the rows of "Values a reader '
-  + 'cannot read" an assertion can pin: a count above 4096, an absent seed, a facing not listed, a facing on a route, a '
-  + 'width below 0, a radius below 0, an unknown key, and a route of no length or no points; and a member with no '
-  + 'horizontal offset, which faces as random. No route member stands within 1e-3 m of a segment\'s end. The kind '
+  + 'borrow, 0) and whose third borrows the second\'s; a route of one point; by ops, the rows of "Values a reader '
+  + 'cannot read" an assertion can pin: a count above 4096, a facing not listed, a facing on a route, a crowd beside '
+  + 'ext-npc (position and yaw, no origin), a width below 0, a radius below 0 and an unknown key; by ops, the field '
+  + 'table\'s default of an absent seed (0); by ops, the "Route" section\'s rules: a route of no length (two points at '
+  + 'one place, and two points 0.5 nm apart along a horizontal direction other than +Z, with a width), a route of no '
+  + 'points, and a route at speed 0, which stands; by ops, a crowd entity with a behavior of its own, its members\' '
+  + 'origins; and a member with no horizontal offset, which faces as random. No route member stands within 1e-3 m of a '
+  + 'segment\'s end, no route\'s length is within 1e-10 m of 1e-9 m, and no member facing inward or outward has a '
+  + 'horizontal offset above 0 and below 1e-6 m. The kind '
   + 'crowd_member, ops and the tolerance are defined in conformance/README.md. Generated by '
   + 'conformance/outcomes/generate-crowd.mjs.';
 

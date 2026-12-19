@@ -27,6 +27,10 @@ const yawOff = (/** @type {number} */ a, /** @type {number} */ b) => {
 };
 const largest = (/** @type {number[]} */ a, /** @type {number[]} */ b) =>
   Math.max(...b.map((x, i) => Math.abs(a[i] - x)));
+/** An expected vector: exactly three finite numbers. */
+const isVec3 = (/** @type {unknown} */ v) =>
+  Array.isArray(v) && v.length === 3 && v.every((x) => typeof x === "number" && Number.isFinite(x));
+const isNum = (/** @type {unknown} */ v) => typeof v === "number" && Number.isFinite(v);
 
 /**
  * Every failure of one outcome file, as lines naming the case.
@@ -36,23 +40,41 @@ const largest = (/** @type {number[]} */ a, /** @type {number[]} */ b) =>
 function crowdFailures(outcomes) {
   const world = parseManifest(read(outcomes.world));
   const failures = [];
+  // A file that asserts nothing passes nothing.
+  if (!Array.isArray(outcomes.expect) || outcomes.expect.length === 0) return ["the file has no assertions in expect"];
   for (const [n, assertion] of outcomes.expect.entries()) {
-    const [[kind, body]] = Object.entries(assertion);
-    const at = `#${n} ${body.case ?? ""}: ${body.entity} member ${body.member} at ${body.time_s}`;
+    const entries = assertion !== null && typeof assertion === "object" ? Object.entries(assertion) : [];
+    if (entries.length !== 1) { failures.push(`#${n}: not one kind`); continue; }
+    const [[kind, body]] = entries;
+    const at = `#${n} ${body?.case ?? ""}: ${body?.entity} member ${body?.member} at ${body?.time_s}`;
     if (kind !== "crowd_member") { failures.push(`${at}: unknown kind ${kind}`); continue; }
+    if (body === null || typeof body !== "object") { failures.push(`${at}: not an object`); continue; }
     const unknown = Object.keys(body).filter((k) => !FIELDS.has(k));
     if (unknown.length) { failures.push(`${at}: fields the kind does not define: ${unknown.join(", ")}`); continue; }
+    // The required fields, and every expected value of its type.
+    const bad = [];
+    if (typeof body.entity !== "string") bad.push("entity");
+    if (!Number.isInteger(body.member) || body.member < 0) bad.push("member");
+    if (!isNum(body.time_s)) bad.push("time_s");
+    if ("position" in body && !isVec3(body.position)) bad.push("position");
+    if ("origin" in body && !isVec3(body.origin)) bad.push("origin");
+    if ("yaw_degrees" in body && !isNum(body.yaw_degrees)) bad.push("yaw_degrees");
+    for (const k of ["first_draw", "member_draw"]) {
+      if (k in body && !(Number.isInteger(body[k]) && body[k] >= 0 && body[k] < 2 ** 32)) bad.push(k);
+    }
+    if ("ops" in body && !Array.isArray(body.ops)) bad.push("ops");
+    if (bad.length) { failures.push(`${at}: missing or malformed: ${bad.join(", ")}`); continue; }
     const tol = { ...DEFAULTS, ...outcomes.tolerance, ...body.tolerance };
     const state = foldLog(world, body.ops ? [{ revision: 1, ops: body.ops }] : []);
     const entity = state.entities.find((e) => e.name === body.entity);
     if (!entity) { failures.push(`${at}: no entity`); continue; }
-    const frame = body.origin ? posedFrame(state, entity.id, body.time_s) : undefined;
+    const frame = body.origin !== undefined ? posedFrame(state, entity.id, body.time_s) : undefined;
     const got = crowdAt(state, entity, body.time_s, frame);
     const m = got?.members[body.member];
     if (!got || !m) { failures.push(`${at}: no such member`); continue; }
-    if (body.position && !(largest(m.position, body.position) <= tol.length)) failures.push(`${at}: position ${JSON.stringify(m.position)}`);
+    if (body.position !== undefined && !(largest(m.position, body.position) <= tol.length)) failures.push(`${at}: position ${JSON.stringify(m.position)}`);
     if (body.yaw_degrees !== undefined && !(yawOff(m.yaw, body.yaw_degrees) <= tol.angle_degrees)) failures.push(`${at}: yaw ${m.yaw}`);
-    if (body.origin && !(m.origin && largest(m.origin, body.origin) <= tol.length)) failures.push(`${at}: origin ${JSON.stringify(m.origin)}`);
+    if (body.origin !== undefined && !(m.origin && largest(m.origin, body.origin) <= tol.length)) failures.push(`${at}: origin ${JSON.stringify(m.origin)}`);
     if (body.first_draw !== undefined && got.draws[0] !== body.first_draw) failures.push(`${at}: first draw ${got.draws[0]}`);
     if (body.member_draw !== undefined && got.draws[body.member + 1] !== body.member_draw) {
       failures.push(`${at}: member draw ${got.draws[body.member + 1]}`);
