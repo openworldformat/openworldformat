@@ -8,8 +8,9 @@ list. What this module provides is the contract's executable half —
   - the normative crop math (frame size, horizontal and vertical FOV) —
     Unreal's crop-to-aspect rule written out: cropping never widens the
     frame past the sensor, it only trims;
-  - the view (aim look-at, +Y up, else the entity's local −Z) and a
-    pinhole projection, so "is it in frame" is a predicate;
+  - the view (aim look-at, +Y up, else the entity's −Z composed through
+    its parents' rotations in a world, as proposed for extension 0.5) and
+    a pinhole projection, so "is it in frame" is a predicate;
   - entity origins in world space (the document's TRS hierarchy) — the
     point every assertion projects, and the point ``aim_entity`` and
     ``focus_entity`` resolve to;
@@ -200,7 +201,8 @@ def world_origin(entity: dict, world: dict) -> list:
 def aim_point_of(camera: dict, world: dict | None = None) -> list | None:
     """The point a camera aims at: ``aim_entity``'s world origin while
     that entity exists in the world, else ``aim``, else None (the camera
-    looks down its local −Z). Without a world only ``aim`` can answer.
+    looks down its −Z composed through its parents — see :func:`view_of`).
+    Without a world only ``aim`` can answer.
 
     :param camera: a :func:`camera_of` result
     :param world: the world the reference resolves in
@@ -227,16 +229,50 @@ def focus_distance_of(entity: dict, camera: dict, world: dict | None = None) -> 
     return camera.get("focus_distance_m")
 
 
+def _rotation_of(entity: dict) -> list:
+    transform = entity.get("transform") if isinstance(entity.get("transform"), dict) else {}
+    return list(transform.get("rotation_degrees") or [0.0, 0.0, 0.0])
+
+
+def _world_rotate(v: list, entity: dict, world: dict | None) -> list:
+    """Turn a direction by an entity's rotation composed through its
+    parents' rotations (the world rotation ``R_root·…·R_parent·R_entity``),
+    scale left out. Without a world, the entity's own rotation alone; a
+    parent the world doesn't hold ends the chain, as in
+    :func:`world_origin`."""
+    out = _rotate_intrinsic_xyz(v, _rotation_of(entity))
+    if world is None:
+        return out
+    entities = world.get("entities") or []
+    current = entity
+    for _ in range(4096):
+        parent_id = current.get("parent")
+        if parent_id is None:
+            break
+        parent = next((e for e in entities if e.get("id") == parent_id), None)
+        if parent is None:
+            break
+        out = _rotate_intrinsic_xyz(out, _rotation_of(parent))
+        current = parent
+    return out
+
+
 def view_of(entity: dict, camera: dict, world: dict | None = None) -> dict:
     """A camera's view: with an aim point — ``aim_entity``'s origin when
     the world is given and the entity exists, else ``aim`` — the camera
-    looks at it, +Y up; without one it looks down the entity's local −Z
-    (the glTF / three.js / Bevy convention), its frame carried by the
-    entity's rotation. The camera stands at its own world origin.
+    looks at it, +Y up; without one it looks down its own −Z (the glTF /
+    three.js / Bevy convention) composed through the rotations of its
+    parents, from the root down, as its origin is (proposed for
+    ext-cinematography 0.5, spec/rfcs/camera-parents.md). Orientation
+    takes the parents' rotations only: a parent's scale, negative or
+    non-uniform included, moves the origin and never turns, skews or
+    mirrors the view. The camera stands at its own world origin. Without
+    a world there are no parents, and the view is the entity's own. This
+    evaluates a still document: tracks are not sampled here.
 
     :param entity: the camera entity (its transform places it)
     :param camera: a :func:`camera_of` result
-    :param world: the world the entity references resolve in
+    :param world: the world the entity references and parents resolve in
     :return: ``{"position", "forward", "right", "up"}``
     """
     position = world_origin(entity, world) if world is not None else _position_of(entity)
@@ -246,14 +282,11 @@ def view_of(entity: dict, camera: dict, world: dict | None = None) -> dict:
         right = _norm(_cross(forward, [0, 1, 0]))
         up = _cross(right, forward)
         return {"position": position, "forward": forward, "right": right, "up": up}
-    transform = entity.get("transform")
-    rot = transform.get("rotation_degrees") if isinstance(transform, dict) else None
-    rotation = list(rot) if rot is not None else [0.0, 0.0, 0.0]
     return {
         "position": position,
-        "forward": _rotate_intrinsic_xyz([0, 0, -1], rotation),
-        "right": _rotate_intrinsic_xyz([1, 0, 0], rotation),
-        "up": _rotate_intrinsic_xyz([0, 1, 0], rotation),
+        "forward": _world_rotate([0, 0, -1], entity, world),
+        "right": _world_rotate([1, 0, 0], entity, world),
+        "up": _world_rotate([0, 1, 0], entity, world),
     }
 
 
