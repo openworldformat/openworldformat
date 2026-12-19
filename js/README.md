@@ -87,6 +87,7 @@ const stateSchema = require.resolve("openworldformat/schema/state.schema.json");
 // openworldformat/schema/extensions/ext-cinematography.schema.json
 // openworldformat/schema/extensions/ext-h3.schema.json
 // openworldformat/schema/extensions/ext-atmosphere.schema.json
+// openworldformat/schema/extensions/ext-crowd.schema.json
 ```
 
 They are byte-identical copies of the repository's

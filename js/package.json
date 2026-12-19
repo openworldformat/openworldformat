@@ -35,7 +35,8 @@
     "./schema/extensions/ext-physics.schema.json": "./schema/extensions/ext-physics.schema.json",
     "./schema/extensions/ext-cinematography.schema.json": "./schema/extensions/ext-cinematography.schema.json",
     "./schema/extensions/ext-h3.schema.json": "./schema/extensions/ext-h3.schema.json",
-    "./schema/extensions/ext-atmosphere.schema.json": "./schema/extensions/ext-atmosphere.schema.json"
+    "./schema/extensions/ext-atmosphere.schema.json": "./schema/extensions/ext-atmosphere.schema.json",
+    "./schema/extensions/ext-crowd.schema.json": "./schema/extensions/ext-crowd.schema.json"
   },
   "files": [
     "README.md",

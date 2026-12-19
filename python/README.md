@@ -214,7 +214,8 @@ jsonschema.validate(manifest, world)  # or the validator of your choice
 `"state.schema.json"`, `"extensions/ext-physics.schema.json"`,
 `"extensions/ext-cinematography.schema.json"`,
 `"extensions/ext-h3.schema.json"`,
-`"extensions/ext-atmosphere.schema.json"`. They are byte-identical copies of
+`"extensions/ext-atmosphere.schema.json"`,
+`"extensions/ext-crowd.schema.json"`. They are byte-identical copies of
 the repository's [`schema/`](../schema/) — never hand-edited;
 `tests/test_schema_files.py` fails when they drift, so refresh them
 when the schema changes. (The entity-reference list,

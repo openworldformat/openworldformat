@@ -107,6 +107,7 @@ REGISTERED_EXTENSIONS = (
     "ext-npc",
     "ext-about",
     "ext-atmosphere",
+    "ext-crowd",
 )
 
 #: The edit kinds in the spec's own order — the order error messages
@@ -1934,7 +1935,8 @@ def schema_path(name: str) -> Any:
     (``"extensions/ext-physics.schema.json"``,
     ``"extensions/ext-cinematography.schema.json"``,
     ``"extensions/ext-h3.schema.json"``,
-    ``"extensions/ext-atmosphere.schema.json"``) — so a consumer validates a
+    ``"extensions/ext-atmosphere.schema.json"``,
+    ``"extensions/ext-crowd.schema.json"``) — so a consumer validates a
     ``.world`` against its installed dependency instead of a checkout of
     the format repository. The name is the schema's path as the
     repository's ``schema/`` holds it; the copies are byte-identical to

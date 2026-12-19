@@ -178,18 +178,22 @@ those shapes rather than more shapes, so the prism is not a one-off.
   [`ext-atmosphere`](extensions/atmosphere.md), which holds the sky, an
   hour that can move, a sun on a directional light that follows it, and
   values by hour ([`rfcs/environment-state.md`](rfcs/environment-state.md),
-  the decisions of its version 0.1 taken on 2026-12-05); and six
+  the decisions of its version 0.1 taken on 2026-12-05); and seven
   proposed ones:
   [`ext-strict-determinism`](extensions/strict-determinism.md),
   [`ext-visibility`](extensions/visibility.md),
   [`ext-provenance`](extensions/provenance.md),
   [`ext-h3`](extensions/h3.md), [`ext-game`](extensions/game.md), which
   makes a board or tick game a log of moves under named rule sets
-  ([`rfcs/ext-game.md`](rfcs/ext-game.md)), and
+  ([`rfcs/ext-game.md`](rfcs/ext-game.md)),
   [`ext-npc`](extensions/npc.md), which marks an entity as a non-player
   character and holds its walk and its dialogue
   ([`rfcs/ext-npc.md`](rfcs/ext-npc.md), its decisions taken on
-  2026-12-04). A proposed extension reserves its name; it becomes
+  2026-12-04), and [`ext-crowd`](extensions/crowd.md), which stands for
+  many people on an entity of its own — a head count, an activity, and
+  an area or a route the members fill
+  ([`rfcs/character-records.md`](rfcs/character-records.md), its
+  decisions taken on 2026-12-11). A proposed extension reserves its name; it becomes
   experimental with a reference implementation and conformance cases,
   and leaves experimental when a producer ships a package using it.
 - Branching histories are specified and implemented in the reference
