@@ -1,0 +1,9 @@
+{
+  "comment": "Outcome assertions for conformance/cinematography-parents-tracks.json, an ext-cinematography case proposed for 0.5 by spec/rfcs/camera-parents.md (not a 0.4 case): view checks the resolved camera at time_s, with the parents sampled at that time, as the 0.4 track outcomes do. An unaimed camera looks down its own -Z composed through the rig's sampled rotation: forward (-sin(psi) cos 10, -sin 10, -cos(psi) cos 10) and up (-sin 10 sin(psi), cos 10, -sin 10 cos(psi)), psi = 22.5 t. A local-only view gives (0, -0.173648, -0.984808) at every time. Tolerance 1e-6, the 0.4 default. A renderer without the extension skips this file.",
+  "world": "conformance/cinematography-parents-tracks.json",
+  "expect": [
+    { "view": { "camera": "cam", "time_s": 0, "position": [0, 1.6, 4], "forward": [0, -0.173648177667, -0.984807753012], "up": [0, 0.984807753012, -0.173648177667] } },
+    { "view": { "camera": "cam", "time_s": 2, "position": [0, 1.6, 4], "forward": [-0.69636424032, -0.173648177667, -0.69636424032], "up": [-0.122787803969, 0.984807753012, -0.122787803969] } },
+    { "view": { "camera": "cam", "time_s": 4, "position": [0, 1.6, 4], "forward": [-0.984807753012, -0.173648177667, 0], "up": [-0.173648177667, 0.984807753012, 0] } }
+  ]
+}

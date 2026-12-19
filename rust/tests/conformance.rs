@@ -172,6 +172,46 @@ fn the_cinematography_track_outcomes_pass_under_the_reference_sampler() {
     assert!(result.ok);
 }
 
+/// Proposed for ext-cinematography 0.5 (spec/rfcs/camera-parents.md):
+/// an unaimed camera looks down its −Z composed through its parents'
+/// rotations, scale never turning the view. Not a 0.3 or 0.4 case.
+#[test]
+fn the_proposed_camera_parents_outcomes_pass_under_the_reference_math() {
+    let manifest: Manifest = serde_json::from_str(
+        &std::fs::read_to_string(repo("conformance/cinematography-parents.json")).unwrap(),
+    )
+    .unwrap();
+    let outcomes: openworldformat::cinematography::OutcomesDoc = serde_json::from_str(
+        &std::fs::read_to_string(repo("conformance/outcomes/cinematography-parents.json")).unwrap(),
+    )
+    .unwrap();
+    assert_eq!(outcomes.expect.len(), 6);
+    let result = openworldformat::cinematography::run_outcomes(&manifest, &outcomes);
+    assert_eq!(result.failures, Vec::<String>::new());
+    assert!(result.ok);
+}
+
+/// Proposed for ext-cinematography 0.5: a camera on a tracked rig pans
+/// with the rig's rotation, sampled at the same time.
+#[test]
+fn the_proposed_camera_parents_track_outcomes_pass_under_the_reference_sampler() {
+    let manifest: Manifest = serde_json::from_str(
+        &std::fs::read_to_string(repo("conformance/cinematography-parents-tracks.json")).unwrap(),
+    )
+    .unwrap();
+    let outcomes: openworldformat::cinematography::OutcomesDoc = serde_json::from_str(
+        &std::fs::read_to_string(repo(
+            "conformance/outcomes/cinematography-parents-tracks.json",
+        ))
+        .unwrap(),
+    )
+    .unwrap();
+    assert_eq!(outcomes.expect.len(), 3);
+    let result = openworldformat::cinematography::run_outcomes(&manifest, &outcomes);
+    assert_eq!(result.failures, Vec::<String>::new());
+    assert!(result.ok);
+}
+
 #[test]
 fn the_h3_conformance_outcomes_pass_under_the_reference_derivation() {
     let manifest: Manifest =

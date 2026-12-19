@@ -45,7 +45,9 @@ export const VIEWER_VERSION = '0.4.0'; // the package version — js/test/versio
 /// Calibration between Bevy's light units and three.js', in one place.
 /// Bevy renders physical units through an exposure; three's lights are
 /// unitless, so one exposure applies to every light: a directional light of
-/// DIRECTIONAL_LUX lux is intensity 1.0; point lights go lumens → candela
+/// DIRECTIONAL_LUX lux is intensity 1.0, and its intensity is its lux over
+/// DIRECTIONAL_LUX all the way down, with no floor (0 lux, a sun below the
+/// horizon, adds no light); point lights go lumens → candela
 /// through the full sphere (÷ 4π); spot lights go lumens → candela through
 /// the cone their outer angle sweeps (÷ 2π·(1 − cos(θ/2)), the conversion
 /// spec/world.md "Conventions" asks renderers to make at draw time); then
@@ -400,14 +402,14 @@ export function createMaterial(def, assetBase = null) {
 
 /** @param {any} def @param {Vec3} position
  *  @returns {THREE.DirectionalLight|THREE.PointLight|THREE.SpotLight} */
-function createLight(def, position) {
+export function createLight(def, position) {
   const color = srgbColor(def.color);
   const type = def.light_type || 'directional';
   const range = def.range ?? 50;
   let light;
   let direction = null;
   if (type === 'directional') {
-    light = new THREE.DirectionalLight(color, Math.max((def.intensity ?? 10000) / DIRECTIONAL_LUX, 0.01));
+    light = new THREE.DirectionalLight(color, (def.intensity ?? 10000) / DIRECTIONAL_LUX);
     if (def.shadows !== false) {
       light.castShadow = true;
       light.shadow.mapSize.set(2048, 2048);
@@ -727,8 +729,8 @@ export function makeBehavior(def, rec, byName, byId) {
   // the pose stays as the behaviors before it left it.
   if (!allFinite(p)) return null;
   const obj = rec.object;
-  // An ext-cinematography camera looks down its local −Z, so a look-at and
-  // an oriented path turn its −Z where they turn any other entity's +Z.
+  // An ext-cinematography camera looks down its −Z, so a look-at and an
+  // oriented path turn its −Z where they turn any other entity's +Z.
   const camera = /** @type {any} */ (rec.def)?.['ext-cinematography']?.camera;
   const ahead = camera !== null && typeof camera === 'object' && !Array.isArray(camera) ? -1 : 1;
   // A numeric field that is not a number reads as absent and takes its

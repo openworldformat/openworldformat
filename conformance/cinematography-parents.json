@@ -1,0 +1,39 @@
+{
+  "version": 3,
+  "meta": {
+    "name": "conformance-cinematography-parents",
+    "description": "ext-cinematography cameras under parents, unaimed (spec/extensions/cinematography.md, the parents sentence proposed for 0.5 by spec/rfcs/camera-parents.md): a camera that no aim overrides looks down its own -Z composed through its parents' rotations, as its origin is, and a parent's scale never turns, skews or mirrors the view. cam_r sits on a rig R turned 90 degrees; cam_m on a parent P turned 30 degrees and mirrored by the scale [-1, 1, 1]; cam_q on a parent Q stretched by the scale [2, 1, 1]. Each marker with no shape stands 4 m down one rule's forward: ahead_r, ahead_m and ahead_q down the proposed one, local_r and local_m down the camera's local rotation alone, mirror_m down a view pushed through the mirror. A renderer without the extension draws the ground.",
+    "tags": ["conformance"]
+  },
+  "environment": {
+    "background_color": [0.12, 0.13, 0.16, 1.0],
+    "ambient_light": { "color": [1.0, 1.0, 1.0, 1.0], "intensity": 0.5 }
+  },
+  "camera": { "position": [4.0, 8.0, 18.0], "look_at": [2.0, 1.0, 2.0], "fov_degrees": 50 },
+  "entities": [
+    { "id": 1, "name": "ground",
+      "shape": { "Plane": { "x": 40.0, "z": 40.0 } },
+      "material": { "color": [0.3, 0.31, 0.34, 1.0], "roughness": 0.95 } },
+    { "id": 2, "name": "sun", "transform": { "position": [0.0, 20.0, 0.0] },
+      "light": { "light_type": "directional", "intensity": 10000.0, "direction": [-0.5, -1.0, -0.3] } },
+
+    { "id": 10, "name": "R", "transform": { "position": [0.0, 1.6, 10.0], "rotation_degrees": [0.0, 90.0, 0.0] } },
+    { "id": 11, "name": "cam_r", "parent": 10, "transform": { "position": [0.0, 0.0, 0.0], "rotation_degrees": [-10.0, 0.0, 0.0] },
+      "ext-cinematography": { "camera": {} } },
+    { "id": 12, "name": "ahead_r", "transform": { "position": [-3.939231012, 0.905407289, 10.0] } },
+    { "id": 13, "name": "local_r", "transform": { "position": [0.0, 0.905407289, 6.060768988] } },
+
+    { "id": 20, "name": "P", "transform": { "position": [0.0, 1.0, 0.0], "rotation_degrees": [0.0, 30.0, 0.0], "scale": [-1.0, 1.0, 1.0] } },
+    { "id": 21, "name": "cam_m", "parent": 20, "transform": { "position": [1.0, 0.0, 0.0], "rotation_degrees": [0.0, 20.0, 0.0] },
+      "ext-cinematography": { "camera": {} } },
+    { "id": 22, "name": "ahead_m", "transform": { "position": [-3.930203176, 1.0, -2.071150439] } },
+    { "id": 23, "name": "local_m", "transform": { "position": [-2.234105977, 1.0, -3.258770483] } },
+    { "id": 24, "name": "mirror_m", "transform": { "position": [-1.560618114, 1.0, -3.439231012] } },
+
+    { "id": 30, "name": "Q", "transform": { "position": [10.0, 1.0, 0.0], "scale": [2.0, 1.0, 1.0] } },
+    { "id": 31, "name": "cam_q", "parent": 30, "transform": { "position": [0.0, 0.0, 0.0], "rotation_degrees": [0.0, 45.0, 0.0] },
+      "ext-cinematography": { "camera": {} } },
+    { "id": 32, "name": "ahead_q", "transform": { "position": [7.171572875, 1.0, -2.828427125] } }
+  ],
+  "next_entity_id": 33
+}
