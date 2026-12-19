@@ -59,7 +59,7 @@ final class CinematographyTests: XCTestCase {
         XCTAssertEqual(ana.aspect, 2.39, accuracy: 1e-9)
     }
 
-    func testViewOfLooksAtTheAimWithPlusYUpElseDownTheLocalMinusZ() throws {
+    func testViewOfLooksAtTheAimWithPlusYUpElseDownItsOwnMinusZ() throws {
         let manifest = try cinemaWorld()
         let wide = viewOf(byName(manifest, "1A"), CameraComponent.of(byName(manifest, "1A"))!)
         XCTAssertEqual(wide.position, SIMD3(0, 1.6, 6))
@@ -69,8 +69,8 @@ final class CinematographyTests: XCTestCase {
         XCTAssertLessThan(wide.forward.y, 0)
         XCTAssertGreaterThan(abs(wide.up.y), 0.9)  // +Y up
 
-        // No aim: local −Z carried by the entity's rotation. A camera
-        // yawed 90° right (intrinsic XYZ) looks down −X.
+        // No aim and no world: −Z carried by the entity's own rotation.
+        // A camera yawed 90° right (intrinsic XYZ) looks down −X.
         let turnedEntity = try WorldEntity(json: JSONValue(parsing: #"""
             {"id": 9, "name": "t", "transform": {"position": [0, 0, 0], "rotation_degrees": [0, 90, 0]},
              "ext-cinematography": {"camera": {}}}
@@ -79,6 +79,74 @@ final class CinematographyTests: XCTestCase {
         XCTAssertEqual(turned.forward.x, -1, accuracy: 1e-9)
         XCTAssertEqual(turned.forward.y, 0, accuracy: 1e-9)
         XCTAssertEqual(turned.forward.z, 0, accuracy: 1e-9)
+    }
+
+    func testViewOfTurnsAnUnaimedCameraWithItsParentsRotationsNeverTheirScale() throws {
+        // Proposed for 0.5 (spec/rfcs/camera-parents.md): a rig turned 90°
+        // carries its child camera's −Z with it, as it carries its origin.
+        let rig = try WorldEntity(json: JSONValue(parsing: #"""
+            {"id": 1, "name": "rig", "transform": {"position": [0, 0, 0], "rotation_degrees": [0, 90, 0]}}
+            """#))
+        let mirroredRig = try WorldEntity(json: JSONValue(parsing: #"""
+            {"id": 1, "name": "rig", "transform": {"position": [0, 0, 0], "rotation_degrees": [0, 90, 0],
+             "scale": [-1, 2, 1]}}
+            """#))
+        let cam = try WorldEntity(json: JSONValue(parsing: #"""
+            {"id": 2, "name": "cam", "parent": 1, "transform": {"position": [0, 0, 0]},
+             "ext-cinematography": {"camera": {}}}
+            """#))
+        let camera = CameraComponent.of(cam)!
+        let view = viewOf(cam, camera, in: [rig, cam])
+        XCTAssertEqual(view.forward.x, -1, accuracy: 1e-9)
+        XCTAssertEqual(view.forward.z, 0, accuracy: 1e-9)
+        XCTAssertEqual(view.right.z, -1, accuracy: 1e-9)
+        XCTAssertEqual(view.up.y, 1, accuracy: 1e-9)
+        // Without the world there are no parents: the view stays the entity's own.
+        XCTAssertEqual(viewOf(cam, camera).forward.z, -1, accuracy: 1e-9)
+        // A mirroring scale on the rig moves the origin, never the view.
+        let mirrored = viewOf(cam, camera, in: [mirroredRig, cam])
+        for i in 0..<3 {
+            XCTAssertEqual(mirrored.forward[i], view.forward[i], accuracy: 1e-9)
+            XCTAssertEqual(mirrored.right[i], view.right[i], accuracy: 1e-9)
+            XCTAssertEqual(mirrored.up[i], view.up[i], accuracy: 1e-9)
+        }
+    }
+
+    func testViewOfStopsAtAMissingParentAndReturnsOnACycleAsWorldOriginDoes() throws {
+        // The rig's own parent (99) is not in the world: the chain ends
+        // there, the camera still turned by its own tilt and the rig's pan.
+        let rig = try WorldEntity(json: JSONValue(parsing: #"""
+            {"id": 1, "name": "rig", "parent": 99,
+             "transform": {"position": [0, 0, 0], "rotation_degrees": [0, 90, 0]}}
+            """#))
+        let cam = try WorldEntity(json: JSONValue(parsing: #"""
+            {"id": 2, "name": "cam", "parent": 1,
+             "transform": {"position": [0, 0, 0], "rotation_degrees": [-10, 0, 0]},
+             "ext-cinematography": {"camera": {}}}
+            """#))
+        let camera = CameraComponent.of(cam)!
+        let view = viewOf(cam, camera, in: [rig, cam])
+        XCTAssertEqual(view.forward.x, -0.984807753012208, accuracy: 1e-9)
+        XCTAssertEqual(view.forward.y, -0.17364817766693033, accuracy: 1e-9)
+        XCTAssertEqual(view.forward.z, 0, accuracy: 1e-9)
+        // A two-entity parent cycle: the chain runs 4096 parent steps and
+        // returns, as worldOrigin does — 4096 quarter-turns are whole
+        // turns, so the camera looks down its own −Z.
+        let a = try WorldEntity(json: JSONValue(parsing: #"""
+            {"id": 1, "name": "a", "parent": 2, "transform": {"rotation_degrees": [0, 90, 0]}}
+            """#))
+        let b = try WorldEntity(json: JSONValue(parsing: #"""
+            {"id": 2, "name": "b", "parent": 1, "transform": {"rotation_degrees": [0, 90, 0]}}
+            """#))
+        let looped = try WorldEntity(json: JSONValue(parsing: #"""
+            {"id": 3, "name": "cam", "parent": 1, "ext-cinematography": {"camera": {}}}
+            """#))
+        let cycle = viewOf(looped, camera, in: [a, b, looped])
+        XCTAssertEqual(cycle.forward.x, 0, accuracy: 1e-9)
+        XCTAssertEqual(cycle.forward.y, 0, accuracy: 1e-9)
+        XCTAssertEqual(cycle.forward.z, -1, accuracy: 1e-9)
+        let origin = worldOrigin(looped, in: [a, b, looped])
+        XCTAssertTrue(origin.x.isFinite && origin.y.isFinite && origin.z.isFinite)
     }
 
     func testProjectPutsTheAimPointAtTheFramesCentre() throws {
@@ -159,6 +227,21 @@ final class CinematographyTests: XCTestCase {
         let manifest = try cinemaWorld()
         let outcomes = try JSONValue(parsing:
             try read(root.appendingPathComponent("conformance/outcomes/cinematography.json")))
+        let result = runCinematographyOutcomes(manifest.entities, outcomes)
+        XCTAssertEqual(result.failures, [])
+        XCTAssertTrue(result.ok)
+    }
+
+    /// Proposed for ext-cinematography 0.5 (spec/rfcs/camera-parents.md),
+    /// not a 0.3 or 0.4 case: an unaimed camera looks down its −Z composed
+    /// through its parents' rotations, and a parent's scale never turns
+    /// the view.
+    func testTheProposedCameraParentsOutcomesPassUnderTheReferenceMath() throws {
+        let manifest = try parseManifest(
+            try read(root.appendingPathComponent("conformance/cinematography-parents.json")))
+        let outcomes = try JSONValue(parsing:
+            try read(root.appendingPathComponent("conformance/outcomes/cinematography-parents.json")))
+        XCTAssertEqual(outcomes["expect"]?.array?.count, 6)
         let result = runCinematographyOutcomes(manifest.entities, outcomes)
         XCTAssertEqual(result.failures, [])
         XCTAssertTrue(result.ok)

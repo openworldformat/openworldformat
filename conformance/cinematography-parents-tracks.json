@@ -1,0 +1,26 @@
+{
+  "version": 3,
+  "meta": {
+    "name": "conformance-cinematography-parents-tracks",
+    "description": "An ext-cinematography camera on a tracked rig (spec/extensions/cinematography.md, the parents sentence proposed for 0.5 by spec/rfcs/camera-parents.md): rig keys a pan from [0, 0, 0] at 0 s to [0, 90, 0] at 4 s, and cam, its child at the rig's origin, tilts down 10 degrees in its own rotation. The camera's view composes the rig's rotation sampled at the same time, so it pans with the rig, as a camera on a dolly with a fluid head does. Readers without 0.4 tracks preserve the track and draw the authored base transforms.",
+    "tags": ["conformance"]
+  },
+  "environment": {
+    "background_color": [0.1, 0.11, 0.14, 1],
+    "ambient_light": { "color": [1, 1, 1, 1], "intensity": 0.5 }
+  },
+  "camera": { "position": [6, 6, 12], "look_at": [0, 1, 2], "fov_degrees": 50 },
+  "entities": [
+    { "id": 1, "name": "ground",
+      "shape": { "Plane": { "x": 30, "z": 30 } },
+      "material": { "color": [0.25, 0.28, 0.32, 1], "roughness": 0.9 } },
+    { "id": 2, "name": "rig", "transform": { "position": [0, 1.6, 4] },
+      "ext-cinematography": { "track": { "channels": { "rotation": [
+        { "time_s": 0, "value": [0, 0, 0] },
+        { "time_s": 4, "value": [0, 90, 0] }
+      ] } } } },
+    { "id": 3, "name": "cam", "parent": 2, "transform": { "position": [0, 0, 0], "rotation_degrees": [-10, 0, 0] },
+      "ext-cinematography": { "camera": {} } }
+  ],
+  "next_entity_id": 4
+}
