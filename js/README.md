@@ -22,7 +22,7 @@ the LocalGPT web viewer, which rendered the suite in production before
 this repository existed; when this copy becomes upstream, the LocalGPT
 apps consume it from here instead of keeping a second copy.
 
-## Unreleased: a directional light of 0 lux adds no light
+## Unreleased: a directional light of 0 lux adds no light; a `Batch`'s inner ops are taken in order
 
 The renderer draws a directional light at its lux over `DIRECTIONAL_LUX`
 (10 000 lux is three.js intensity 1) all the way down. Before, it never
@@ -33,6 +33,27 @@ A negative or non-finite `intensity`, which the spec does not speak of,
 now passes through as it does for a point or a spot light. `createLight` is
 exported from `openworldformat/render` so the calibration can be tested
 without a GL context. The package version is unchanged until a release.
+
+`ingest` now takes a `Batch`'s inner ops one at a time, at every depth,
+each against a trial that already holds the `Batch`'s earlier inner ops,
+as it takes the batch's own ops (spec/session.md, "Authoring"); the
+`Batch` still reaches the world whole or not at all. Before, every inner
+op was bound and merged against the world as it stood before the
+`Batch`, and the `Batch` then applied in one piece: a patch merged into
+that world, not into what an earlier inner op made, so of two patches
+to one entity's `transform` the second undid the first's change; a name
+an earlier inner op gave an entity by renaming it did not bind in a
+later one, and the name it renamed away still did; and a name in a
+deeper field (a behavior's target) bound against the world after the
+whole `Batch`, so it could name an entity a later inner op spawned,
+which is now refused. A `Batch` with no `ops` array, `{"Batch": {}}`,
+was committed and is now refused; `{"Batch": {"ops": []}}` still
+commits. The `ext-atmosphere` authority sees each edit inside a `Batch`
+as it sees one sent alone: a `Batch` of [the sun put in the fixed form,
+`time_of_day` removed, a `SetEnvironment` with keys] committed before,
+its `SetEnvironment` merging the old `time_of_day` back, and is now
+refused with "keys need a time_of_day block", as the same three ops
+sent one by one are.
 
 ## Install
 
