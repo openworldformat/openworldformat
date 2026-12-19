@@ -287,6 +287,24 @@ test("a long run of vertical segments borrows its yaw in one pass", () => {
   }
 });
 
+test("the horizontal-length thresholds use the core's length, √(x² + z²), not Math.hypot", () => {
+  // Within a rounding step of 1e-12 the two formulas fall on different
+  // sides. For this segment Math.hypot(dx, dz) is exactly 1e-12 (not above
+  // the threshold) and √(dx² + dz²) is 1.0000000000000002e-12 (above it):
+  // the open route's only segment has a horizontal direction, so its yaw is
+  // atan2(dx, dz), not the 0 of a segment with none.
+  const dx = 6.781467321175158e-13, dz = -7.349265335517112e-13;
+  assert.equal(Math.hypot(dx, dz), 1e-12);
+  assert.ok(Math.sqrt(dx * dx + dz * dz) > 1e-12);
+  const seg = at({ count: 1, seed: 1, route: { points: [[0, 0, 0], [dx, 1, dz]], speed: 0 } });
+  yawNear(seg.members[0].yaw, yawOf(dx, dz), 1e-9, "a segment just above the threshold");
+  // The area's "no horizontal offset": member 0 of one, seed 0, radii r has
+  // √(x² + z²) exactly 1e-12 (no offset, so it faces as random) where
+  // Math.hypot gives 1.0000000000000002e-12 (it would face inward).
+  const r = 1.414213562373095e-12;
+  assert.equal(at({ count: 1, seed: 0, area: { radii: [r, r] }, facing: "inward" }).members[0].yaw, 360 * U(refDraws(0, 2)[1]));
+});
+
 test("fewer than two points, or L of 1e-9 or less: every member at the first point, yaw 0, no offset", () => {
   for (const [points, want] of [[[[3, 1, -2]], [3, 1, -2]], [[], [0, 0, 0]],
     [[[1, 1, 1], [1, 1, 1]], [1, 1, 1]], [[[1, 0, 0], [1 + 5e-10, 0, 0]], [1, 0, 0]]]) {
