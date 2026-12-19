@@ -132,6 +132,15 @@ function isFrame(f) {
   return true;
 }
 
+/**
+ * The core's length (spec/world.md): `√(x² + y² + z²)` computed in
+ * double precision, so a vector whose squares overflow, such as
+ * `[1e200, 0, 0]`, has an infinite length. Not `Math.hypot`, which does
+ * not overflow there.
+ * @param {number} x @param {number} y @param {number} z
+ */
+const lengthOf = (x, y, z) => Math.sqrt(x * x + y * y + z * z);
+
 /** The yaw of a horizontal direction, degrees. @param {number} dx @param {number} dz */
 const yawOf = (dx, dz) => Math.atan2(dx, dz) * DEG;
 
@@ -268,7 +277,7 @@ function areaMembers(n, [rx, rz], facing, u) {
     /** @type {Vec3} */
     const p = [rx * rho * Math.sin(theta), 0, rz * rho * Math.cos(theta)];
     let yaw = 360 * u[i + 1];
-    if (Math.hypot(p[0], p[2]) > 1e-12) {
+    if (lengthOf(p[0], 0, p[2]) > 1e-12) {
       if (facing === "inward") yaw = yawOf(-p[0], -p[2]);
       else if (facing === "outward") yaw = yawOf(p[0], p[2]);
     }
@@ -283,18 +292,21 @@ function areaMembers(n, [rx, rz], facing, u) {
  * @param {number[]} u @param {number} t
  * @returns {{position: Vec3, yaw: number}[]|null} `null` where a
  *   member's arc length, after the fold, or its position does not come
- *   out as a finite number (a route whose length is not finite included)
+ *   out as a finite number on a route that reads `t`; a route whose
+ *   length overflows is a route of no length
  */
 function routeMembers(n, { points, closed, width, speed }, u, t) {
   /** @type {[Vec3, Vec3][]} */
   const segs = [];
   for (let k = 0; k + 1 < points.length; k++) segs.push([points[k], points[k + 1]]);
   if (closed && points.length >= 2) segs.push([points[points.length - 1], points[0]]);
-  const lengths = segs.map(([a, b]) => Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]));
+  const lengths = segs.map(([a, b]) => lengthOf(b[0] - a[0], b[1] - a[1], b[2] - a[2]));
   let L = 0;
   for (const l of lengths) L += l;
-  // A route of fewer than two points or of no length does not read t.
-  if (points.length < 2 || !(L > 1e-9)) {
+  // A route of fewer than two points, or of no length (L of 1e-9 or less,
+  // or overflowing, as path_follow and the patrol read a path), does not
+  // read t: every member at the first point, yaw 0, no offset.
+  if (points.length < 2 || !(L > 1e-9) || !Number.isFinite(L)) {
     /** @type {Vec3} */
     const at = points.length ? points[0] : [0, 0, 0];
     return Array.from({ length: n }, () => ({ position: /** @type {Vec3} */ ([...at]), yaw: 0 }));
@@ -304,7 +316,7 @@ function routeMembers(n, { points, closed, width, speed }, u, t) {
   // segment when open — and with none, 0.
   // One pass carrying the last yaw: an open route starts with none (0); a
   // closed one with the last segment's that has one, counting back round.
-  const own = segs.map(([a, b]) => (Math.hypot(b[0] - a[0], b[2] - a[2]) > 1e-12 ? yawOf(b[0] - a[0], b[2] - a[2]) : null));
+  const own = segs.map(([a, b]) => (lengthOf(b[0] - a[0], 0, b[2] - a[2]) > 1e-12 ? yawOf(b[0] - a[0], b[2] - a[2]) : null));
   let last = 0;
   if (closed) {
     for (let k = own.length - 1; k >= 0; k--) {
@@ -318,8 +330,8 @@ function routeMembers(n, { points, closed, width, speed }, u, t) {
     let s = (L * (i + u[0])) / n + speed * t;
     s -= L * Math.floor(s / L);
     // An arc length that does not come out finite, before the fold or in
-    // it (a length, a speed × t or an L × (i + u₀) that overflows, a t
-    // that is not finite, an s / L that overflows): no crowd at t.
+    // it (a speed × t that overflows, a t that is not finite, an s / L
+    // that overflows): no crowd at t.
     if (!Number.isFinite(s)) return null;
     // A finite result that rounding leaves outside [0, L) is taken as 0
     // (written so that it would take a NaN too, which the check above
@@ -366,16 +378,16 @@ function routeMembers(n, { points, closed, width, speed }, u, t) {
  * carries an `ext-npc` block is posed by its walk, which this package
  * does not evaluate: its members' `origin` is `null` there.
  *
- * Where a route's length, or a member's arc length (before or after the
- * fold) or position, does not come out as a finite number, the formulas
- * evaluated as written in double precision, it returns `null`, no crowd
- * at that `t`: for example a `t` that is not finite, a `speed × t` or an
- * `L × (i + u₀)` that overflows, an `s / L` that overflows in the fold,
- * or coordinates and a width so large that a position overflows. No
- * member is returned with a position or a yaw that is not finite. `t`
- * is read only on a route of two points or more and of a length above
- * 1e-9 m: an area, and a route of fewer than two points or of no length,
- * give the same members at every `t`.
+ * On a route that reads `t`, where a member's arc length (before or
+ * after the fold) or position does not come out as a finite number, the
+ * formulas evaluated as written in double precision, it returns `null`,
+ * no crowd at that `t`: for example a `t` that is not finite, a `speed ×
+ * t` that overflows, an `s / L` that overflows in the fold, or
+ * coordinates and a width so large that a position overflows. No member is returned with a position or a yaw that is not
+ * finite. `t` is read only on a route of two points or more whose length
+ * is above 1e-9 m and finite: an area, and a route of fewer than two
+ * points or of no length (1e-9 m or less, or a length that overflows, as
+ * the core measures it), give the same members at every `t`.
  *
  * @param {World} world a manifest or a fold state
  * @param {WorldEntity|number} entity the crowd entity, or its id in `world`

@@ -331,18 +331,19 @@ test("a count of 1, of 4096, and above 4096", () => {
 });
 
 // ---------------------------------------------------------------------------
-// "Values a reader cannot read", row by row, in table order.
+// "Values a reader cannot read", row by row, in table order, each test
+// named by what its row says.
 // ---------------------------------------------------------------------------
 
-test("row 1: ext-crowd that is not an object: no crowd", () => {
+test("ext-crowd that is not an object: no crowd", () => {
   for (const block of [null, 12, "crowd", [], true]) assert.equal(at(block), null, JSON.stringify(block));
 });
 
-test("row 2: an unknown key is ignored", () => {
+test("an unknown key is ignored", () => {
   assert.deepEqual(at({ ...CAMPFIRE, colour: "red", nested: { x: 1 } }), at(CAMPFIRE));
 });
 
-test("row 3: a field of the block, of area or of route that is null reads as absent; an element that is null does not", () => {
+test("a field of the block, of area or of route that is null reads as absent; an element that is null does not", () => {
   const { count: _c, ...noCount } = CAMPFIRE;
   const { seed: _s, ...noSeed } = CAMPFIRE;
   // count null is no readable count.
@@ -372,7 +373,7 @@ test("row 3: a field of the block, of area or of route that is null reads as abs
   }
 });
 
-test("row 4: no readable count, both or neither form, an area without radii, a non-finite number: no crowd", () => {
+test("no readable count, both or neither form, an area without radii, a non-finite number: no crowd", () => {
   const { count: _c, ...noCount } = CAMPFIRE;
   for (const block of [
     noCount, { ...CAMPFIRE, count: 0 }, { ...CAMPFIRE, count: -3 }, { ...CAMPFIRE, count: 2.5 }, { ...CAMPFIRE, count: "12" },
@@ -384,7 +385,7 @@ test("row 4: no readable count, both or neither form, an area without radii, a n
   ]) assert.equal(at(block), null, JSON.stringify(block));
 });
 
-test("row 4: a non-finite number as a named field's value or an element of radii or of a point: no crowd; deeper, or in an unknown key, it is not read", () => {
+test("a non-finite number as a named field's value or an element of radii or of a point: no crowd; deeper, or in an unknown key, it is not read", () => {
   for (const bad of [Infinity, -Infinity, NaN]) {
     for (const block of [
       { ...CAMPFIRE, count: bad }, { ...CAMPFIRE, seed: bad }, { ...CAMPFIRE, facing: bad },
@@ -408,7 +409,7 @@ test("row 4: a non-finite number as a named field's value or an element of radii
   }
 });
 
-test("row 5: a route that is not an object or a route field of the wrong type: no crowd", () => {
+test("a route that is not an object or a route field of the wrong type: no crowd", () => {
   const R = QUEUE.route;
   for (const route of [
     3, "loop", [[0, 0, 0], [1, 0, 0]], true,
@@ -432,22 +433,35 @@ test("row 5: a route that is not an object or a route field of the wrong type: n
   }
 });
 
-test("row 6: a length, an arc length (before or after the fold) or a position that does not come out finite: no crowd at that t", () => {
-  const R = QUEUE.route;
-  // A length that is not finite, from finite points.
-  for (const points of [[[-1e308, 0, 0], [1e308, 0, 0]], [[0, 0, 0], [1e308, 0, 0], [1e308, 0, 1e308]]]) {
-    assert.equal(at({ ...QUEUE, route: { ...R, points } }, 5), null, JSON.stringify(points));
+test("a route whose length overflows, as the core measures a length, is a route of no length: every member at the first point, yaw 0, at every t", () => {
+  // √(x² + y² + z²) in double precision: [1e200, 0, 0] has an infinite
+  // length, where Math.hypot gives 1e200.
+  for (const points of [
+    [[0, 0, 0], [1e200, 0, 0]], [[-1e308, 0, 0], [1e308, 0, 0]],
+    [[2, 1, 3], [2, 1, 3 + 1e200], [5, 1, 3]], [[0, 0, 0], [1e308, 0, 0], [1e308, 0, 1e308]],
+  ]) {
+    for (const t of [0, 5, NaN]) {
+      const c = at({ count: 6, route: { points, width: 2, speed: 1 }, seed: 3 }, t);
+      assert.ok(c, `${JSON.stringify(points)} at ${t}: a crowd`);
+      for (const m of c.members) {
+        assert.deepEqual(m.position, points[0], `${JSON.stringify(points)} at ${t}`);
+        assert.equal(m.yaw, 0);
+      }
+    }
   }
+  // Just under the overflow the route reads t.
+  const c = at({ count: 2, route: { points: [[0, 0, 0], [1e150, 0, 0]], speed: 1 }, seed: 3 }, 0);
+  const u0 = U(refDraws(3, 3)[0]);
+  near(c.members[0].position, [1e150 * u0 / 2, 0, 0], 1e140, "a long finite route");
+  yawNear(c.members[0].yaw, 90, 1e-9, "its yaw");
+});
+
+test("on a route that reads t, an arc length (before or after the fold) or a position that does not come out finite: no crowd at that t", () => {
+  const R = QUEUE.route;
   // A t that is not finite; a speed × t that overflows; 0 × ∞.
   for (const t of [Infinity, -Infinity, NaN]) assert.equal(at(QUEUE, t), null, String(t));
   assert.equal(at({ ...QUEUE, route: { ...R, speed: 1e308 } }, 1e10), null);
   assert.equal(at({ ...QUEUE, route: { ...R, speed: 0 } }, Infinity), null);
-  // L × (i + u₀) overflowing before the division, on a route of finite length.
-  // (seed 3: u₀ 0.787, so member 2 of 3 gives 2.79e308).
-  assert.equal(at({ count: 3, route: { points: [[0, 0, 0], [1e308, 0, 0]] }, seed: 3 }, 0), null);
-  // A length near the largest double still reads where L × (i + u₀) stays finite.
-  const big = at({ count: 1, route: { points: [[0, 0, 0], [1e308, 0, 0]] }, seed: 3 }, 0);
-  assert.ok(big.members[0].position.every(Number.isFinite));
   // s / L overflowing in the fold.
   assert.equal(at({ count: 1, route: { points: [[0, 0, 0], [1e-8, 0, 0]], speed: 1e301 }, seed: 3 }, 1), null);
   // A position overflowing through a width, on a finite route at a finite t.
@@ -457,8 +471,8 @@ test("row 6: a length, an arc length (before or after the fold) or a position th
   assert.equal(at(wide, 0), null);
   assert.ok(at({ ...wide, route: { ...wide.route, width: 1e307 } }, 0).members.every((m) => m.position.every(Number.isFinite)));
   // A route of fewer than two points, or of no length, and an area, do not read t.
-  for (const block of [CAMPFIRE, { ...QUEUE, route: { ...R, points: [[1, 0, 1]] } }, { ...QUEUE, route: { ...R, points: [[1, 0, 1], [1, 0, 1]] } }]) {
-    assert.deepEqual(at(block, NaN), at(block, 0), JSON.stringify(block));
+  for (const block of [CAMPFIRE, { ...QUEUE, route: { ...R, points: [[1, 0, 1]] } }, { ...QUEUE, route: { ...R, points: [[1, 0, 1], [1, 0, 1]] } }, { ...QUEUE, route: { ...R, points: [] } }]) {
+    for (const t of [NaN, Infinity, 1e300]) assert.deepEqual(at(block, t), at(block, 0), `${JSON.stringify(block)} at ${t}`);
   }
 });
 
@@ -499,14 +513,14 @@ test("a long list in a block never throws: too many radii or coordinates read as
   assert.equal(at({ count: 4, route: { points: long }, seed: 1 }), null);
 });
 
-test("row 7: a count above 4096 is clamped to 4096", () => {
+test("a count above 4096 is clamped to 4096", () => {
   const c = at({ ...CAMPFIRE, count: 4097 });
   assert.equal(c.count, 4096);
   assert.equal(c.members.length, 4096);
   assert.deepEqual(c.draws, refDraws(7, 4097));
 });
 
-test("row 8: a seed that is not an integer in 0..2^53-1: no crowd; absent reads as 0", () => {
+test("a seed that is not an integer in 0..2^53-1: no crowd; absent reads as 0", () => {
   for (const seed of [-1, 12.5, 2 ** 60, 9007199254740992, "7", true]) {
     assert.equal(at({ ...CAMPFIRE, seed }), null, String(seed));
   }
@@ -515,13 +529,13 @@ test("row 8: a seed that is not an integer in 0..2^53-1: no crowd; absent reads 
   assert.deepEqual(at({ ...CAMPFIRE, seed: 9007199254740991 }).draws, refDraws(9007199254740991, 13));
 });
 
-test("row 9: a facing on a route is ignored", () => {
+test("a facing on a route is ignored", () => {
   for (const facing of ["inward", "outward", "random", "sideways"]) {
     assert.deepEqual(at({ ...QUEUE, facing }, 5), at(QUEUE, 5), facing);
   }
 });
 
-test("row 10: a facing on an area that it does not list reads as random", () => {
+test("a facing on an area that it does not list reads as random", () => {
   for (const facing of ["sideways", 3, null, "Inward"]) {
     assert.deepEqual(at({ ...CAMPFIRE, facing }), at({ ...CAMPFIRE, facing: "random" }), String(facing));
   }
@@ -529,7 +543,7 @@ test("row 10: a facing on an area that it does not list reads as random", () => 
   assert.deepEqual(at(absent), at(CAMPFIRE));
 });
 
-test("row 11: ext-crowd beside ext-npc: the members as ever, and no origin this package can give", () => {
+test("ext-crowd beside ext-npc: the members as ever, and no origin this package can give", () => {
   const frame = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 5, 0, 0, 1];
   const plain = crowdAt({ entities: [entity(CAMPFIRE)] }, 1, 0, frame);
   const npc = crowdAt({ entities: [entity(CAMPFIRE, { "ext-npc": { walk: { kind: "idle" } } })] }, 1, 0, frame);
@@ -547,7 +561,7 @@ test("row 11: ext-crowd beside ext-npc: the members as ever, and no origin this 
   assert.ok(r.members.every((m) => m.origin !== null));
 });
 
-test("row 12: an activity, a follows_ground or a ground_offset of the wrong type reads as absent", () => {
+test("an activity, a follows_ground or a ground_offset of the wrong type reads as absent", () => {
   const plain = at(CAMPFIRE);
   for (const activity of [3, null, ["queuing"], { text: "x" }, true]) {
     const c = at({ ...CAMPFIRE, activity });
@@ -562,7 +576,7 @@ test("row 12: an activity, a follows_ground or a ground_offset of the wrong type
   }
 });
 
-test("row 13: a radius or a width below 0 reads as 0", () => {
+test("a radius or a width below 0 reads as 0", () => {
   assert.deepEqual(at({ ...CAMPFIRE, area: { radii: [-4, 2] } }), at({ ...CAMPFIRE, area: { radii: [0, 2] } }));
   assert.deepEqual(at({ ...QUEUE, route: { ...QUEUE.route, width: -1 } }, 4), at({ ...QUEUE, route: { ...QUEUE.route, width: 0 } }, 4));
 });

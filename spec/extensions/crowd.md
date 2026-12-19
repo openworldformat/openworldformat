@@ -164,13 +164,21 @@ and 2 m, at least 1.007366 m.
 
 **Route.** The segments are `P₀ → P₁ … Pₘ₋₂ → Pₘ₋₁`, and for a closed
 route also `Pₘ₋₁ → P₀`; `L` is the sum of their lengths in three
-dimensions, so a vertical segment has a length. Member `i`'s arc length
+dimensions, so a vertical segment has a length. A segment's length, and
+its horizontal length below, are the core's length ([the world
+document](../world.md), on behaviors with non-finite fields): "A length
+is `√(x² + y² + z²)` computed in double precision, so a vector whose
+squares overflow, such as `[1e200, 0, 0]`, has an infinite length."
+Member `i`'s arc length
 is `s_i = L × (i + u₀) / count + speed × t`, folded into `[0, L)` by `s
 − L × floor(s / L)`, a finite result that rounding leaves outside
 `[0, L)` taken as 0: an open route's member that passes the last point
 reappears at the first, and a closed route's comes round. The member
-stands on the first segment whose cumulative end exceeds `s_i`, the last
-if none does, at the matching fraction of it.
+stands on the first segment `A → B` whose cumulative end exceeds `s_i`,
+the last if none does. With `start` the sum of the lengths before that
+segment and `ℓ` its own length, the member is at the fraction `f = (s_i
+− start) / ℓ` of it (0 on a segment of no length), at the point `A + f
+× (B − A)`, computed in that order, before the offset below.
 
 The segment's yaw `ψ_seg` is the yaw of its direction; on a segment with
 no horizontal direction (a horizontal length of 1e-12 m or less), the
@@ -182,8 +190,15 @@ route by `(u_{i+1} − 0.5) × width` along `[cos ψ_seg, 0, −sin ψ_seg]`,
 using `ψ_seg` before the 180°; the offset jumps at a corner, which is
 look.
 
-With fewer than two points, or `L` of 1e-9 or less, every member stands
-at the first point (or the origin, with none) with yaw 0 and no offset.
+With fewer than two points, or `L` of 1e-9 or less or overflowing,
+every member stands at the first point (or the origin, with none) with
+yaw 0 and no offset, at every `t`: such a route does not read `t`, as
+`path_follow` holds its entity on its first waypoint for "a path of no
+length (`L` at or under 1e-9, or overflowing)" ([the world
+document](../world.md), `path_follow`) and the patrol holds its
+character on `P₀` for "a path of no length (the legs' lengths sum to
+1e-9 or less, or overflow)" ([`ext-npc`](npc.md), "When it does nothing
+or holds").
 
 An area crowd stands; a route crowd stands at `speed` 0 or flows along
 the route at `speed` metres a second, each member's place a function of
@@ -261,7 +276,7 @@ in table order.
 | a field of the block, of `area` or of `route` whose value is `null` | reads it as absent, as `ext-npc` and the core read it; an element of a list is not a field, so a point that is `null` or holds `null` is a point of the wrong type |
 | a crowd with no readable `count` (absent, 0, negative or not an integer), both or neither of `area` and `route`, an `area` without `radii` of two finite numbers, or a non-finite number as the value of a field this page names or as an element of `radii` or of a point | no crowd: the entity is drawn as a plain entity |
 | a `route` that is not an object; a route field of the wrong type — a `points` that is not a list of `[x, y, z]`, each three numbers, a `closed` that is not a boolean, or a `width` or a `speed` that is not a number | no crowd, as `ext-npc` treats a walk field of the wrong type; an absent field is its default, and `points` absent or `[]` is a route of fewer than two points ("Route") |
-| a route whose length, or a member's arc length (before or after the fold) or position, does not come out as a finite number, the formulas evaluated as written in double precision — coordinates, a width, a speed or a time too large | no crowd at that time |
+| on a route that reads `t` (two points or more, `L` above 1e-9 and finite), a member's arc length (before or after the fold) or position that does not come out as a finite number, the formulas of "Route" evaluated as written in double precision — coordinates and a width, a speed or a time too large | no crowd at that time |
 | a `count` above 4096 | clamps it to 4096 |
 | a `seed` that is not an integer in 0..2⁵³−1 | no crowd, as `ext-npc` treats its seed |
 | a `facing` on a route | ignores it; a route faces along itself |
@@ -270,11 +285,13 @@ in table order.
 | an `activity`, a `follows_ground` or a `ground_offset` of the wrong type | reads it as absent: no activity, `false`, 0 |
 | a radius or a width below 0 | reads it as 0 |
 
-The rows on `null`, on a route of the wrong type, on a value that does
-not come out finite, and on an `activity`, a `follows_ground` or a
-`ground_offset` of the wrong type, like the rounding clause of the fold
-under "Route", are this page's own, written from how `ext-npc` and the
-core read such values.
+The rows on `null`, on a route of the wrong type, and on an
+`activity`, a `follows_ground` or a `ground_offset` of the wrong type
+are this page's, written from how `ext-npc` and the core read such
+values. The row on an arc length or a position that does not come out
+finite, and the fold's rounding clause under "Route", are this page's
+own: neither `ext-npc` nor the core says what a time that is not
+finite, or a `speed × t` that overflows, gives.
 
 ## Time, replay and strict determinism
 

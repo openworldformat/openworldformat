@@ -257,14 +257,17 @@ crowdAt(manifest, 30, t, frame).members[i].origin; // world space, from the enti
 `crowdAt` returns `null` — no crowd, the entity drawn as a plain
 entity — for a block it cannot read, as the page's "Values a reader
 cannot read" says; it never throws on a block. `t` is a number, the
-seconds of folded time. Where a route's length, or a
-member's arc length (before or after the fold) or position, does not
-come out as a finite number in double precision, it returns `null`, no
-crowd at that `t` — for example a `t` that is not finite, a `speed × t`
-that overflows, or coordinates and a width too large — so no member is
-returned with a pose that is not finite. `t` is read only on a route of
-two points or more and of a length above 1e-9 m; an area, and a route
-of fewer than two points or of no length, do not read it. `frame` is
+seconds of folded time. On a route that reads `t`, where a member's arc
+length (before or after the fold) or position does not come out as a
+finite number in double precision, it returns `null`, no crowd at that
+`t` — for example a `t` that is not finite, a `speed × t` that
+overflows, or coordinates and a width too large — so no member is
+returned with a position or a yaw that is not finite. `t` is read only
+on a route of two points or more whose length, measured as the core
+measures a length, is above 1e-9 m and finite; an area, and a route of
+fewer than two points or of no length (a length that overflows
+included), do not read it, and their members stand where they stand at
+every `t`. `frame` is
 the crowd entity's posed world transform at the same `t`, sixteen
 finite numbers in column-major order (a three.js `Matrix4`'s
 `elements`), in an array or a typed array; anything else gives no
