@@ -337,7 +337,10 @@ and their animation; the height of anything under `follows_ground`,
 which `ext-npc` already leaves to each reader's surface; whether a
 reader of text draws anything. **A rule for the cases:** none sits
 exactly on a segment's end, where an evaluation in float32 and one in
-double can fall on different sides; a case asserts either side.
+double can fall on different sides; a case asserts either side. The
+generator enforces it, with the wider guards that
+[`conformance/README.md`](../../conformance/README.md) lists under
+`outcomes/crowd.json`.
 
 ## Reference implementations
 
