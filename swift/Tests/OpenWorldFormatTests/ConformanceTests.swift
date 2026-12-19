@@ -8,7 +8,11 @@ import XCTest
 final class ConformanceTests: XCTestCase {
     /// (world, entity count) — pinned from conformance/*.json.
     static let counts: [String: Int] = [
+        "atmosphere": 2,
+        "atmosphere-day": 2,
+        "atmosphere-keys": 2,
         "behaviors": 18,
+        "extension-keys": 3,
         "h3": 6,
         "hierarchy_rotations": 9,
         "hierarchy_tours": 12,

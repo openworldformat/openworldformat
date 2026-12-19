@@ -30,6 +30,8 @@ pub const REGISTERED_EXTENSIONS: &[&str] = &[
     "ext-h3",
     "ext-game",
     "ext-npc",
+    "ext-about",
+    "ext-atmosphere",
 ];
 
 /// The keys a manifest's top level may carry (schema v3, post-pruning:
@@ -301,6 +303,30 @@ mod tests {
         assert!(
             parse_manifest_strict(r#"{"version": 3, "meta": {"name": "w"}, "ext-visibility": {}}"#)
                 .is_ok()
+        );
+    }
+
+    #[test]
+    fn strict_meta_keeps_registered_extensions_and_refuses_the_rest() {
+        // A registered extension key on meta reads, and is kept.
+        let m = parse_manifest_strict(&manifest_json(
+            r#", "ext-game": {"rules": "go", "version": 1}"#,
+        ))
+        .unwrap();
+        assert_eq!(m.meta.extra["ext-game"]["rules"], "go");
+        // An unregistered one, and a key that is neither, still refuse.
+        assert_eq!(
+            parse_manifest_strict(&manifest_json(r#", "ext-gmae": {}"#)).unwrap_err(),
+            StrictError::UnregisteredExtension {
+                key: "ext-gmae".into()
+            }
+        );
+        assert_eq!(
+            parse_manifest_strict(&manifest_json(r#", "weather": "rain""#)).unwrap_err(),
+            StrictError::UnknownField {
+                path: "meta".into(),
+                key: "weather".into()
+            }
         );
     }
 

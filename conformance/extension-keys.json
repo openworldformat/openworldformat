@@ -1,0 +1,148 @@
+{
+  "version": 3,
+  "meta": {
+    "name": "conformance-extension-keys",
+    "description": "A world whose meta, whose one creation definition and one of whose entities carry registered extension keys: every reference must fold it back to itself with every block in place. It pins that the keys are carried through a read and the fold.",
+    "tags": [
+      "conformance"
+    ],
+    "ext-game": {
+      "rules": "go",
+      "version": 1,
+      "params": {
+        "size": 9
+      }
+    },
+    "ext-about": {
+      "era": "an age of sail, before steam",
+      "region": "an invented coast of salt flats and reed beds",
+      "genre": "quiet folk tale",
+      "tone": "weathered and warm",
+      "naming": "places after birds and tides; people by one given name and a trade",
+      "notes": "Fences are timber, never stone."
+    }
+  },
+  "environment": {
+    "background_color": [
+      0.55,
+      0.7,
+      0.9,
+      1.0
+    ],
+    "ambient_intensity": 150.0
+  },
+  "camera": {
+    "position": [
+      0.0,
+      3.0,
+      6.0
+    ],
+    "look_at": [
+      0.0,
+      0.5,
+      0.0
+    ],
+    "fov_degrees": 50.0
+  },
+  "creations": [
+    {
+      "id": 1,
+      "name": "post",
+      "bbox_half": [
+        0.1,
+        0.5,
+        0.1
+      ],
+      "parts": [
+        {
+          "id": 1,
+          "name": "pole",
+          "transform": {
+            "position": [
+              0.0,
+              0.5,
+              0.0
+            ]
+          },
+          "shape": {
+            "Cylinder": {
+              "radius": 0.1,
+              "height": 1.0
+            }
+          },
+          "material": {
+            "color": [
+              0.45,
+              0.3,
+              0.18,
+              1.0
+            ]
+          },
+          "ext-about": {
+            "description": "The pole, sunk a hand's width into the ground."
+          }
+        }
+      ],
+      "ext-about": {
+        "description": "A fence post: a timber pole for lining a path."
+      }
+    }
+  ],
+  "entities": [
+    {
+      "id": 1,
+      "name": "ground",
+      "shape": {
+        "Plane": {
+          "x": 6.0,
+          "z": 6.0
+        }
+      },
+      "material": {
+        "color": [
+          0.35,
+          0.55,
+          0.3,
+          1.0
+        ]
+      }
+    },
+    {
+      "id": 2,
+      "name": "sun",
+      "transform": {
+        "position": [
+          0.0,
+          10.0,
+          0.0
+        ]
+      },
+      "light": {
+        "light_type": "directional",
+        "color": [
+          1.0,
+          1.0,
+          1.0,
+          1.0
+        ],
+        "intensity": 10000.0,
+        "direction": [
+          -0.4,
+          -1.0,
+          -0.35
+        ]
+      }
+    },
+    {
+      "id": 3,
+      "name": "post-a",
+      "instance_of": {
+        "creation": 1
+      },
+      "ext-about": {
+        "description": "The post that marks where the path to the landing starts."
+      }
+    }
+  ],
+  "next_entity_id": 4
+}

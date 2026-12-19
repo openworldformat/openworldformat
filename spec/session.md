@@ -164,7 +164,8 @@ ops:
    `transform`, `material` and `light`; `SetEnvironment`'s `env`;
    `ModifyWorld`'s `meta`, `environment`, `camera`, `avatar` and
    `soundtrack` — merge into the current value as a **JSON Merge Patch**
-   (RFC 7396): present keys replace, `null` removes, absent keys keep.
+   (RFC 7396): present keys replace, `null` removes, absent keys keep,
+   at every depth, also where the current value has no such member.
    Send `{"transform": {"position": [0, 2, 0]}}` and the rotation and
    scale stay. The committed op carries the merged whole value, so the
    fold itself never merges.
@@ -234,7 +235,11 @@ During a fold, an operation may "no longer apply" to the current state. The fold
 
 ## Entry identity, forks and branches
 
-An entry may carry an `id` (its identity) and a `parent` (the entry it builds on). To ensure identical IDs across forks, implementations computing content hashes MUST serialize the entry using a canonical JSON format (e.g., no whitespace, keys sorted alphabetically) — every field but `id`, `message` included. A **branch**
+An entry may carry an `id` (its identity) and a `parent` (the entry it builds on). To ensure identical IDs across forks, implementations computing content hashes MUST serialize the entry using a canonical JSON format (e.g., no whitespace, keys sorted alphabetically) — every field but `id`, `message` included.
+*Proposed ([rfcs/string-forms.md](rfcs/string-forms.md)):* an id
+computed so SHOULD be written as `sha256:` followed by the digest of that
+serialization — 64 lowercase hexadecimal characters, as the five
+references write it ([the string forms](grammar.md), "The session log"). A **branch**
 is an entry whose parent already has a child; a **tip** is an entry that
 is nobody's parent. Folding generalizes: **state at any tip is a fold of
 the path** — walk parent links from tip to base, fold that chain. A log

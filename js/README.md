@@ -86,6 +86,7 @@ const stateSchema = require.resolve("openworldformat/schema/state.schema.json");
 // openworldformat/schema/extensions/ext-physics.schema.json
 // openworldformat/schema/extensions/ext-cinematography.schema.json
 // openworldformat/schema/extensions/ext-h3.schema.json
+// openworldformat/schema/extensions/ext-atmosphere.schema.json
 ```
 
 They are byte-identical copies of the repository's
@@ -184,6 +185,43 @@ and exports its normative triangles as plain arrays
 (`prismTriangles`): the first cap vertex on +X, outward winding, flat
 caps. The renderer stays one file plus `cinematography.js` wherever it
 is vendored.
+
+## The atmosphere extension (`openworldformat/atmosphere`)
+
+The reference evaluator of [`ext-atmosphere`](../spec/extensions/atmosphere.md)
+0.1 (experimental): what a reader that claims the extension draws from at a
+time `t`, the seconds of folded time since load — the same `t` the
+motion behaviors use. One pure function: no clock, no state, no
+stepping.
+
+```js
+import { environmentAt } from "openworldformat/atmosphere";
+
+const at = environmentAt(manifest, t); // a manifest or a fold state
+at.hour;               // wrap(start_hour + rate × t / 3600), in [0, 24)
+at.sun;                // null, or {id, direction, illuminance, color}
+at.background_color;   // and zenith_color, horizon_color, ambient_color,
+at.fog_density;        //   ambient_intensity, fog_color: keyed by hour
+```
+
+`sun.direction` is the beam, the way the light travels in world space
+(+X east, +Y up, −Z north), as a light's own `direction` is; its
+`illuminance` is after the keys and the horizon step. The block wins:
+the light's `direction` and `intensity`, `meta.time_of_day` and any
+core value a key carries are never read. A value it cannot read is
+skipped as the page's "Values a reader cannot read" says; it never
+throws. It is a reader, not an authority. `test/atmosphere-outcomes.test.mjs`
+runs it against the extension's conformance outcomes
+(`conformance/outcomes/atmosphere*.json`).
+
+The package's `ingest` is the extension's implementing authority
+(the page's "Intake"): it refuses a block that breaks a value rule, with
+a JSON pointer, and a batch that leaves keys or an hour-form sun with
+no `time_of_day` block, two sun blocks, or a sun block off a directional
+light, whichever participant the batch changed; and it evaluates every
+world a batch leaves with `environmentAt` at `t = 0` and warns on the
+receipt about each at-rest copy that is untrue or absent. Its cases are
+`conformance/authoring/ext-atmosphere.json`.
 
 ## Test
 

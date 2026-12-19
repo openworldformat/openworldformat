@@ -127,6 +127,54 @@ final class AuthoringTests: XCTestCase {
                        try JSONValue(parsing: #"{"a": 1, "b": {"d": 3, "e": 4}, "f": 5}"#))
     }
 
+    func testMergePatchStripsNullsWhereTheCurrentValueHasNoSuchMember() throws {
+        func j(_ text: String) throws -> JSONValue { try JSONValue(parsing: text) }
+        // A member the current value lacks, or a current value that is not
+        // an object: the patch merges into an empty object.
+        XCTAssertEqual(mergePatch(try j(#"{"a": 1}"#),
+                                  try j(#"{"b": {"c": 1, "d": null, "e": {"f": null, "g": [null, 2]}}}"#)),
+                       try j(#"{"a": 1, "b": {"c": 1, "e": {"g": [null, 2]}}}"#))
+        XCTAssertEqual(mergePatch(.null, try j(#"{"a": {"b": null, "c": 1}, "d": null}"#)),
+                       try j(#"{"a": {"c": 1}}"#))
+        XCTAssertEqual(mergePatch(.number(7), try j(#"{"a": {"b": null}}"#)), try j(#"{"a": {}}"#))
+        XCTAssertEqual(mergePatch(try j("[1, 2]"), try j(#"{"a": 1, "b": null}"#)), try j(#"{"a": 1}"#))
+        // Arrays are replaced whole, never searched; a non-object patch replaces.
+        XCTAssertEqual(mergePatch(try j(#"{"a": [1]}"#), try j(#"{"a": [{"b": null}]}"#)),
+                       try j(#"{"a": [{"b": null}]}"#))
+        XCTAssertEqual(mergePatch(try j(#"{"a": 1}"#), .null), .null)
+        XCTAssertEqual(mergePatch(try j(#"{"b": {"c": 0}}"#), try j(#"{"b": {"c": 1, "d": null}}"#)),
+                       mergePatch(try j("{}"), try j(#"{"b": {"c": 1, "d": null}}"#)))
+    }
+
+    func testIngestMergesAPatchWhereTheWorldHoldsNothingToMergeInto() throws {
+        let batch = try JSONValue(parsing: #"""
+            [
+              {"SetEnvironment": {"env": {"fog_density": 0.02,
+                "ext-h3": {"cell": "8f1fb46741a12d5", "resolution": 15, "body": null}}}},
+              {"ModifyEntity": {"id": "ground",
+                "patch": {"material": {"color": [0, 1, 0, 1], "roughness": null}}}},
+              {"ModifyWorld": {"patch": {"meta": {"ext-provenance":
+                {"model": "terrain-gen", "biome": null}}}}}
+            ]
+            """#)
+        guard case let .ingested(done) = ingest(try yard(), batch) else {
+            return XCTFail("the batch should have been taken")
+        }
+        let frame = try JSONValue(parsing: #"{"cell": "8f1fb46741a12d5", "resolution": 15}"#)
+        XCTAssertEqual(done.ops[0]["SetEnvironment"]?["env"]?["ext-h3"], frame)
+        XCTAssertEqual(done.ops[1]["ModifyEntity"]?["patch"]?["material"],
+                       try JSONValue(parsing: #"{"color": [0, 1, 0, 1]}"#))
+        XCTAssertEqual(done.ops[2]["ModifyWorld"]?["patch"]?["meta"]?["ext-provenance"],
+                       try JSONValue(parsing: #"{"model": "terrain-gen"}"#))
+        XCTAssertEqual(done.state.environment?.json["ext-h3"], frame)
+        // A null at the top of a merge-patch field still removes the field.
+        let clear = try JSONValue(parsing: #"[{"ModifyEntity": {"id": "ground", "patch": {"material": null}}}]"#)
+        guard case let .ingested(cleared) = ingest(done.state, clear) else {
+            return XCTFail("the clearing batch should have been taken")
+        }
+        XCTAssertNil(cleared.state.entities.first { $0.id == 1 }?.fields["material"])
+    }
+
     func testEveryExampleHeadIsInCanonicalText() throws {
         for example in examples {
             let text = try read(example.appendingPathComponent("manifest.json"))

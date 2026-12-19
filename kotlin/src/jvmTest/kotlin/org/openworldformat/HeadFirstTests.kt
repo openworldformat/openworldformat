@@ -64,6 +64,25 @@ class HeadFirstTests {
     }
 
     @Test
+    fun metaACreationAndAnEntityKeepTheirExtensionKeys() {
+        val manifest = parseManifest(
+            File(repoRoot(), "conformance/extension-keys.json").readText(), strict = true)
+        val folded = toManifest(foldLog(manifest, emptyList())).toJson()
+        val raw = manifest.toJson()
+        val game = raw["meta"]?.obj?.get("ext-game")
+        val setting = raw["meta"]?.obj?.get("ext-about")
+        val creation = raw["creations"]?.arr?.get(0)?.obj?.get("ext-about")
+        val part = raw["creations"]?.arr?.get(0)?.obj?.get("parts")?.arr?.get(0)?.obj?.get("ext-about")
+        val entity = raw["entities"]?.arr?.get(2)?.obj?.get("ext-about")
+        assertEquals(true, game != null && setting != null && creation != null && part != null && entity != null)
+        assertEquals(part, folded["creations"]?.arr?.get(0)?.obj?.get("parts")?.arr?.get(0)?.obj?.get("ext-about"))
+        assertEquals(game, folded["meta"]?.obj?.get("ext-game"))
+        assertEquals(setting, folded["meta"]?.obj?.get("ext-about"))
+        assertEquals(creation, folded["creations"]?.arr?.get(0)?.obj?.get("ext-about"))
+        assertEquals(entity, folded["entities"]?.arr?.get(2)?.obj?.get("ext-about"))
+    }
+
+    @Test
     fun everyExampleIsHeadFirstItsManifestIsTheFoldToMain() {
         assertEquals(2, SUPPORTED_FORMAT_VERSION)
         for (example in examples()) {

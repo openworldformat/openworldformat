@@ -40,7 +40,13 @@ change:
 
 ```bash
 node generate-entity-refs.mjs
+node generate-skeleton.mjs   # add --check to compare without writing
 ```
+
+`generate-skeleton.mjs` writes [`spec/skeleton.md`](../spec/skeleton.md),
+the world document at a glance: a commented skeleton of every definition
+in these schemas, a reading aid that adds nothing to them;
+`js/test/skeleton.test.mjs` fails when it drifts.
 
 The session log's entry envelope and op kinds ([spec/session.md](../spec/session.md))
 are specified in prose until the state document settles; the `state.json`

@@ -113,7 +113,8 @@ val world = OWF_JSON.parseToJsonElement(schemaText("world.schema.json"))
 `schemaText` takes the name as the repository's `schema/` holds it:
 `"state.schema.json"`, `"extensions/ext-physics.schema.json"`,
 `"extensions/ext-cinematography.schema.json"`,
-`"extensions/ext-h3.schema.json"` — byte-identical copies, never
+`"extensions/ext-h3.schema.json"`,
+`"extensions/ext-atmosphere.schema.json"` — byte-identical copies, never
 hand-edited; `SchemaFilesTests` fails when they drift, so refresh
 them when the schema changes. The copies ride at the classpath root
 (`schemas/…`): the JVM jar carries them, and the Android artifact's
@@ -142,7 +143,7 @@ with no `Context`. (The entity-reference list,
 ## Build and test
 
 ```bash
-./gradlew jvmTest            # 78 tests: examples, conformance worlds, the shared merge corpus, authoring, the schemas
+./gradlew jvmTest            # 81 tests: examples, conformance worlds, the shared merge corpus, authoring, the schemas
 ./gradlew compileAndroidMain # the Android target compiles
 ./gradlew publishToMavenLocal
 ```

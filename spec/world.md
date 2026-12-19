@@ -298,3 +298,13 @@ point of view, speed), tours (named waypoint sequences), the ambient
 soundscape (`ambience`), the soundtrack, creations and the world's
 `meta` are part of the document, not renderer state — and each is
 reachable by an edit (`ModifyWorld`, [the session log](session.md)).
+`meta` and each creation definition MAY carry `ext-*` keys beside their
+fields, as an entity and the environment do. Your fold MUST carry them
+like every other field ([the session log](session.md), "The fold is
+total"), whether or not you know the extension. The sky, an hour that
+can move and values by hour ride on the environment, and the sun on one
+directional light, in the proposed
+[`ext-atmosphere`](extensions/atmosphere.md); the core environment
+values, that light's `direction` and `intensity` and `meta.time_of_day`
+hold its at-rest copies, so, with true copies, a reader without it
+draws the world at its start hour.

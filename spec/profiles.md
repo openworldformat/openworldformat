@@ -35,7 +35,21 @@ told about its typo; a viewer reading the world later never has to be.
 ## Extensions
 
 Extensions are namespaced (`ext-physics`, `ext-avatars`, …) and carry
-their own version. The registry —
+their own version. *Proposed
+([rfcs/string-forms.md](rfcs/string-forms.md)):* an extension's name
+SHOULD be `ext-` followed by one or more lowercase ASCII letters, digits
+and hyphens, and the registry SHOULD write its version as three
+integers joined by dots, each with no leading zero (`0.4.0`) — what
+every registered extension already is ([the string forms](grammar.md),
+"Extensions"). A reader stays as tolerant as it is.
+
+An extension writes any condition it needs as JSON, never as a string a
+reader has to parse, whether in a syntax of its own or one borrowed from
+an expression language; and one that gives a string a syntax of its own
+brings its rule and cases with it ([the string forms](grammar.md),
+"Conditions and new string forms").
+
+The registry —
 [`spec/extensions/registry.json`](extensions/registry.json), governed by
 [`CONTRIBUTING.md`](../CONTRIBUTING.md) — has two levels:
 

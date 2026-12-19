@@ -136,7 +136,7 @@ impl State {
         // folds in references the document already holds.
         validate_assets(&mut raw)?;
         self.bind(&mut raw)?;
-        validate_tracks(&raw)?;
+        validate_blocks(&raw)?;
         let mut op: EditOp = serde_json::from_value(raw.clone()).map_err(|e| e.to_string())?;
         let mut unknown = Vec::new();
         dropped_keys(
@@ -145,6 +145,7 @@ impl State {
             String::new(),
             &mut unknown,
         );
+        unregistered_meta_extensions(&raw, String::new(), &mut unknown);
         if !unknown.is_empty() {
             return Err(unknown
                 .iter()
@@ -214,8 +215,12 @@ impl State {
                     .and_then(|e| serde_json::to_value(e).ok());
                 if let Some(patch) = body.get_mut("patch").filter(|patch| patch.is_object()) {
                     self.bind_top_level_refs(patch)?;
-                    if let (Some(current), Some(slots)) = (current, patch.as_object_mut()) {
-                        merge_fields(slots, &current, &["transform", "material", "light"]);
+                    if let Some(slots) = patch.as_object_mut() {
+                        merge_fields(
+                            slots,
+                            &current.unwrap_or(Value::Null),
+                            &["transform", "material", "light"],
+                        );
                     }
                 }
             }
@@ -226,11 +231,17 @@ impl State {
                 self.resolve(id)?;
             }
             "SetEnvironment" => {
-                if let (Some(change @ Value::Object(_)), Some(now)) =
-                    (body.get_mut("env"), self.trial.environment.as_ref())
-                {
-                    *change =
-                        merge_patch(&serde_json::to_value(now).unwrap_or(Value::Null), change);
+                // Merged even where the world holds no environment: a
+                // patch merged into nothing loses its nulls at every
+                // depth (RFC 7396).
+                if let Some(change @ Value::Object(_)) = body.get_mut("env") {
+                    let now = self
+                        .trial
+                        .environment
+                        .as_ref()
+                        .and_then(|now| serde_json::to_value(now).ok())
+                        .unwrap_or(Value::Null);
+                    *change = merge_patch(&now, change);
                 }
             }
             "ModifyWorld" => {
@@ -308,13 +319,23 @@ impl State {
     }
 }
 
-fn validate_tracks(raw: &Value) -> Result<(), String> {
+/// The extension blocks a strict authority checks inside: an
+/// `ext-cinematography` track and an `ext-about` block. Pointers are
+/// relative to the entity or patch the op carries.
+fn validate_blocks(raw: &Value) -> Result<(), String> {
     let Some((kind, body)) = raw.as_object().and_then(|object| object.iter().next()) else {
         return Ok(());
     };
     match kind.as_str() {
-        "SpawnEntity" => validate_entity_track(body.get("entity")),
-        "ModifyEntity" => validate_entity_track(body.get("patch")),
+        "SpawnEntity" => {
+            validate_entity_track(body.get("entity"))?;
+            crate::ext_about::validate_entity(body.get("entity"))
+        }
+        "ModifyEntity" => {
+            validate_entity_track(body.get("patch"))?;
+            crate::ext_about::validate_entity(body.get("patch"))
+        }
+        "ModifyWorld" => crate::ext_about::validate_world_patch(body.get("patch")),
         "Batch" => {
             for op in body
                 .get("ops")
@@ -322,7 +343,7 @@ fn validate_tracks(raw: &Value) -> Result<(), String> {
                 .into_iter()
                 .flatten()
             {
-                validate_tracks(op)?;
+                validate_blocks(op)?;
             }
             Ok(())
         }
@@ -372,36 +393,74 @@ fn validate_entity_track(entity: Option<&Value>) -> Result<(), String> {
     crate::cinematography::validate_block(block).map_err(|error| error.to_string())
 }
 
-/// Merge each named object field of `patch` into `current`'s value.
+/// Merge each named object field of `patch` into `current`'s value,
+/// also where `current` holds no such field (the patch merges into
+/// nothing and loses its nulls).
 fn merge_fields(patch: &mut serde_json::Map<String, Value>, current: &Value, fields: &[&str]) {
     for field in fields {
-        if let (Some(change @ Value::Object(_)), Some(now @ Value::Object(_))) =
-            (patch.get_mut(*field), current.get(*field))
-        {
-            *change = merge_patch(now, change);
+        if let Some(change @ Value::Object(_)) = patch.get_mut(*field) {
+            *change = merge_patch(current.get(*field).unwrap_or(&Value::Null), change);
         }
     }
 }
 
 /// JSON merge patch (RFC 7396): objects merge key by key, `null`
-/// removes, anything else replaces.
+/// removes, anything else replaces. An object merged into a value that
+/// is not one (`null`, a number, an array) merges into an empty object,
+/// so a `null` is stripped at every depth, also where the current value
+/// has no such member; arrays are replaced whole.
 pub fn merge_patch(current: &Value, change: &Value) -> Value {
-    match (current, change) {
-        (Value::Object(now), Value::Object(delta)) => {
-            let mut out = now.clone();
-            for (key, value) in delta {
-                if value.is_null() {
-                    out.remove(key);
-                } else {
-                    let next = out
-                        .get(key)
-                        .map_or_else(|| value.clone(), |old| merge_patch(old, value));
-                    out.insert(key.clone(), next);
+    let Value::Object(delta) = change else {
+        return change.clone();
+    };
+    let mut out = match current {
+        Value::Object(now) => now.clone(),
+        _ => serde_json::Map::new(),
+    };
+    for (key, value) in delta {
+        if value.is_null() {
+            out.remove(key);
+        } else {
+            let next = merge_patch(out.get(key).unwrap_or(&Value::Null), value);
+            out.insert(key.clone(), next);
+        }
+    }
+    Value::Object(out)
+}
+
+/// `ext-*` keys on a `ModifyWorld`'s `meta` that the registry does not
+/// list. `WorldMeta` keeps every extension key, so the typed read can't
+/// catch a misspelt one the way it catches any other unknown key; the
+/// strict read refuses the same keys in a manifest's `meta`
+/// ([`crate::strict`]). A creation has no such check, in any reference.
+fn unregistered_meta_extensions(raw: &Value, path: String, out: &mut Vec<String>) {
+    let Some((kind, body)) = raw.as_object().and_then(|object| object.iter().next()) else {
+        return;
+    };
+    match kind.as_str() {
+        "ModifyWorld" => {
+            if let Some(meta) = body.pointer("/patch/meta").and_then(Value::as_object) {
+                for key in meta.keys() {
+                    if key.starts_with("ext-")
+                        && !crate::strict::REGISTERED_EXTENSIONS.contains(&key.as_str())
+                    {
+                        out.push(format!("{path}/ModifyWorld/patch/meta/{key}"));
+                    }
                 }
             }
-            Value::Object(out)
         }
-        _ => change.clone(),
+        "Batch" => {
+            for (i, op) in body
+                .get("ops")
+                .and_then(Value::as_array)
+                .into_iter()
+                .flatten()
+                .enumerate()
+            {
+                unregistered_meta_extensions(op, format!("{path}/Batch/ops/{i}"), out);
+            }
+        }
+        _ => {}
     }
 }
 
@@ -518,11 +577,163 @@ mod tests {
     }
 
     #[test]
+    fn modify_world_sets_and_clears_extension_keys_on_meta_and_creations() {
+        let done = ingest(
+            &yard(),
+            &json!([
+                {"ModifyWorld": {"patch": {
+                    "meta": {"ext-game": {"rules": "go", "version": 1}},
+                    "creations": [{"id": 1, "name": "post", "ext-provenance": {"model": "m"}}]
+                }}}
+            ]),
+        )
+        .unwrap();
+        assert_eq!(done.doc.meta().extra["ext-game"]["rules"], "go");
+        assert_eq!(done.doc.name, "yard", "meta merges, the name stays");
+        let manifest = done.doc.to_manifest();
+        assert_eq!(manifest.creations[0].extra["ext-provenance"]["model"], "m");
+        // The committed op carries both, and folds to the same world.
+        let mut folded = yard();
+        folded.apply_entry(&done.ops).unwrap();
+        assert_eq!(folded.to_manifest(), manifest);
+        // Its inverse takes them away again.
+        let undo = done.ops[0].compute_inverse(&yard()).unwrap();
+        folded.apply_entry(&[undo]).unwrap();
+        assert!(folded.meta().extra.is_empty());
+        assert!(folded.to_manifest().creations.is_empty());
+
+        // `null` clears the key from meta, by the merge.
+        let cleared = ingest(
+            &done.doc,
+            &json!([{"ModifyWorld": {"patch": {"meta": {"ext-game": null}}}}]),
+        )
+        .unwrap();
+        assert!(cleared.doc.meta().extra.is_empty());
+        let EditOp::ModifyWorld { patch } = &cleared.ops[0] else {
+            panic!()
+        };
+        assert!(patch.meta.as_ref().unwrap().extra.is_empty());
+    }
+
+    #[test]
+    fn unregistered_and_unknown_meta_keys_still_refuse_with_their_pointers() {
+        let refused = ingest(
+            &yard(),
+            &json!([
+                {"ModifyWorld": {"patch": {"meta": {"ext-gmae": {}}}}},
+                {"Batch": {"ops": [{"ModifyWorld": {"patch": {"meta": {"ext-gmae": {}}}}}]}},
+                {"ModifyWorld": {"patch": {"meta": {"weather": "rain"}}}},
+                {"ModifyWorld": {"patch": {"creations": [{"id": 1, "name": "c", "description": "d"}]}}}
+            ]),
+        )
+        .unwrap_err();
+        assert_eq!(
+            refused.errors,
+            vec![
+                "op 0: /ModifyWorld/patch/meta/ext-gmae is not a field of the format",
+                "op 1: /Batch/ops/0/ModifyWorld/patch/meta/ext-gmae is not a field of the format",
+                "op 2: /ModifyWorld/patch/meta/weather is not a field of the format",
+                "op 3: /ModifyWorld/patch/creations/0/description is not a field of the format",
+            ]
+        );
+        // An unregistered extension key on a creation commits: no
+        // reference has a key list for a creation.
+        let done = ingest(
+            &yard(),
+            &json!([{"ModifyWorld": {"patch": {"creations": [{"id": 1, "name": "c", "ext-gmae": 1}]}}}]),
+        )
+        .unwrap();
+        assert_eq!(done.doc.to_manifest().creations[0].extra["ext-gmae"], 1);
+    }
+
+    #[test]
     fn merge_patch_is_rfc_7396() {
         let merged = merge_patch(
             &json!({"a": 1, "b": {"c": 2, "d": 3}}),
             &json!({"b": {"c": null, "e": 4}, "f": 5}),
         );
         assert_eq!(merged, json!({"a": 1, "b": {"d": 3, "e": 4}, "f": 5}));
+    }
+
+    #[test]
+    fn merge_patch_strips_nulls_where_the_current_value_has_no_such_member() {
+        // A member the current value lacks, or a current value that is
+        // not an object: the patch merges into an empty object.
+        assert_eq!(
+            merge_patch(
+                &json!({"a": 1}),
+                &json!({"b": {"c": 1, "d": null, "e": {"f": null, "g": [null, 2]}}})
+            ),
+            json!({"a": 1, "b": {"c": 1, "e": {"g": [null, 2]}}})
+        );
+        assert_eq!(
+            merge_patch(&Value::Null, &json!({"a": {"b": null, "c": 1}, "d": null})),
+            json!({"a": {"c": 1}})
+        );
+        assert_eq!(
+            merge_patch(&json!(7), &json!({"a": {"b": null}})),
+            json!({"a": {}})
+        );
+        assert_eq!(
+            merge_patch(&json!([1, 2]), &json!({"a": 1, "b": null})),
+            json!({"a": 1})
+        );
+        // Arrays are replaced whole, never searched; a non-object patch
+        // replaces.
+        assert_eq!(
+            merge_patch(&json!({"a": [1]}), &json!({"a": [{"b": null}]})),
+            json!({"a": [{"b": null}]})
+        );
+        assert_eq!(merge_patch(&json!({"a": 1}), &Value::Null), Value::Null);
+        assert_eq!(
+            merge_patch(&json!({"b": {"c": 0}}), &json!({"b": {"c": 1, "d": null}})),
+            merge_patch(&json!({}), &json!({"b": {"c": 1, "d": null}}))
+        );
+    }
+
+    #[test]
+    fn a_patch_merges_where_the_world_holds_nothing_to_merge_into() {
+        // The ground has no material and the yard no environment: each
+        // patch merges into nothing. A `roughness: null` that survived
+        // the merge would refuse here, the typed material's roughness
+        // being a number.
+        let done = ingest(
+            &yard(),
+            &json!([
+                {"SetEnvironment": {"env": {"fog_density": 0.02, "ext-h3":
+                    {"cell": "8f1fb46741a12d5", "resolution": 15, "body": null}}}},
+                {"ModifyEntity": {"id": "ground", "patch": {"material":
+                    {"color": [0.0, 1.0, 0.0, 1.0], "roughness": null}}}},
+                {"ModifyWorld": {"patch": {"meta": {"ext-provenance":
+                    {"model": "terrain-gen", "biome": null}}}}}
+            ]),
+        )
+        .unwrap();
+        let ops = serde_json::to_value(&done.ops).unwrap();
+        assert_eq!(
+            ops[0]["SetEnvironment"]["env"]["ext-h3"],
+            json!({"cell": "8f1fb46741a12d5", "resolution": 15})
+        );
+        assert_eq!(
+            ops[2]["ModifyWorld"]["patch"]["meta"]["ext-provenance"],
+            json!({"model": "terrain-gen"})
+        );
+        let ground = done.doc.get(1).unwrap();
+        assert_eq!(
+            ground.material.as_ref().unwrap().color,
+            [0.0, 1.0, 0.0, 1.0]
+        );
+        let env = serde_json::to_value(done.doc.environment.as_ref().unwrap()).unwrap();
+        assert_eq!(
+            env["ext-h3"],
+            json!({"cell": "8f1fb46741a12d5", "resolution": 15})
+        );
+        // A null at the top of a merge-patch field still removes it.
+        let cleared = ingest(
+            &done.doc,
+            &json!([{"ModifyEntity": {"id": "ground", "patch": {"material": null}}}]),
+        )
+        .unwrap();
+        assert!(cleared.doc.get(1).unwrap().material.is_none());
     }
 }

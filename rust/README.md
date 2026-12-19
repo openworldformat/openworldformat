@@ -48,6 +48,112 @@ file is named and recognised, a reference with or without its file's
 digest, and the one list of fields that name a file, walked over raw
 JSON or the typed manifest; the `schema` feature generates `world.schema.json`.
 
+## 0.7.0 (unreleased): `meta` and creation definitions keep their extension keys; `ext-about`
+
+Breaking for a consumer that builds `WorldMeta` or `CreationDef` field
+by field: two public types gain a field, `extra`, so a struct literal
+that names every field no longer compiles. Add `extra:
+Default::default()`. A breaking change to the binding takes a minor bump
+(spec/versioning.md, rule 6), so this ships as 0.7.0 when it is released.
+The crate's version is unchanged until then. World schema version 3 and
+package format 2 stay; the generated schema gains the two maps, and no
+fold changes its list of core fields. This is the first step of
+spec/rfcs/descriptions-and-setting.md's landing condition, before
+`ext-about`.
+
+- **`WorldMeta::extra`** holds every `ext-*` key on `meta` but
+  `ext-provenance`, which stays the typed field and is never held or
+  written twice. Before, the typed read dropped such a key: a `meta`
+  holding `ext-game` round-tripped to its name alone, though the strict
+  read admitted it. Serde is hand-written, like `EnvironmentDef`'s. The
+  map holds only `ext-*` keys, so a key that is neither a field nor
+  `ext-*` is still dropped on read.
+- **`CreationDef::extra`** holds every `ext-*` key on a creation
+  definition, the same way. No reference has a strict key list for a
+  creation, and none is added: any `ext-*` key rides along.
+- **`ModifyWorld`** reads its `meta` and `creations` through the same
+  types, so the fold carries the keys. `authoring::ingest` commits a
+  registered `ext-*` key on `meta`, where it refused one before ("is not
+  a field of the format"); a `null` in the patch clears it by the merge.
+  It still refuses an unregistered `ext-*` key on `meta`, now by an
+  explicit registry check, and a key that is neither a field nor `ext-*`,
+  as before. This is what the JS, Python, Swift and Kotlin authorities
+  already do.
+- **Regenerated**: `world.schema.json` gains an `extra` property on
+  `WorldMeta` and on `CreationDef`, the form the entity's and the
+  environment's maps already take; the shipped copies in the js, python,
+  swift and kotlin packages are refreshed to match.
+- **Tests**: `conformance/extension-keys.json` (a `meta` and a creation
+  each carrying an `ext-*` key) folds back to itself in all five
+  references. `tests/conformance.rs` now also checks every scene field of
+  each world's file against the fold, since a typed-against-typed
+  comparison cannot see a key the read drops. `conformance/authoring/cases.json`
+  sets, replaces and clears a key on `meta`, sets and clears one on a
+  creation, and refuses an unregistered and an unknown key on `meta`.
+
+Then the extension itself, `ext-about` (spec/extensions/about.md,
+experimental): a plain-text description on an entity and on a creation
+definition, and the world's setting on `meta`. It adds no type and no
+public item, and changes neither the schema nor any fold.
+
+- **Registered**: `strict::REGISTERED_EXTENSIONS` lists `ext-about`.
+- **Strict authoring**: `authoring::ingest` refuses an op that leaves an
+  `ext-about` block holding a key the page does not name for where it
+  sits — any key but `description` on an entity, an entity patch, an
+  instance's override patch, a creation definition or a creation's part;
+  any key but `era`, `region`, `genre`, `tone`, `naming` and `notes` on
+  `meta` — as `<pointer>: unknown ext-about field`, the pointer relative
+  to the entity or patch the op carries (`/ext-about/descripton`,
+  `/instance_of/overrides/0/patch/ext-about/descripton`,
+  `/meta/ext-about/tonne`, `/creations/0/ext-about/descripton`,
+  `/creations/0/parts/0/ext-about/descripton`), the form an
+  `ext-cinematography` track's unknown field takes. Values are
+  carried unchecked. A creation still has no key list of its own.
+- **Tests**: `conformance/extension-keys.json` now gives `meta`, the
+  creation, its part and an entity an `ext-about` block (the creation's
+  replaces its `ext-provenance` block), and
+  `conformance/authoring/cases.json` spawns, replaces (an empty block
+  included: a patch replaces the block, never merges into it) and clears
+  an entity's block, sets, merges and clears the setting on `meta`,
+  carries a creation's and a part's block, and refuses a misspelt key on
+  an entity, on `meta`, on a creation, on a part and in an override
+  patch: the extension's round-trip test, run by all five references.
+
+`strict::REGISTERED_EXTENSIONS` also lists `ext-atmosphere`
+(spec/extensions/atmosphere.md, experimental), so strict reads admit the
+name and carry its blocks; nothing in the crate evaluates them.
+
+## Unreleased: a merge patch loses its nulls where the world has nothing to merge into
+
+`merge_patch` and `authoring::ingest` now follow RFC 7396 at every
+depth (spec/session.md, "Authoring", step 2). An object merged into a
+value that is not one — a member the current value lacks, or no current
+value at all — merges into an empty object, so its `null` members are
+stripped at every depth; arrays are still replaced whole. Before, such a
+member was copied whole with its nulls, and ingest skipped the merge
+where the entity or world held no such field (a `SetEnvironment` over a
+world with no environment, say), so a nested `null` under an untyped
+part — an extension block on the environment — reached the committed op
+and the document. A `null` at the top of a merge-patch field still
+removes that field, an entity's extension block is still replaced whole,
+and the fold is unchanged: committed ops already carry merged whole
+values. No signature changes; the world schema and the generated schema
+are unchanged.
+
+## 0.6.1: `ext-npc` in strict mode
+
+A patch release (2026-12-11): no API, type or field changes, and world
+schema version 3 and package format 2 are unchanged.
+
+- **`ext-npc` is a registered extension**: `REGISTERED_EXTENSIONS` now
+  lists it, so a world that uses `ext-npc` no longer fails strict
+  validation as an unregistered extension. The extension itself is
+  specified in spec/extensions/npc.md; this crate carries no NPC types.
+- **Docs**: the motion behaviors' field descriptions (`Orbit`, `LookAt`,
+  `PathFollow`, `Bounce` and `PathMode`) now state the decided
+  behavior, and `schema/world.schema.json` is regenerated from them —
+  descriptions only, the same types and fields.
+
 ## 0.6.0: asset content addressing
 
 A minor bump for one behaviour change: `authoring::ingest` now refuses

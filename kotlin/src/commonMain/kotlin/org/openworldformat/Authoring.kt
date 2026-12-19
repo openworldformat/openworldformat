@@ -221,12 +221,11 @@ internal fun bindOp(trial: FoldState, op: JsonElement, spawned: MutableMap<Strin
             val current = trial.entities.firstOrNull { it.id == plainInt(id) }?.fields
             fields["patch"]?.obj?.let { raw ->
                 val patch = bindTopLevelRefs(raw).toMutableMap()
-                if (current != null) {
-                    for (field in listOf("transform", "material", "light")) {
-                        val change = patch[field]?.obj ?: continue
-                        val now = current[field]?.obj ?: continue
-                        patch[field] = mergePatch(now, change)
-                    }
+                // Merged even where the entity holds no such field: a patch
+                // merged into nothing loses its nulls at every depth (RFC 7396).
+                for (field in listOf("transform", "material", "light")) {
+                    val change = patch[field]?.obj ?: continue
+                    patch[field] = mergePatch(current?.get(field) ?: JsonNull, change)
                 }
                 fields["patch"] = JsonObject(patch)
             }
@@ -240,8 +239,7 @@ internal fun bindOp(trial: FoldState, op: JsonElement, spawned: MutableMap<Strin
 
         "SetEnvironment" -> {
             val change = fields["env"]?.obj
-            val now = trial.environment
-            if (change != null && now != null) fields["env"] = mergePatch(now.toJson(), change)
+            if (change != null) fields["env"] = mergePatch(trial.environment?.toJson() ?: JsonNull, change)
         }
 
         "ModifyWorld" -> {
@@ -258,8 +256,7 @@ internal fun bindOp(trial: FoldState, op: JsonElement, spawned: MutableMap<Strin
                 }
                 for (field in listOf("meta", "environment", "camera", "avatar", "soundtrack")) {
                     val change = patch[field]?.obj ?: continue
-                    val current = now[field]?.obj ?: continue
-                    patch[field] = mergePatch(current, change)
+                    patch[field] = mergePatch(now[field] ?: JsonNull, change)
                 }
                 fields["patch"] = JsonObject(patch)
             }
@@ -342,6 +339,32 @@ private val ENVIRONMENT_KEYS: Set<String> = setOf(
     "ambient_color", "ambient_intensity", "background_color", "fog_color", "fog_density",
 )
 private val CAMERA_KEYS: Set<String> = setOf("fov_degrees", "look_at", "position")
+
+/** The fields an `ext-about` block holds on an entity and on a creation
+ * definition (spec/extensions/about.md). */
+private val EXT_ABOUT_DESCRIPTION_FIELDS: Set<String> = setOf("description")
+/** The fields it holds on `meta`: the world's setting. */
+private val EXT_ABOUT_SETTING_FIELDS: Set<String> = setOf("era", "region", "genre", "tone", "naming", "notes")
+
+/** Strict authoring for an `ext-about` block: a key the page does not
+ * name for where the block sits is refused at its pointer, relative to
+ * the entity or patch the op carries; values are carried unchecked, and
+ * a block that is not an object holds no key. */
+private fun validateAbout(host: JsonElement?, allowed: Set<String>, at: String) {
+    val block = host?.obj["ext-about"]?.obj ?: return
+    for (key in block.keys) {
+        if (key !in allowed) throw WorldFormatException.invalid("$at/ext-about/$key: unknown ext-about field")
+    }
+}
+
+/** The `ext-about` check on an entity or entity patch at [at], and on each
+ * override patch its `instance_of` carries, which takes the entity's rule. */
+private fun validateAboutEntity(entity: JsonElement?, at: String) {
+    validateAbout(entity, EXT_ABOUT_DESCRIPTION_FIELDS, at)
+    entity?.obj["instance_of"]?.obj["overrides"]?.arr?.forEachIndexed { k, partOverride ->
+        validateAboutEntity(partOverride.obj["patch"], "$at/instance_of/overrides/$k/patch")
+    }
+}
 
 /** Strict authoring for a known 0.4 track, not a track evaluator. */
 private fun validateCinematographyTrack(block: JsonElement?) {
@@ -463,11 +486,13 @@ internal fun strictOp(op: JsonElement) {
             check(body, setOf("entity"), "/$kind")
             checkEntity(b["entity"], "/$kind/entity", isPatch = false)
             validateCinematographyTrack(b["entity"]?.obj["ext-cinematography"])
+            validateAboutEntity(b["entity"], "")
         }
         "ModifyEntity" -> {
             check(body, setOf("id", "patch"), "/$kind")
             checkEntity(b["patch"], "/$kind/patch", isPatch = true)
             validateCinematographyTrack(b["patch"]?.obj["ext-cinematography"])
+            validateAboutEntity(b["patch"], "")
         }
         "DeleteEntity" -> check(body, setOf("id"), "/$kind")
         "SetEnvironment" -> check(b["env"], ENVIRONMENT_KEYS, "/$kind/env")
@@ -479,6 +504,13 @@ internal fun strictOp(op: JsonElement) {
             check(p["meta"], STRICT_META_KEYS, "/$kind/patch/meta")
             check(p["environment"], ENVIRONMENT_KEYS, "/$kind/patch/environment")
             check(p["camera"], CAMERA_KEYS, "/$kind/patch/camera")
+            validateAbout(p["meta"], EXT_ABOUT_SETTING_FIELDS, "/meta")
+            p["creations"]?.arr?.forEachIndexed { i, creation ->
+                validateAbout(creation, EXT_ABOUT_DESCRIPTION_FIELDS, "/creations/$i")
+                creation.obj["parts"]?.arr?.forEachIndexed { j, part ->
+                    validateAboutEntity(part, "/creations/$i/parts/$j")
+                }
+            }
         }
         "Batch" -> b["ops"]?.arr?.forEach(::strictOp)
     }
@@ -495,17 +527,19 @@ internal fun strictOp(op: JsonElement) {
 /**
  * JSON merge patch (RFC 7396): objects merge key by key, `null`
  * removes, anything else replaces — the rule ingestion merges a patch's
- * struct fields by.
+ * struct fields by. An object merged into a value that is not one
+ * (`null`, a number, an array) merges into an empty object, so a `null`
+ * is stripped at every depth, also where the current value has no such
+ * member; arrays are replaced whole.
  */
 fun mergePatch(current: JsonElement, change: JsonElement): JsonElement {
-    val now = current.obj ?: return change
     val delta = change.obj ?: return change
-    val out = now.toMutableMap()
+    val out = current.obj?.toMutableMap() ?: mutableMapOf()
     for ((key, value) in delta) {
         if (value is JsonNull) {
             out.remove(key)
         } else {
-            out[key] = out[key]?.let { mergePatch(it, value) } ?: value
+            out[key] = mergePatch(out[key] ?: JsonNull, value)
         }
     }
     return JsonObject(out)

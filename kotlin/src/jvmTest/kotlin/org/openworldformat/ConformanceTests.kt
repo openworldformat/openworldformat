@@ -13,7 +13,11 @@ import kotlin.test.assertTrue
 class ConformanceTests {
     /** (world, entity count) — pinned from the conformance worlds. */
     private val counts = mapOf(
+        "atmosphere" to 2,
+        "atmosphere-day" to 2,
+        "atmosphere-keys" to 2,
         "behaviors" to 18,
+        "extension-keys" to 3,
         "h3" to 6,
         "hierarchy_rotations" to 9,
         "hierarchy_tours" to 12,

@@ -1,5 +1,5 @@
 {
-  "comment": "Authoring outcomes (spec/session.md, \"Authoring\"): each case is a batch an author sends to an authority over the base world, and what must come back — the receipt and the world. Implementation-neutral: run the batch through your ingest (the Rust crate's openworldformat::authoring::ingest, LocalGPT's live authority, the js/python/kotlin/swift ingest) and check the predicates. `ops` and `world` paths are JSON pointers into the committed op as JSON and into the entity as JSON; numbers compare by value (2 equals 2.0). A refused batch changes nothing, so its `world` predicates hold against the base. The first cases are the ones a cold agent run found an authority getting wrong: a name in a deeper marked field (a behavior's target) that committed as the name.",
+  "comment": "Authoring outcomes (spec/session.md, \"Authoring\"): each case is a batch an author sends to an authority over the base world, and what must come back — the receipt and the world. Implementation-neutral: run the batch through your ingest (the Rust crate's openworldformat::authoring::ingest, LocalGPT's live authority, the js/python/kotlin/swift ingest) and check the predicates. `ops` and `world` paths are JSON pointers into the committed op as JSON and into the entity as JSON, `manifest` paths into the world as its manifest (checked on the ingested world and on the base folded with the committed ops), and `undo_last` holds `world` and `manifest` predicates against the world after the inverse of the batch's last op; numbers compare by value (2 equals 2.0); a runner fails a case whose `expect` holds a member it does not implement. A refused batch changes nothing, so its `world` predicates hold against the base. The first cases are the ones a cold agent run found an authority getting wrong: a name in a deeper marked field (a behavior's target) that committed as the name.",
   "base": {
     "version": 3,
     "meta": {"name": "yard", "description": "the authoring suite's yard"},
@@ -63,6 +63,42 @@
         "world": [
           {"entity": "crate", "path": "/transform/position", "equals": [0, 2, 0]},
           {"entity": "crate", "path": "/transform/scale", "equals": [2, 2, 2]}
+        ]
+      }
+    },
+    {
+      "name": "a patch merged into a member the world lacks loses its nested nulls, as one merged into a member it holds",
+      "batch": [
+        {"SetEnvironment": {"env": {"fog_density": 0.02}}},
+        {"SetEnvironment": {"env": {"ext-h3": {"cell": "8f1fb46741a12d5", "resolution": 15, "body": null}}}}
+      ],
+      "expect": {
+        "result": "committed",
+        "ops": [
+          {"op": 1, "path": "/SetEnvironment/env/fog_density", "equals": 0.02},
+          {"op": 1, "path": "/SetEnvironment/env/ext-h3", "equals": {"cell": "8f1fb46741a12d5", "resolution": 15}}
+        ]
+      }
+    },
+    {
+      "name": "a SetEnvironment over a world with no environment merges into nothing: its nested nulls are stripped",
+      "batch": [{"SetEnvironment": {"env": {"fog_density": 0.02, "ext-h3": {"cell": "8f1fb46741a12d5", "resolution": 15, "body": null}}}}],
+      "expect": {
+        "result": "committed",
+        "ops": [
+          {"op": 0, "path": "/SetEnvironment/env/fog_density", "equals": 0.02},
+          {"op": 0, "path": "/SetEnvironment/env/ext-h3", "equals": {"cell": "8f1fb46741a12d5", "resolution": 15}}
+        ]
+      }
+    },
+    {
+      "name": "a ModifyWorld environment patch over a world with no environment merges into nothing: its nested nulls are stripped",
+      "batch": [{"ModifyWorld": {"patch": {"environment": {"fog_density": 0.02, "ext-h3": {"cell": "8f1fb46741a12d5", "resolution": 15, "body": null}}}}}],
+      "expect": {
+        "result": "committed",
+        "ops": [
+          {"op": 0, "path": "/ModifyWorld/patch/environment/fog_density", "equals": 0.02},
+          {"op": 0, "path": "/ModifyWorld/patch/environment/ext-h3", "equals": {"cell": "8f1fb46741a12d5", "resolution": 15}}
         ]
       }
     },
@@ -290,6 +326,227 @@
           {"entity": "crate", "path": "/material/roughness", "equals": 0.8},
           {"entity": "crate", "path": "/transform/position", "equals": [0, 0.5, 0]}
         ]
+      }
+    },
+    {
+      "name": "a registered extension key on meta is set, replaced and cleared through ModifyWorld, and the committed op carries the merged meta",
+      "batch": [
+        {"ModifyWorld": {"patch": {"meta": {"ext-game": {"rules": "go", "version": 1, "params": {"size": 9}}}}}},
+        {"ModifyWorld": {"patch": {"meta": {"ext-game": {"rules": "go", "version": 1, "params": {"size": 13}}}}}},
+        {"ModifyWorld": {"patch": {"meta": {"ext-game": null}}}}
+      ],
+      "expect": {
+        "result": "committed",
+        "ops": [
+          {"op": 0, "path": "/ModifyWorld/patch/meta", "equals": {"name": "yard", "description": "the authoring suite's yard", "ext-game": {"rules": "go", "version": 1, "params": {"size": 9}}}},
+          {"op": 1, "path": "/ModifyWorld/patch/meta/ext-game", "equals": {"rules": "go", "version": 1, "params": {"size": 13}}},
+          {"op": 2, "path": "/ModifyWorld/patch/meta", "equals": {"name": "yard", "description": "the authoring suite's yard"}}
+        ]
+      }
+    },
+    {
+      "name": "a registered extension key on a creation is carried by ModifyWorld, and a creations list without it clears it",
+      "batch": [
+        {"ModifyWorld": {"patch": {"creations": [{"id": 1, "name": "post", "bbox_half": [0.1, 0.5, 0.1], "entities": [], "ext-provenance": {"model": "conformance-fixture", "generation_duration_ms": 0}}]}}},
+        {"ModifyWorld": {"patch": {"creations": [{"id": 1, "name": "post", "bbox_half": [0.1, 0.5, 0.1], "entities": []}]}}}
+      ],
+      "expect": {
+        "result": "committed",
+        "ops": [
+          {"op": 0, "path": "/ModifyWorld/patch/creations/0", "equals": {"id": 1, "name": "post", "bbox_half": [0.1, 0.5, 0.1], "entities": [], "ext-provenance": {"model": "conformance-fixture", "generation_duration_ms": 0}}},
+          {"op": 1, "path": "/ModifyWorld/patch/creations/0", "equals": {"id": 1, "name": "post", "bbox_half": [0.1, 0.5, 0.1], "entities": []}}
+        ]
+      }
+    },
+    {
+      "name": "an unregistered extension key on meta refuses with a JSON pointer to it",
+      "batch": [{"ModifyWorld": {"patch": {"meta": {"ext-gmae": {"rules": "go", "version": 1}}}}}],
+      "expect": {"result": "refused", "errors_contain": ["/ModifyWorld/patch/meta/ext-gmae"]}
+    },
+    {
+      "name": "a key on meta that is neither a field nor an extension refuses with a JSON pointer to it",
+      "batch": [{"ModifyWorld": {"patch": {"meta": {"weather": "rain"}}}}],
+      "expect": {"result": "refused", "errors_contain": ["/ModifyWorld/patch/meta/weather"]}
+    },
+    {
+      "name": "an ext-about description is spawned on an entity and replaced by a ModifyEntity",
+      "batch": [
+        {"SpawnEntity": {"entity": {"name": "lantern", "transform": {"position": [3, 1.2, 3]}, "shape": {"Cylinder": {"radius": 0.08, "height": 0.25}}, "ext-about": {"description": "The lantern the ferryman lights at dusk."}}}},
+        {"ModifyEntity": {"id": "lantern", "patch": {"ext-about": {"description": "The lantern the ferryman lights at dusk; the quest in the north tower needs it lit."}}}}
+      ],
+      "expect": {
+        "result": "committed",
+        "spawned": {"lantern": 6},
+        "ops": [
+          {"op": 0, "path": "/SpawnEntity/entity/ext-about", "equals": {"description": "The lantern the ferryman lights at dusk."}},
+          {"op": 1, "path": "/ModifyEntity/patch/ext-about", "equals": {"description": "The lantern the ferryman lights at dusk; the quest in the north tower needs it lit."}}
+        ],
+        "world": [
+          {"entity": "lantern", "path": "/ext-about", "equals": {"description": "The lantern the ferryman lights at dusk; the quest in the north tower needs it lit."}}
+        ]
+      }
+    },
+    {
+      "name": "an ext-about block on an entity is cleared by a ModifyEntity setting it to null",
+      "batch": [
+        {"ModifyEntity": {"id": "crate", "patch": {"ext-about": {"description": "Apples from the orchard, waiting for the cart."}}}},
+        {"ModifyEntity": {"id": "crate", "patch": {"ext-about": null}}}
+      ],
+      "expect": {
+        "result": "committed",
+        "ops": [
+          {"op": 0, "path": "/ModifyEntity/patch", "equals": {"ext-about": {"description": "Apples from the orchard, waiting for the cart."}}},
+          {"op": 1, "path": "/ModifyEntity/patch", "equals": {"ext-about": null}}
+        ],
+        "world": [{"entity": "crate", "path": "/material/roughness", "equals": 0.8}]
+      }
+    },
+    {
+      "name": "a ModifyEntity sending an empty ext-about block replaces the entity's block whole",
+      "batch": [
+        {"ModifyEntity": {"id": "crate", "patch": {"ext-about": {"description": "Apples from the orchard, waiting for the cart."}}}},
+        {"ModifyEntity": {"id": "crate", "patch": {"ext-about": {}}}}
+      ],
+      "expect": {
+        "result": "committed",
+        "ops": [{"op": 1, "path": "/ModifyEntity/patch", "equals": {"ext-about": {}}}],
+        "world": [{"entity": "crate", "path": "/ext-about", "equals": {}}]
+      }
+    },
+    {
+      "name": "the world's setting is set on meta through ModifyWorld, merged field by field, and cleared",
+      "batch": [
+        {"ModifyWorld": {"patch": {"meta": {"ext-about": {"era": "an age of sail, before steam", "tone": "weathered and warm"}}}}},
+        {"ModifyWorld": {"patch": {"meta": {"ext-about": {"tone": "stormy", "era": null, "naming": "places after birds and tides"}}}}},
+        {"ModifyWorld": {"patch": {"meta": {"ext-about": null}}}}
+      ],
+      "expect": {
+        "result": "committed",
+        "ops": [
+          {"op": 0, "path": "/ModifyWorld/patch/meta", "equals": {"name": "yard", "description": "the authoring suite's yard", "ext-about": {"era": "an age of sail, before steam", "tone": "weathered and warm"}}},
+          {"op": 1, "path": "/ModifyWorld/patch/meta/ext-about", "equals": {"tone": "stormy", "naming": "places after birds and tides"}},
+          {"op": 2, "path": "/ModifyWorld/patch/meta", "equals": {"name": "yard", "description": "the authoring suite's yard"}}
+        ]
+      }
+    },
+    {
+      "name": "an ext-about description on a creation is carried by ModifyWorld",
+      "batch": [
+        {"ModifyWorld": {"patch": {"creations": [{"id": 1, "name": "post", "bbox_half": [0.1, 0.5, 0.1], "entities": [], "ext-about": {"description": "A fence post, for lining a path."}}]}}}
+      ],
+      "expect": {
+        "result": "committed",
+        "ops": [
+          {"op": 0, "path": "/ModifyWorld/patch/creations/0", "equals": {"id": 1, "name": "post", "bbox_half": [0.1, 0.5, 0.1], "entities": [], "ext-about": {"description": "A fence post, for lining a path."}}}
+        ]
+      }
+    },
+    {
+      "name": "a misspelt key inside an entity's ext-about block refuses at its pointer",
+      "batch": [
+        {"SpawnEntity": {"entity": {"name": "lantern", "shape": {"Sphere": {"radius": 0.1}}, "ext-about": {"descripton": "The lantern the ferryman lights at dusk."}}}}
+      ],
+      "expect": {
+        "result": "refused",
+        "errors_contain": ["op 0", "/ext-about/descripton: unknown ext-about field"],
+        "world": [{"entity": "lantern", "absent": true}]
+      }
+    },
+    {
+      "name": "a setting key inside an entity's ext-about block refuses at its pointer: the setting is meta's",
+      "batch": [{"ModifyEntity": {"id": "crate", "patch": {"ext-about": {"tone": "grim"}}}}],
+      "expect": {"result": "refused", "errors_contain": ["/ext-about/tone: unknown ext-about field"]}
+    },
+    {
+      "name": "a misspelt key inside meta's ext-about block refuses at its pointer",
+      "batch": [{"ModifyWorld": {"patch": {"meta": {"ext-about": {"tonne": "grim"}}}}}],
+      "expect": {"result": "refused", "errors_contain": ["/meta/ext-about/tonne: unknown ext-about field"]}
+    },
+    {
+      "name": "a description inside meta's ext-about block refuses at its pointer: the world's summary is meta.description",
+      "batch": [{"ModifyWorld": {"patch": {"meta": {"ext-about": {"description": "a yard"}}}}}],
+      "expect": {"result": "refused", "errors_contain": ["/meta/ext-about/description: unknown ext-about field"]}
+    },
+    {
+      "name": "a misspelt key inside a creation's ext-about block refuses at its pointer",
+      "batch": [
+        {"ModifyWorld": {"patch": {"creations": [{"id": 1, "name": "post", "bbox_half": [0.1, 0.5, 0.1], "entities": [], "ext-about": {"descripton": "A fence post."}}]}}}
+      ],
+      "expect": {"result": "refused", "errors_contain": ["/creations/0/ext-about/descripton: unknown ext-about field"]}
+    },
+    {
+      "name": "an ext-about description on a creation's part is carried by ModifyWorld",
+      "batch": [
+        {"ModifyWorld": {"patch": {"creations": [{"id": 1, "name": "post", "bbox_half": [0.1, 0.5, 0.1], "entities": [], "parts": [
+          {"id": 1, "name": "pole", "shape": {"Cylinder": {"radius": 0.1, "height": 1}}, "ext-about": {"description": "The pole, sunk a hand's width into the ground."}}
+        ]}]}}}
+      ],
+      "expect": {
+        "result": "committed",
+        "ops": [
+          {"op": 0, "path": "/ModifyWorld/patch/creations/0/parts/0/ext-about", "equals": {"description": "The pole, sunk a hand's width into the ground."}}
+        ]
+      }
+    },
+    {
+      "name": "a misspelt key inside a creation part's ext-about block refuses at its pointer",
+      "batch": [
+        {"ModifyWorld": {"patch": {"creations": [{"id": 1, "name": "post", "bbox_half": [0.1, 0.5, 0.1], "entities": [], "parts": [
+          {"id": 1, "name": "pole", "shape": {"Cylinder": {"radius": 0.1, "height": 1}}, "ext-about": {"descripton": "The pole."}}
+        ]}]}}}
+      ],
+      "expect": {"result": "refused", "errors_contain": ["/creations/0/parts/0/ext-about/descripton: unknown ext-about field"]}
+    },
+    {
+      "name": "a misspelt key inside an instance override patch's ext-about block refuses at its pointer",
+      "batch": [
+        {"ModifyWorld": {"patch": {"creations": [{"id": 1, "name": "post", "bbox_half": [0.1, 0.5, 0.1], "entities": [], "parts": [
+          {"id": 1, "name": "pole", "shape": {"Cylinder": {"radius": 0.1, "height": 1}}}
+        ]}]}}},
+        {"SpawnEntity": {"entity": {"name": "post-b", "instance_of": {"creation": 1, "overrides": [
+          {"part": "pole", "patch": {"ext-about": {"descripton": "A taller pole, by the gate."}}}
+        ]}}}}
+      ],
+      "expect": {
+        "result": "refused",
+        "errors_contain": ["op 1", "/instance_of/overrides/0/patch/ext-about/descripton: unknown ext-about field"],
+        "world": [{"entity": "post-b", "absent": true}]
+      }
+    },
+    {
+      "name": "an ext-atmosphere environment block survives SetEnvironment, a ModifyWorld changing only its rate, that op's inverse and the fold",
+      "batch": [
+        {"ModifyWorld": {"patch": {"meta": {"time_of_day": 17}}}},
+        {"SetEnvironment": {"env": {"background_color": [0.85, 0.55, 0.35, 1], "ambient_intensity": 400, "ext-atmosphere": {"sky": {"preset": "sunset", "zenith_color": [0.25, 0.3, 0.6, 1], "horizon_color": [0.85, 0.55, 0.35, 1]}, "time_of_day": {"start_hour": 17, "rate": 60}, "keys": [{"hour": 0, "ambient_intensity": 50}, {"hour": 12, "ambient_intensity": 300}, {"hour": 17, "ambient_intensity": 400}]}}}},
+        {"ModifyWorld": {"patch": {"environment": {"ext-atmosphere": {"time_of_day": {"rate": 0}}}}}}
+      ],
+      "expect": {
+        "result": "committed",
+        "ops": [{"op": 2, "path": "/ModifyWorld/patch/environment/ext-atmosphere", "equals": {"sky": {"preset": "sunset", "zenith_color": [0.25, 0.3, 0.6, 1], "horizon_color": [0.85, 0.55, 0.35, 1]}, "time_of_day": {"start_hour": 17, "rate": 0}, "keys": [{"hour": 0, "ambient_intensity": 50}, {"hour": 12, "ambient_intensity": 300}, {"hour": 17, "ambient_intensity": 400}]}}],
+        "manifest": [
+          {"path": "/environment/ext-atmosphere", "equals": {"sky": {"preset": "sunset", "zenith_color": [0.25, 0.3, 0.6, 1], "horizon_color": [0.85, 0.55, 0.35, 1]}, "time_of_day": {"start_hour": 17, "rate": 0}, "keys": [{"hour": 0, "ambient_intensity": 50}, {"hour": 12, "ambient_intensity": 300}, {"hour": 17, "ambient_intensity": 400}]}},
+          {"path": "/environment/ambient_intensity", "equals": 400}
+        ],
+        "undo_last": {"manifest": [{"path": "/environment/ext-atmosphere", "equals": {"sky": {"preset": "sunset", "zenith_color": [0.25, 0.3, 0.6, 1], "horizon_color": [0.85, 0.55, 0.35, 1]}, "time_of_day": {"start_hour": 17, "rate": 60}, "keys": [{"hour": 0, "ambient_intensity": 50}, {"hour": 12, "ambient_intensity": 300}, {"hour": 17, "ambient_intensity": 400}]}}]}
+      }
+    },
+    {
+      "name": "an ext-atmosphere sun block survives ModifyEntity and its inverse, and a ModifyEntity carrying the block replaces it whole",
+      "batch": [
+        {"ModifyEntity": {"id": "sun", "patch": {"light": {"direction": [0, -0.8660254037844386, -0.5], "intensity": 10000, "color": [1, 0.9, 0.8, 1]}, "ext-atmosphere": {"sun": {"altitude_deg": 60, "azimuth_deg": 180, "illuminance": 10000, "color": [1, 0.9, 0.8, 1]}}}}},
+        {"ModifyEntity": {"id": "sun", "patch": {"light": {"direction": [-0.8660254037844387, -0.5, 0], "intensity": 5000, "color": [1, 1, 1, 1]}, "ext-atmosphere": {"sun": {"altitude_deg": 30, "azimuth_deg": 90, "illuminance": 5000}}}}}
+      ],
+      "expect": {
+        "result": "committed",
+        "ops": [{"op": 1, "path": "/ModifyEntity/patch/ext-atmosphere", "equals": {"sun": {"altitude_deg": 30, "azimuth_deg": 90, "illuminance": 5000}}}],
+        "world": [
+          {"entity": "sun", "path": "/ext-atmosphere", "equals": {"sun": {"altitude_deg": 30, "azimuth_deg": 90, "illuminance": 5000}}},
+          {"entity": "sun", "path": "/light/intensity", "equals": 5000}
+        ],
+        "undo_last": {"world": [
+          {"entity": "sun", "path": "/ext-atmosphere", "equals": {"sun": {"altitude_deg": 60, "azimuth_deg": 180, "illuminance": 10000, "color": [1, 0.9, 0.8, 1]}}},
+          {"entity": "sun", "path": "/light/intensity", "equals": 10000}
+        ]}
       }
     }
   ]
