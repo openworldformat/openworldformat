@@ -1,13 +1,12 @@
 # The crowd extension (`ext-crowd`), version 0.1
 
-**Status: proposed.** This page reserves the name and states the shape;
+**Status: experimental.** This page states the shape;
 [`schema/extensions/ext-crowd.schema.json`](../../schema/extensions/ext-crowd.schema.json)
-pins the fields. The JS reference package places a crowd's members; no
-conformance case pins them yet; the extension becomes experimental with a
-reference evaluator and the `crowd_member` cases of its RFC, and leaves
-experimental when two implementers sign off and a producer ships a
-package using it ([CONTRIBUTING](../../CONTRIBUTING.md), [the
-registry](registry.json)). The RFC is
+pins the fields. The JS reference package places a crowd's members, and
+the `crowd_member` cases of its RFC pin them ("Conformance"). The
+extension leaves experimental when two implementers sign off and a
+producer ships a package using it ([CONTRIBUTING](../../CONTRIBUTING.md),
+[the registry](registry.json)). The RFC is
 [`rfcs/character-records.md`](../rfcs/character-records.md).
 
 This page states the RFC's decisions on crowds (decisions 19 to 22, with
@@ -285,15 +284,20 @@ that adopts this page's placement loses nothing.
 
 ## Conformance
 
-None exists yet. To become experimental the extension needs:
+The extension's conformance is where the members stand at stated
+times: the world [`conformance/crowd.json`](../../conformance/crowd.json)
+and its outcomes,
+[`conformance/outcomes/crowd.json`](../../conformance/outcomes/crowd.json),
+defined in [`conformance/README.md`](../../conformance/README.md):
 
 - **A `crowd_member` assertion kind**: at `time_s`, member `i`'s
   position and yaw in the crowd entity's frame, and through
   `posed_origin` its world origin, with the `posed` tolerances (1e-4 m,
   1e-3°, yaws compared on the circle); the draws themselves exactly.
-- **A generator** writing the outcome files from an evaluator written
-  from the formulas, as `outcomes/generate-motion.mjs` does for the
-  motion behaviors, and **a runner** in each claiming reference.
+- **A generator**, `conformance/outcomes/generate-crowd.mjs`, writing
+  the world and the outcome file from an evaluator written from the
+  formulas, as `outcomes/generate-motion.mjs` does for the motion
+  behaviors, and **a runner** in each claiming reference.
 - **Cases**: the worked examples above; a crowd of one; an inward and an
   outward crowd; a closed route; a negative speed; a route of one point;
   a `count` change.
@@ -310,9 +314,10 @@ double can fall on different sides; a case asserts either side.
 The JS package's `openworldformat/crowd` evaluates the block: `crowdAt`
 gives the draws and each member's position and yaw in the crowd
 entity's frame at a time `t`, and its world origin when handed the
-entity's posed transform. No conformance case pins it yet. The five
-references admit the name in strict mode and carry the block through
-the fold untouched; none reads the block strictly.
+entity's posed transform, and passes the conformance outcomes
+(`js/test/crowd-outcomes.test.mjs`). The five references admit the
+name in strict mode and carry the block through the fold untouched;
+none reads the block strictly.
 
 ## What is not here
 

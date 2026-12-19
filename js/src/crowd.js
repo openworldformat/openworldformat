@@ -1,4 +1,4 @@
-// The ext-crowd evaluator (extension version 0.1, proposed).
+// The ext-crowd evaluator (extension version 0.1, experimental).
 //
 // Spec: spec/extensions/crowd.md. An entity's `ext-crowd` block stands
 // for many people who are not characters: a head count, an activity,

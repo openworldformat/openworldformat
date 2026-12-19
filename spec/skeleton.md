@@ -1258,7 +1258,7 @@ Evaluation outside the clip.
 
 ### ext-crowd
 
-The ext-crowd extension, version 0.1 (proposed): a crowd on an entity of its own — a head count, an activity, and an area or a route the members fill.
+The ext-crowd extension, version 0.1 (experimental): a crowd on an entity of its own — a head count, an activity, and an area or a route the members fill.
 
 From [`ext-crowd.schema.json`](../schema/extensions/ext-crowd.schema.json).
 

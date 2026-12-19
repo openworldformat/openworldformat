@@ -227,7 +227,7 @@ receipt about each at-rest copy that is untrue or absent. Its cases are
 ## The crowd extension (`openworldformat/crowd`)
 
 The reference evaluator of [`ext-crowd`](../spec/extensions/crowd.md)
-0.1 (proposed): where a reader that claims the extension draws a
+0.1 (experimental): where a reader that claims the extension draws a
 crowd's members at a time `t`, the seconds of folded time since load —
 the same `t` the motion behaviors use. One pure function: no clock, no
 state, no stepping.

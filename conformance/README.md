@@ -85,7 +85,7 @@ viewer's frame loop does); both pass every one.
 `outcomes/crowd.json` pairs with `crowd.json`: where the members of an
 `ext-crowd` crowd stand at stated times
 ([spec/extensions/crowd.md](../spec/extensions/crowd.md),
-proposed), the page's two worked examples and the cases its
+experimental), the page's two worked examples and the cases its
 "Conformance" lists, with variants as ops. A reader without the
 extension draws each body once and skips the file. The kind is one of
 its own; an assertion is `{"crowd_member": {...}}`:

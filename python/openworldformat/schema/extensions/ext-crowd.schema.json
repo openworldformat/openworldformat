@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "ExtCrowd",
-  "description": "The ext-crowd extension, version 0.1 (proposed): a crowd on an entity of its own — a head count, an activity, and an area or a route the members fill. Everything rides under the namespaced 'ext-crowd' key on an entity, whose transform places the crowd and whose body is the figure each member is drawn with; the members are not entities. The core schema leaves room for the key (unknown fields are allowed and must-ignored); this schema pins the extension's own shape. The block holds no entity reference. Rules a JSON Schema cannot hold — a reader's readings of what it cannot read (a count above 4096 clamped, an unlisted facing read as random), and no ext-npc block on the same entity — are the page's. Spec: spec/extensions/crowd.md.",
+  "description": "The ext-crowd extension, version 0.1 (experimental): a crowd on an entity of its own — a head count, an activity, and an area or a route the members fill. Everything rides under the namespaced 'ext-crowd' key on an entity, whose transform places the crowd and whose body is the figure each member is drawn with; the members are not entities. The core schema leaves room for the key (unknown fields are allowed and must-ignored); this schema pins the extension's own shape. The block holds no entity reference. Rules a JSON Schema cannot hold — a reader's readings of what it cannot read (a count above 4096 clamped, an unlisted facing read as random), and no ext-npc block on the same entity — are the page's. Spec: spec/extensions/crowd.md.",
   "type": "object",
   "$defs": {
     "Point": {
