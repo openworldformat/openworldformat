@@ -106,17 +106,23 @@ its own; an assertion is `{"crowd_member": {...}}`:
 
 The file's top-level `tolerance` holds `length` (metres) and
 `angle_degrees`, as `posed`'s does; an assertion may carry its own.
-Absent, they are 1e-4 and 1e-3. An assertion fails when the crowd does
+Absent, they are 1e-4 and 1e-3. A tolerance, the file's or an
+assertion's, is an object holding only `length` and `angle_degrees`,
+each a finite number of 0 or more; anything else fails. An assertion fails when the crowd does
 not read as a crowd or has no member `i`, so one that carries none of
 the optional fields asserts that member `i` exists; and it fails when
 it carries a field this table does not name, so a misspelt expected
 value is never passed unasserted. A file with no assertions fails, as
 does an assertion without its three required fields or with a
-`position` or an `origin` that is not three numbers. The ops include
+`position` or an `origin` that is not three numbers. An assertion whose
+`ops` leave the folded world as authored fails too: an op the fold does
+not apply (a misspelt kind, an entry that is not an op) would otherwise
+pass every assertion whose expected values equal the authored crowd's.
+The ops include
 the rows of the page's "Values a reader cannot read" an assertion can
 pin: a count above 4096 (clamped), a facing an area does not list
 (random), a facing on a route (ignored), a crowd beside `ext-npc`
-(position and yaw as without it, no origin), a width and a radius below
+(position and yaw as without it, no origin asserted), a width and a radius below
 0 (0) and an unknown key (ignored). They also include the field table's
 default of an absent seed (0); the "Route" section's rules for a route
 of no length (two points at one place, and two points 0.5 nm apart
@@ -128,12 +134,15 @@ so they can leave blocks an implementing authority would refuse, while
 the world, as written, is one it would accept.
 
 No case sits where an evaluation in float32 and one in double can fall
-on different sides of a rule, and the generator refuses to write one: a
-route member within 1e-3 m of a segment's end, the route's start or its
-end, before or after the fold of `s` into `[0, L)`; a route whose
-length is within 1e-10 m of the 1e-9 m of a route of no length; and an
-area member facing inward or outward whose horizontal offset is above 0
-and below 1e-6 m, near the 1e-12 m below which it faces as random.
+on different sides of a rule, and the generator refuses to write one,
+four in all: a route member within 1e-3 m of a segment's end, the
+route's start or its end, before or after the fold of `s` into
+`[0, L)`; a route whose length is within 1e-10 m of the 1e-9 m of a
+route of no length, on either side; a segment of a route long enough to
+read its yaws whose horizontal length is above 0 and below 1e-6 m, near
+the 1e-12 m below which it borrows a yaw; and an area member facing
+inward or outward whose horizontal offset is above 0 and below 1e-6 m,
+near the 1e-12 m below which it faces as random.
 `outcomes/generate-crowd.mjs` writes the world and the file, the same
 bytes every run, from an evaluator written from the page's formulas —
 and from [spec/world.md](../spec/world.md)'s `spin` and `orbit` for the
@@ -143,14 +152,14 @@ file is stale, `--f32` prints the float32 measurement). Rounding the
 fields, the time and every operation to float32, the worst error over
 every assertion is 4.0e-6 m of position, 4.3e-6 m of origin and
 9.5e-5° of yaw. Float32 is not enough for a large area crowd: the
-angle `i × γ` grows with the member's index, and for a crowd of 4096 in
-a circle of radius 2 m, over twelve seeds and three ways of rounding
-the spiral's operations to float32, the position error leaves the
-tolerance within the first several hundred members and ends well
-outside it at the last. The page computes positions and facings in
-double precision ("Time, replay and strict determinism"), and the cases
-assert area members 0 to 11 only, where every float32 evaluation tried
-stays far inside the tolerance. The JS package runs the file
+angle `i × γ` grows with the member's index. `--f32` also evaluates an
+area crowd of 4096 in a circle of radius 2 m, every operation rounded
+to float32, for each seed the generator names: for every one of them a
+member's position leaves the tolerance, the first between member 435
+and member 739, while over members 0 to 11 the error stays below
+3.2e-7 m. The page computes positions and facings in double precision
+("Time, replay and strict determinism"), and the cases assert area
+members 0 to 11 only. The JS package runs the file
 (`js/test/crowd-outcomes.test.mjs`, over `crowdAt`, with the posed
 transform from its renderer's pose code) and passes every assertion;
 the other references fold and validate the world and evaluate nothing.

@@ -7,6 +7,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { isDeepStrictEqual } from "node:util";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseManifest, foldLog } from "../src/index.js";
@@ -31,6 +32,10 @@ const largest = (/** @type {number[]} */ a, /** @type {number[]} */ b) =>
 const isVec3 = (/** @type {unknown} */ v) =>
   Array.isArray(v) && v.length === 3 && v.every((x) => typeof x === "number" && Number.isFinite(x));
 const isNum = (/** @type {unknown} */ v) => typeof v === "number" && Number.isFinite(v);
+/** A tolerance: an object holding only `length` and `angle_degrees`, each a finite number of 0 or more. */
+const isTolerance = (/** @type {any} */ v) =>
+  v !== null && typeof v === "object" && !Array.isArray(v)
+  && Object.keys(v).every((k) => (k === "length" || k === "angle_degrees") && isNum(v[k]) && v[k] >= 0);
 
 /**
  * Every failure of one outcome file, as lines naming the case.
@@ -42,6 +47,8 @@ function crowdFailures(outcomes) {
   const failures = [];
   // A file that asserts nothing passes nothing.
   if (!Array.isArray(outcomes.expect) || outcomes.expect.length === 0) return ["the file has no assertions in expect"];
+  if ("tolerance" in outcomes && !isTolerance(outcomes.tolerance)) return [`the file's tolerance is malformed: ${JSON.stringify(outcomes.tolerance)}`];
+  const authored = foldLog(world, []);
   for (const [n, assertion] of outcomes.expect.entries()) {
     const entries = assertion !== null && typeof assertion === "object" ? Object.entries(assertion) : [];
     if (entries.length !== 1) { failures.push(`#${n}: not one kind`); continue; }
@@ -63,9 +70,13 @@ function crowdFailures(outcomes) {
       if (k in body && !(Number.isInteger(body[k]) && body[k] >= 0 && body[k] < 2 ** 32)) bad.push(k);
     }
     if ("ops" in body && !Array.isArray(body.ops)) bad.push("ops");
+    if ("tolerance" in body && !isTolerance(body.tolerance)) bad.push("tolerance");
     if (bad.length) { failures.push(`${at}: missing or malformed: ${bad.join(", ")}`); continue; }
     const tol = { ...DEFAULTS, ...outcomes.tolerance, ...body.tolerance };
     const state = foldLog(world, body.ops ? [{ revision: 1, ops: body.ops }] : []);
+    // Ops that leave the world as authored never applied (a misspelt kind,
+    // an op the fold does not classify as an edit): the variant is not tested.
+    if (body.ops && isDeepStrictEqual(state, authored)) { failures.push(`${at}: its ops leave the world as authored`); continue; }
     const entity = state.entities.find((e) => e.name === body.entity);
     if (!entity) { failures.push(`${at}: no entity`); continue; }
     const frame = body.origin !== undefined ? posedFrame(state, entity.id, body.time_s) : undefined;

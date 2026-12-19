@@ -14,11 +14,19 @@
 // Plain Node, no dependencies. The kind crowd_member and its tolerance
 // are defined in conformance/README.md. The generator refuses to write a
 // case that sits where float32 and double can fall on different sides of
-// a rule: a route member within 1e-3 m of a segment's end, the route's
-// start or its end; a route whose length is within 1e-10 m of the 1e-9 m
-// of a route of no length; and an area member facing inward or outward
-// whose horizontal offset is above 0 and below 1e-6 m, near the 1e-12 m
-// below which it faces as random.
+// a rule, four in all: a route member within 1e-3 m of a segment's end,
+// the route's start or its end; a route whose length is within 1e-10 m
+// of the 1e-9 m of a route of no length, on either side; a route segment
+// whose horizontal length is above 0 and below 1e-6 m, near the 1e-12 m
+// below which it borrows a yaw, on a route long enough to read its yaws;
+// and an area member facing inward or
+// outward whose horizontal offset is above 0 and below 1e-6 m, near the
+// 1e-12 m below which it faces as random.
+//
+// --f32 also prints, for an area crowd of 4096 in a circle of radius 2 m
+// over the seeds SPIRAL_SEEDS names, the range of the first member whose
+// float32 position leaves the length tolerance, and the worst float32
+// position error over members 0 to 11, the members the cases assert.
 
 import { readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
@@ -29,13 +37,22 @@ const args = new Set(process.argv.slice(2));
 const EXT = 'ext-crowd';
 const TOLERANCE = { length: 1e-4, angle_degrees: 1e-3 };
 const MARGIN = 1e-3;
+/** The seeds --f32 measures a large area crowd over. */
+const SPIRAL_SEEDS = [0, 1, 2, 3, 5, 7, 13, 19, 21, 42, 1000, 123456789, 9007199254740991];
 
 /** The rounding every operation goes through: none, or float32's. */
 let r = (/** @type {number} */ x) => x;
 
 // ---- The generator: PCG32 as spec/extensions/npc.md pins it ----------------
 
+const drawn = new Map();
 function draws(seed, n) {
+  const key = `${seed}|${n}`;
+  if (!drawn.has(key)) drawn.set(key, pcg(seed, n));
+  return drawn.get(key);
+}
+
+function pcg(seed, n) {
   const M = (1n << 64n) - 1n, mul = 6364136223846793005n;
   let state = 0n;
   state = (state * mul + 1n) & M;
@@ -96,10 +113,12 @@ function member(block, i, t) {
   const lens = segs.map(([a, c]) => hyp(c[0] - a[0], c[1] - a[1], c[2] - a[2]));
   let L = 0;
   for (const l of lens) L = r(L + l);
+  // Each segment's horizontal length, against the 1e-12 m below which it borrows a yaw.
+  const flats = segs.map(([a, c]) => hyp(c[0] - a[0], c[2] - a[2]));
   if (pts.length < 2 || !(L > 1e-9)) {
-    return { position: pts.length ? [...pts[0]] : [0, 0, 0], yaw: 0, d, n, L };
+    return { position: pts.length ? [...pts[0]] : [0, 0, 0], yaw: 0, d, n, L, flats };
   }
-  const own = segs.map(([a, c]) => (hyp(c[0] - a[0], c[2] - a[2]) > 1e-12 ? yawOf(c[0] - a[0], c[2] - a[2]) : null));
+  const own = segs.map(([a, c], k) => (flats[k] > 1e-12 ? yawOf(c[0] - a[0], c[2] - a[2]) : null));
   const segYaw = (k) => {
     for (let c = 0; c < (closed ? segs.length : k + 1); c++) {
       const y = own[(k - c + segs.length) % segs.length];
@@ -133,7 +152,7 @@ function member(block, i, t) {
       r(r(a[2] + r(f * r(c[2] - a[2]))) - r(off * sin(rad))),
     ],
     yaw: speed < 0 ? r(psi + 180) : psi,
-    s, boundaries: ends, d, n, segment: k,
+    s, boundaries: ends, d, n, segment: k, L, flats,
   };
 }
 
@@ -308,13 +327,17 @@ function assertion(c, t, i) {
   const e = byName(world, c.crowd);
   const m = member(e[EXT], i, t);
   const at = `${c.case}: member ${i} at ${t}`;
+  // A route whose length is within a tenth of the 1e-9 m threshold, on
+  // either side, could fall on its other side in another precision.
+  if (m.L !== undefined && Math.abs(m.L - 1e-9) < 1e-10) throw new Error(`${at}: a route length ${m.L} on the 1e-9 m threshold`);
   if (m.s !== undefined) {
     const near = Math.min(...m.boundaries.map((b) => Math.abs(m.s - b)));
     if (!(near >= MARGIN)) throw new Error(`${at}: s ${m.s} is ${near} m from a segment's end`);
   }
-  // A route whose length is within a tenth of the 1e-9 m threshold could
-  // fall on its other side in another precision.
-  if (m.L !== undefined && Math.abs(m.L - 1e-9) < 1e-10) throw new Error(`${at}: a route length ${m.L} on the 1e-9 m threshold`);
+  // A segment whose horizontal length is near the 1e-12 m below which it
+  // borrows a yaw, on a route that reads its segments' yaws (one of no
+  // length reads none); exactly 0 is no direction in any precision.
+  if (m.s !== undefined && m.flats.some((h) => h > 0 && h < 1e-6)) throw new Error(`${at}: a segment on the no-direction threshold`);
   // An offset of exactly 0 is no offset in any precision; one near 1e-12 is a case on the threshold.
   if (m.flat !== undefined && m.facing !== 'random' && m.flat > 0 && m.flat < 1e-6) throw new Error(`${at}: on the no-offset threshold`);
   const out = { case: c.case, entity: c.crowd, member: i, time_s: t };
@@ -368,13 +391,13 @@ const COMMENT = 'Outcome assertions for conformance/crowd.json, ext-crowd 0.1 (s
   + 'borrows the closing segment\'s yaw; a negative speed on an open route whose first segment is vertical (no yaw to '
   + 'borrow, 0) and whose third borrows the second\'s; a route of one point; by ops, the rows of "Values a reader '
   + 'cannot read" an assertion can pin: a count above 4096, a facing not listed, a facing on a route, a crowd beside '
-  + 'ext-npc (position and yaw, no origin), a width below 0, a radius below 0 and an unknown key; by ops, the field '
+  + 'ext-npc (position and yaw, no origin asserted), a width below 0, a radius below 0 and an unknown key; by ops, the field '
   + 'table\'s default of an absent seed (0); by ops, the "Route" section\'s rules: a route of no length (two points at '
   + 'one place, and two points 0.5 nm apart along a horizontal direction other than +Z, with a width), a route of no '
   + 'points, and a route at speed 0, which stands; by ops, a crowd entity with a behavior of its own, its members\' '
   + 'origins; and a member with no horizontal offset, which faces as random. No route member stands within 1e-3 m of a '
-  + 'segment\'s end, no route\'s length is within 1e-10 m of 1e-9 m, and no member facing inward or outward has a '
-  + 'horizontal offset above 0 and below 1e-6 m. The kind '
+  + 'segment\'s end, no route\'s length is within 1e-10 m of 1e-9 m, no route segment has a horizontal length above 0 '
+  + 'and below 1e-6 m, and no member facing inward or outward has a horizontal offset above 0 and below 1e-6 m. The kind '
   + 'crowd_member, ops and the tolerance are defined in conformance/README.md. Generated by '
   + 'conformance/outcomes/generate-crowd.mjs.';
 
@@ -416,6 +439,28 @@ if (args.has('--f32')) {
       }
     }
   }
+  // A large area crowd in float32: count 4096, radius 2 m, these seeds.
+  const spiral = { count: 4096, area: { radii: [2, 2] }, facing: 'random' };
+  const firsts = [];
+  let early = 0;
+  for (const seed of SPIRAL_SEEDS) {
+    let first = null;
+    for (let i = 0; i < spiral.count; i++) {
+      r = (x) => x;
+      const want = member({ ...spiral, seed }, i, 0).position;
+      r = Math.fround;
+      const got = member({ ...spiral, seed }, i, 0).position;
+      r = (x) => x;
+      const off = Math.max(...want.map((x, k) => Math.abs(x - got[k])));
+      if (i < 12) early = Math.max(early, off);
+      if (first === null && off > TOLERANCE.length) first = i;
+    }
+    firsts.push(first);
+  }
+  const out = firsts.filter((x) => x !== null);
+  console.log(`float32, an area crowd of 4096 at radius 2 m, seeds ${SPIRAL_SEEDS.join(', ')}: the first member past ${TOLERANCE.length} m `
+    + `is ${out.length ? `${Math.min(...out)} to ${Math.max(...out)}` : 'none'}${out.length < firsts.length ? ` (${firsts.length - out.length} seeds none)` : ''}; `
+    + `members 0 to 11 worst ${early.toExponential(2)} m`);
   let ok = true;
   for (const [f, [e, where]] of Object.entries(worst)) {
     const tol = f === 'yaw_degrees' ? TOLERANCE.angle_degrees : TOLERANCE.length;
