@@ -152,8 +152,9 @@ draw `u₀` turns the whole pattern, so two crowds of one size differ.
 - `facing` `random`: `ψ_i = 360° × u_{i+1}`, in [0, 360);
 - `inward`: the yaw of `−p_i`;
 - `outward`: the yaw of `p_i`;
-- a member with no horizontal offset (1e-12 m or less) faces as
-  `random`.
+- a member with no horizontal offset (1e-12 m or less, its length
+  `√(x² + z²)` measured as the core measures a length, the sentence of
+  the world document that "Route" below quotes) faces as `random`.
 
 The spiral spreads members evenly over the area with no overlap test and
 no loop, in closed form. It promises no gap: the spacing shrinks as the
