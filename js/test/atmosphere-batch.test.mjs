@@ -2,15 +2,19 @@
 // sees an edit inside a `Batch` as it sees one sent alone (spec/session.md:
 // a Batch's inner ops are taken in order, each against a trial holding the
 // earlier ones). A batch's edits sent one by one, grouped in one `Batch`,
-// or grouped in a `Batch` inside a `Batch` commit or refuse alike, with
-// the same world and the same warnings when they commit; when they
-// refuse, a refusal names the same rule at the same pointer, and its op
-// index is the sent op that holds the edit — every grouped edit is that
-// one op. One difference is the rule: a `Batch` stops at its first
-// refused inner op, so where two edits each fail by themselves a flat
-// send lists both refusals and a grouped send only the first. A refusal
-// from an inner edit points into that edit, with no `/Batch/ops/<i>`
-// prefix, as the value checks already do.
+// or grouped in a `Batch` inside a `Batch` commit or refuse alike. When
+// they commit, they leave the same warnings and the same world: every
+// member of the fold state but `appliedEdits`, which counts sent ops and
+// so counts a `Batch` as one. When they refuse, a refusal names the same
+// rule at the same pointer, and its op index is the sent op that holds
+// the edit — every grouped edit is that one op. The checks made on each
+// op as it is taken (name binding, the strict read, the value checks)
+// differ in one way: the first inner op they refuse ends its `Batch`, so
+// where two edits each fail them, a flat send lists both refusals and a
+// grouped send only the first. The cross-field rules are judged on the
+// world the batch leaves, once all its ops are taken, and list every
+// refusal grouped or not. A refusal from an inner edit points into that
+// edit, with no `/Batch/ops/<i>` prefix, as the value checks already do.
 
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -40,8 +44,16 @@ function receipt(done, at) {
   return {
     ok: true,
     warnings: done.warnings,
-    world: JSON.stringify({ environment: done.state.environment, entities: done.state.entities, meta: done.state.scene?.meta }),
+    world: worldText(done.state),
   };
+}
+
+/** A fold state as text, every member but `appliedEdits`, which counts
+ * sent ops; its lookup tables (`Map`s and `Set`s) as arrays.
+ * @param {any} state */
+function worldText(state) {
+  const { appliedEdits, ...rest } = state;
+  return JSON.stringify(rest, (_, v) => (v instanceof Map ? [...v.entries()] : v instanceof Set ? [...v] : v));
 }
 
 /** Send `ops` flat, grouped and nested; all three receipts must match.
@@ -119,5 +131,38 @@ test("time_of_day removed and then the keys changed, by two inner edits, point a
   // After an unrelated sent op, the grouped edits are all op 1.
   for (const sent of [[ground, ...grouped(ops)], [ground, ...nested(ops)]]) {
     assert.deepEqual(/** @type {any} */ (ingest(base, sent)).errors, ["op 1: /ext-atmosphere/time_of_day: keys need a time_of_day block"]);
+  }
+});
+
+// The two halves of the header's rule. Each pair is two edits that each
+// break a rule by themselves.
+
+test("an op refused as it is taken ends its Batch; the cross-field rules list every refusal grouped or not", () => {
+  // Per op: each patch carries a field the format does not have.
+  const strict = [
+    { ModifyEntity: { id: "sun", patch: { bogus: 1 } } },
+    { ModifyEntity: { id: "lamp", patch: { bogus: 2 } } },
+  ];
+  assert.deepEqual(/** @type {any} */ (ingest(base, strict)).errors, [
+    "op 0: /ModifyEntity/patch/bogus is not a field of the format",
+    "op 1: /ModifyEntity/patch/bogus is not a field of the format",
+  ]);
+  for (const sent of [[ground, ...grouped(strict)], [ground, ...nested(strict)]]) {
+    assert.deepEqual(/** @type {any} */ (ingest(base, sent)).errors, ["op 1: /ModifyEntity/patch/bogus is not a field of the format"]);
+  }
+  // Cross-field: the sun made a point light, and the lamp given a second
+  // sun block, which it cannot carry as a point light either.
+  const crossField = [
+    { ModifyEntity: { id: "sun", patch: { light: { light_type: "point" } } } },
+    { ModifyEntity: { id: "lamp", patch: { "ext-atmosphere": { sun: { altitude_deg: 30, azimuth_deg: 90, illuminance: 1000 } } } } },
+  ];
+  const reasons = [
+    "/ext-atmosphere/sun: a second sun block: entity 12 already carries one",
+    "/light/light_type: a sun block needs a directional light",
+    "/ext-atmosphere/sun: a sun block needs a directional light",
+  ];
+  assert.deepEqual(/** @type {any} */ (ingest(base, crossField)).errors, [1, 0, 1].map((op, n) => `op ${op}: ${reasons[n]}`));
+  for (const sent of [[ground, ...grouped(crossField)], [ground, ...nested(crossField)]]) {
+    assert.deepEqual(/** @type {any} */ (ingest(base, sent)).errors, reasons.map((r) => `op 1: ${r}`));
   }
 });
