@@ -1308,7 +1308,7 @@ The members fill an ellipse on Vogel's sunflower spiral: member i of count at ra
 
 #### Route (ext-crowd)
 
-The members stand or flow along a polyline: member i's arc length s = L * (i + u0) / count + speed * t, folded into [0, L), offset across the route by (u_{i+1} - 0.5) * width.
+The members stand or flow along a polyline: L is the sum of the segments' lengths, each sqrt(x^2 + y^2 + z^2) in double precision as the core measures a length; member i's arc length s = L * (i + u0) / count + speed * t, folded into [0, L) (a finite result that rounding leaves outside it taken as 0), offset across the route by (u_{i+1} - 0.5) * width.
 
 ```jsonc
 {  // no other members

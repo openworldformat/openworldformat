@@ -27,11 +27,11 @@
       "additionalProperties": false
     },
     "Route": {
-      "description": "The members stand or flow along a polyline: member i's arc length s = L * (i + u0) / count + speed * t, folded into [0, L), offset across the route by (u_{i+1} - 0.5) * width.",
+      "description": "The members stand or flow along a polyline: L is the sum of the segments' lengths, each sqrt(x^2 + y^2 + z^2) in double precision as the core measures a length; member i's arc length s = L * (i + u0) / count + speed * t, folded into [0, L) (a finite result that rounding leaves outside it taken as 0), offset across the route by (u_{i+1} - 0.5) * width.",
       "type": "object",
       "properties": {
         "points": {
-          "description": "The polyline. With fewer than two points, or a length of 1e-9 or less, every member stands at the first point (or the origin, with none).",
+          "description": "The polyline. With fewer than two points, or a length L of 1e-9 or less or overflowing, every member stands at the first point (or the origin, with none) with yaw 0 and no offset, at every t.",
           "type": "array",
           "items": { "$ref": "#/$defs/Point" },
           "default": []
@@ -72,7 +72,7 @@
         "area": { "$ref": "#/$defs/Area" },
         "route": { "$ref": "#/$defs/Route" },
         "facing": {
-          "description": "Area only: how members face. random: 360 degrees times the member's own draw; inward: toward the crowd's origin; outward: away from it.",
+          "description": "Area only: how members face. random: 360 degrees times the member's own draw; inward: toward the crowd's origin; outward: away from it. A member with no horizontal offset (1e-12 m or less, as the core measures a length) faces as random.",
           "enum": ["random", "inward", "outward"],
           "default": "random"
         },
