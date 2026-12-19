@@ -57,7 +57,8 @@ const MUL = 6364136223846793005n;
  *   interval is promised (a route at a negative speed gives 270 where
  *   another reader may give −90); yaws are compared on the circle.
  * @property {Vec3|null} origin the member's origin in world space: the
- *   `frame` handed to `crowdAt` applied to `position`; `null` when no
+ *   caller's `frame` applied to `position` as given, so a frame of
+ *   finite numbers can still give an origin that overflows; `null` when no
  *   frame of sixteen finite numbers was handed, and on an entity that also carries an `ext-npc`
  *   block, whose walk poses the entity and which this package does not
  *   evaluate
@@ -163,7 +164,8 @@ function fields(obj, names) {
 }
 
 /**
- * Whether a non-finite number stands where the page's third rule looks:
+ * Whether a non-finite number stands where the page's row on a
+ * non-finite number ("Values a reader cannot read") looks:
  * as the value of a field the page names (the block's, its area's, its
  * route's), or as an element of `radii` or of a point. Nothing deeper:
  * `activity: [Infinity]` is an activity of the wrong type. Loops, never
