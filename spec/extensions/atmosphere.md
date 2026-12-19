@@ -3,10 +3,10 @@
 **Status: proposed.** This page reserves the name and states the shape;
 [`schema/extensions/ext-atmosphere.schema.json`](../../schema/extensions/ext-atmosphere.schema.json)
 pins the fields. The JS reference package evaluates the hour, the sun
-and the keys; no conformance case pins them yet; the extension becomes
-experimental with a reference evaluator, an implementing authority for
-the authoring cases, and the conformance machinery and cases 1 to 12
-of its RFC, and leaves experimental when two implementers sign off and a
+and the keys, and the conformance machinery and cases 1 to 10 of its
+RFC pin them ("Conformance"); the extension becomes experimental with
+an implementing authority for the authoring cases and cases 11 and
+12, and leaves experimental when two implementers sign off and a
 producer ships a package using it ([CONTRIBUTING](../../CONTRIBUTING.md),
 [the registry](registry.json)). The RFC is
 [`rfcs/environment-state.md`](../rfcs/environment-state.md).
@@ -85,7 +85,9 @@ On the sun, an ordinary root directional light with no shape:
 `meta.time_of_day` is 17. The light's `direction` and `intensity`, the
 `ambient_intensity` and `fog_density`, `background_color` and
 `meta.time_of_day` are the at-rest copies of this world at 17:00.
-Printed vectors on this page are rounded to four places.
+Printed vectors on this page are rounded to four places; a world holds
+them unrounded, since rounded so the sketch's `direction` is 0.002°
+from the beam, over the copy tolerance.
 
 ### The block on the environment
 
@@ -493,17 +495,32 @@ and ambient values — as the `posed` cases assert poses. It needs:
 No case sits on a discontinuity: at the horizon step a case asserts the
 direction alone, and the brightness on either side. The RFC lists the
 cases ("Conformance"), the worked examples on this page among them.
-These files arrive with the first reference implementation, when the
-extension becomes experimental. A case for renderers — a directional
-light of intensity 0 draws no light — is recorded with the RFC for the
-lights question; it is not a rule of this page and not a condition for
-the extension to become experimental.
+
+The suite holds cases 1 to 10: the kind is `environment_at`, defined
+with its tolerances and its `ops` in
+[`conformance/README.md`](../../conformance/README.md); the worlds are
+`conformance/atmosphere.json` (the sketch's world, its copies
+unrounded), `conformance/atmosphere-day.json` and
+`conformance/atmosphere-keys.json`, with the outcome files that pair
+with them under `conformance/outcomes/`; the generator is
+`conformance/outcomes/generate-atmosphere.mjs`, whose float32
+measurement keeps the figures above (the hour's worst error over
+|rate × t| ≤ 432 000 is 1.95e-5 h); the JS package is the runner. Owed:
+case 11, the round trip in all five references, which needs authoring
+predicates the suite does not have yet (the environment after the fold,
+and an inverse), and case 12 with the implementing authority.
+
+A case for renderers — a directional light of intensity 0 draws no
+light — is recorded with the RFC for the lights question; it is not a
+rule of this page and not a condition for the extension to become
+experimental.
 
 ## Reference implementations
 
 The JS package's `openworldformat/atmosphere` evaluates the block:
 `environmentAt` gives the hour, the sun and the keyed values at a time
-`t`. No conformance case pins it yet. The five references admit the
+`t`, and passes the conformance outcomes of cases 1 to 10
+(`js/test/atmosphere-outcomes.test.mjs`). The five references admit the
 name in strict mode and carry both blocks through the fold untouched;
 none reads the block strictly or warns about a copy.
 
