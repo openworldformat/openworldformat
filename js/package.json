@@ -30,6 +30,10 @@
       "types": "./dist/atmosphere.d.ts",
       "default": "./src/atmosphere.js"
     },
+    "./crowd": {
+      "types": "./dist/crowd.d.ts",
+      "default": "./src/crowd.js"
+    },
     "./schema/world.schema.json": "./schema/world.schema.json",
     "./schema/state.schema.json": "./schema/state.schema.json",
     "./schema/extensions/ext-physics.schema.json": "./schema/extensions/ext-physics.schema.json",

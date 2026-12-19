@@ -2,8 +2,8 @@
 
 **Status: proposed.** This page reserves the name and states the shape;
 [`schema/extensions/ext-crowd.schema.json`](../../schema/extensions/ext-crowd.schema.json)
-pins the fields. No reference places a crowd's members yet and no
-conformance case pins them; the extension becomes experimental with a
+pins the fields. The JS reference package places a crowd's members; no
+conformance case pins them yet; the extension becomes experimental with a
 reference evaluator and the `crowd_member` cases of its RFC, and leaves
 experimental when two implementers sign off and a producer ships a
 package using it ([CONTRIBUTING](../../CONTRIBUTING.md), [the
@@ -307,9 +307,12 @@ double can fall on different sides; a case asserts either side.
 
 ## Reference implementations
 
-None yet. Nothing in the references evaluates the block: the five admit
-the name in strict mode and carry the block through the fold untouched;
-none places a member, and none reads the block strictly.
+The JS package's `openworldformat/crowd` evaluates the block: `crowdAt`
+gives the draws and each member's position and yaw in the crowd
+entity's frame at a time `t`, and its world origin when handed the
+entity's posed transform. No conformance case pins it yet. The five
+references admit the name in strict mode and carry the block through
+the fold untouched; none reads the block strictly.
 
 ## What is not here
 
