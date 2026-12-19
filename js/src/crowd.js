@@ -51,8 +51,13 @@ const MUL = 6364136223846793005n;
  * @property {Vec3} position in the crowd entity's frame (a local
  *   transform under it, scale 1)
  * @property {number} yaw degrees, a turn about the crowd entity's +Y that
- *   points the member's local +Z along `[sin yaw, 0, cos yaw]`; `random`
- *   gives [0, 360), every other rule an `atan2` in (−180, 180]
+ *   points the member's local +Z along `[sin yaw, 0, cos yaw]`. Its
+ *   range is the rule's: an area's `random`, and a member with no
+ *   horizontal offset, [0, 360); `inward` and `outward` an `atan2`,
+ *   (−180, 180]; a route `ψ_seg`, (−180, 180], or 0 with no horizontal
+ *   direction; at a negative speed `ψ_seg + 180`, (0, 360], so 270
+ *   where another reader may give −90; a route of fewer than two points
+ *   or no length, 0. Yaws are compared on the circle.
  * @property {Vec3|null} origin the member's origin in world space: the
  *   `frame` handed to `crowdAt` applied to `position`; `null` when no
  *   frame was handed, and on an entity that also carries an `ext-npc`
@@ -120,6 +125,39 @@ export function pcg32(seed, n) {
 /** The yaw of a horizontal direction, degrees. @param {number} dx @param {number} dz */
 const yawOf = (dx, dz) => Math.atan2(dx, dz) * DEG;
 
+/** The block's fields, and its route's, that the page names. */
+const BLOCK_FIELDS = ["count", "activity", "area", "route", "facing", "seed", "follows_ground", "ground_offset"];
+const ROUTE_FIELDS = ["points", "closed", "width", "speed"];
+
+/**
+ * Whether a field the page names holds a non-finite number, at any
+ * depth: the block's fields, `area.radii` and its elements, the route's
+ * fields, and each point and its elements. Loops, never a spread: a
+ * block's list can be longer than a call's arguments may be.
+ * @param {Record<string, any>} block
+ */
+function namedNonFinite(block) {
+  for (const k of BLOCK_FIELDS) if (nonFinite(block[k])) return true;
+  const { area, route } = block;
+  if (isObj(area)) {
+    const radii = area.radii;
+    if (nonFinite(radii)) return true;
+    if (Array.isArray(radii)) for (let k = 0; k < radii.length; k++) if (nonFinite(radii[k])) return true;
+  }
+  if (isObj(route)) {
+    for (const k of ROUTE_FIELDS) if (nonFinite(route[k])) return true;
+    const points = route.points;
+    if (Array.isArray(points)) {
+      for (let k = 0; k < points.length; k++) {
+        const p = points[k];
+        if (nonFinite(p)) return true;
+        if (Array.isArray(p)) for (let c = 0; c < p.length; c++) if (nonFinite(p[c])) return true;
+      }
+    }
+  }
+  return false;
+}
+
 /**
  * The block as this reader reads it, or `null` for no crowd: the rows of
  * "Values a reader cannot read", in table order.
@@ -131,13 +169,7 @@ function readBlock(block) {
   // Unknown keys are carried and ignored: only the named fields are read.
   const { count, area, route, seed } = block;
   // A non-finite number in a field the page names: no crowd.
-  const named = [count, seed, block.ground_offset];
-  if (isObj(area) && Array.isArray(area.radii)) named.push(...area.radii);
-  if (isObj(route)) {
-    named.push(route.width, route.speed);
-    if (Array.isArray(route.points)) for (const p of route.points) if (Array.isArray(p)) named.push(...p);
-  }
-  if (named.some(nonFinite)) return null;
+  if (namedNonFinite(block)) return null;
   // No readable count: absent, 0, negative or not an integer.
   if (!Number.isInteger(count) || /** @type {number} */ (count) < 1) return null;
   // Both or neither of area and route.
@@ -146,7 +178,8 @@ function readBlock(block) {
   /** @type {[number, number]|null} */
   let radii = null;
   if (area !== undefined) {
-    if (!isObj(area) || !Array.isArray(area.radii) || area.radii.length !== 2 || !area.radii.every(isNum)) return null;
+    if (!isObj(area) || !Array.isArray(area.radii) || area.radii.length !== 2) return null;
+    if (!isNum(area.radii[0]) || !isNum(area.radii[1])) return null;
     // A radius below 0 reads as 0.
     radii = [Math.max(0, area.radii[0]), Math.max(0, area.radii[1])];
   }
@@ -221,7 +254,7 @@ function areaMembers(n, [rx, rz], facing, u) {
  * @param {number} n @param {{points: Vec3[], closed: boolean, width: number, speed: number}} route
  * @param {number[]} u @param {number} t
  * @returns {{position: Vec3, yaw: number}[]|null} `null` for a route
- *   whose length is not finite
+ *   whose length is not finite, or a member whose arc length is not
  */
 function routeMembers(n, { points, closed, width, speed }, u, t) {
   /** @type {[Vec3, Vec3][]} */
@@ -254,6 +287,9 @@ function routeMembers(n, { points, closed, width, speed }, u, t) {
   const out = [];
   for (let i = 0; i < n; i++) {
     let s = (L * (i + u[0])) / n + speed * t;
+    // An arc length that is not finite (a speed × t that overflows, or a
+    // t that is not finite): no pose, so no crowd.
+    if (!Number.isFinite(s)) return null;
     s -= L * Math.floor(s / L);
     // The first segment whose cumulative end exceeds s, the last if none does.
     let k = segs.length - 1, start = L - lengths[k];
@@ -294,6 +330,12 @@ function routeMembers(n, { points, closed, width, speed }, u, t) {
  * carries an `ext-npc` block is posed by its walk, which this package
  * does not evaluate: its members' `origin` is `null` there.
  *
+ * `t` is read only on a route, and must be finite: a route member's arc
+ * length `L × (i + u₀) / count + speed × t` that is not finite — a
+ * non-finite `t`, or a `speed × t` that overflows — gives `null`, as a
+ * route whose length is not finite does. No member is returned with a
+ * position or a yaw that is not finite.
+ *
  * @param {World} world a manifest or a fold state
  * @param {WorldEntity|number} entity the crowd entity, or its id in `world`
  * @param {number} t seconds of folded time since load
@@ -314,6 +356,9 @@ export function crowdAt(world, entity, t, frame) {
     ? areaMembers(read.count, read.radii, read.facing, u)
     : routeMembers(read.count, /** @type {any} */ (read.route), u, t);
   if (!poses) return null;
+  for (const { position: p, yaw } of poses) {
+    if (!Number.isFinite(p[0]) || !Number.isFinite(p[1]) || !Number.isFinite(p[2]) || !Number.isFinite(yaw)) return null;
+  }
   // A reader that knows ext-npc reads a non-object block as no character.
   const walked = isObj(/** @type {any} */ (def)["ext-npc"]);
   const m = frame && !walked && frame.length === 16 ? frame : null;

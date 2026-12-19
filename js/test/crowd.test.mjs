@@ -221,6 +221,8 @@ test("a negative speed turns the member round, its offset taken before the 180°
   for (const speed of [0.5, -0.5]) {
     const r = at({ count: 1, route: { points: [[0, 0, 0], [20, 0, 0]], width: 1.5, speed }, seed }, 3);
     yawNear(r.members[0].yaw, speed < 0 ? 270 : 90, 1e-9, `speed ${speed}`);
+    // ψ_seg + 180 in (0, 360]: 270, not −90.
+    if (speed < 0) assert.ok(r.members[0].yaw > 180 && r.members[0].yaw <= 360, `yaw ${r.members[0].yaw}`);
     // ψ_seg is 90°: the offset is along [cos 90°, 0, −sin 90°] = [0, 0, −1] either way.
     assert.ok(Math.abs(r.members[0].position[2] + (u1 - 0.5) * 1.5) < 1e-12, `offset at speed ${speed}`);
   }
@@ -254,6 +256,18 @@ test("a segment with no horizontal direction borrows a yaw", () => {
   // and its offset runs along [cos 0, 0, −sin 0] = +X.
   const d = refDraws(2, 4);
   allUp.members.forEach((mm, i) => assert.ok(Math.abs(mm.position[0] - (U(d[i + 1]) - 0.5)) < 1e-12));
+});
+
+test("a closed route of two points runs there and back: L is twice the segment", () => {
+  const seed = 23, n = 6, d = refDraws(seed, n + 1), u0 = U(d[0]);
+  const c = at({ count: n, route: { points: [[0, 0, 0], [5, 0, 0]], closed: true, width: 0.8 }, seed });
+  c.members.forEach((m, i) => {
+    const s = (10 * (i + u0)) / n, off = (U(d[i + 1]) - 0.5) * 0.8;
+    // Out along +X (yaw 90°, offset along −Z), back along −X (yaw −90°, offset along +Z).
+    const want = s < 5 ? [[s, 0, -off], 90] : [[10 - s, 0, off], -90];
+    near(m.position, want[0], 1e-9, `member ${i}`);
+    yawNear(m.yaw, want[1], 1e-9, `member ${i}`);
+  });
 });
 
 test("fewer than two points, or L of 1e-9 or less: every member at the first point, yaw 0, no offset", () => {
@@ -355,6 +369,46 @@ test("row 4: a route that is not an object, a route field of the wrong type, or 
   assert.ok(big.members.every((m) => m.position.every(Number.isFinite) && Number.isFinite(m.yaw)));
 });
 
+test("row 3: a non-finite number in any field the page names, at any depth: no crowd; in an unknown key, ignored", () => {
+  for (const bad of [Infinity, -Infinity, NaN]) {
+    for (const block of [
+      { ...CAMPFIRE, count: bad }, { ...CAMPFIRE, seed: bad }, { ...CAMPFIRE, facing: bad },
+      { ...CAMPFIRE, activity: bad }, { ...CAMPFIRE, follows_ground: bad }, { ...CAMPFIRE, ground_offset: bad },
+      { ...CAMPFIRE, area: bad }, { ...CAMPFIRE, area: { radii: bad } }, { ...CAMPFIRE, area: { radii: [4, bad] } },
+      { ...QUEUE, route: bad }, { ...QUEUE, route: { ...QUEUE.route, points: bad } },
+      { ...QUEUE, route: { ...QUEUE.route, closed: bad } }, { ...QUEUE, route: { ...QUEUE.route, width: bad } },
+      { ...QUEUE, route: { ...QUEUE.route, speed: bad } }, { ...QUEUE, route: { ...QUEUE.route, points: [[0, 0, 0], bad] } },
+      { ...QUEUE, route: { ...QUEUE.route, points: [[0, 0, 0], [8, bad, 0]] } },
+      { ...QUEUE, facing: bad }, { ...QUEUE, activity: bad },
+    ]) assert.equal(at(block, 5), null, `${bad}: ${Object.keys(block).join()}`);
+    assert.deepEqual(at({ ...CAMPFIRE, formation: bad, area: { ...CAMPFIRE.area, rim: bad } }), at(CAMPFIRE), `unknown key ${bad}`);
+  }
+});
+
+test("a long list in a block never throws: too many radii or coordinates read as no crowd, a long route reads", () => {
+  const many = new Array(300000).fill(1);
+  assert.equal(at({ ...CAMPFIRE, area: { radii: many } }), null);
+  assert.equal(at({ ...QUEUE, route: { ...QUEUE.route, points: [[0, 0, 0], many] } }), null);
+  const long = Array.from({ length: 500000 }, (_, k) => [k, 0, 0]);
+  const c = at({ count: 4, route: { points: long, speed: 1 }, seed: 1 }, 2);
+  assert.equal(c.members.length, 4);
+  const u = refDraws(1, 5).map(U), L = long.length - 1;
+  c.members.forEach((m, i) => near(m.position, [(L * (i + u[0])) / 4 + 2, 0, 0], 1e-6, `member ${i}`));
+  long.push([Infinity, 0, 0]);
+  assert.equal(at({ count: 4, route: { points: long }, seed: 1 }), null);
+});
+
+test("no pose that is not finite: a route at a t that is not finite, or a speed × t that overflows, gives no crowd", () => {
+  for (const t of [Infinity, -Infinity, NaN]) assert.equal(at(QUEUE, t), null, String(t));
+  assert.equal(at({ ...QUEUE, route: { ...QUEUE.route, speed: 1e308 } }, 1e10), null);
+  assert.equal(at({ ...QUEUE, route: { ...QUEUE.route, speed: 0 } }, Infinity), null);
+  // A t far out but finite still reads, its members on the route.
+  const far = at(QUEUE, 1e15);
+  assert.ok(far.members.every((m) => m.position.every(Number.isFinite) && Number.isFinite(m.yaw)));
+  // t is not read on an area.
+  assert.deepEqual(at(CAMPFIRE, NaN), at(CAMPFIRE, 0));
+});
+
 test("row 5: a count above 4096 is clamped to 4096", () => {
   const c = at({ ...CAMPFIRE, count: 4097 });
   assert.equal(c.count, 4096);
@@ -395,6 +449,12 @@ test("row 9: ext-crowd beside ext-npc: the members as ever, and no origin this p
   // A non-object ext-npc is no character (ext-npc's own row): the origin stands.
   const notNpc = crowdAt({ entities: [entity(CAMPFIRE, { "ext-npc": 3 })] }, 1, 0, frame);
   assert.deepEqual(notNpc, plain);
+  // On a route too, at a t where the members flow: position and yaw as without ext-npc, origin null.
+  const r = crowdAt({ entities: [entity(QUEUE)] }, 1, 7, frame);
+  const rn = crowdAt({ entities: [entity(QUEUE, { "ext-npc": { walk: { kind: "idle" } } })] }, 1, 7, frame);
+  assert.deepEqual(rn.members.map((m) => [m.position, m.yaw]), r.members.map((m) => [m.position, m.yaw]));
+  assert.ok(rn.members.every((m) => m.origin === null));
+  assert.ok(r.members.every((m) => m.origin !== null));
 });
 
 test("row 10: an activity, a follows_ground or a ground_offset of the wrong type reads as absent", () => {
