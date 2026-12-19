@@ -15,7 +15,9 @@
 // Plain Node, no dependencies. The kind crowd_member and its tolerance
 // are defined in conformance/README.md. Every run, --check included,
 // evaluates every assertion again in float32 and refuses to write, or
-// fails, when one leaves the tolerance; a case whose coordinates float32
+// fails, when one leaves the tolerance, or when its block holds a number
+// the page's row on a non-finite number names that float32 cannot hold
+// (a float32 reader has no crowd there); a case whose coordinates float32
 // rounds across a rule is refused there. Before that, four guards on the
 // double-precision values refuse a case that sits near a rule's
 // threshold, where float32 and double can fall on different sides: a
@@ -308,8 +310,6 @@ const CASES = [
     ops: [setBlock('post', { route: { points: [[1, 0, 1], [1, 0, 1]], width: 2, speed: 1 } })] },
   { case: 'a route of no length: 0.5 nm along a horizontal direction, with a width', crowd: 'post', times: [5], members: [0, 2], fields: ['position', 'yaw_degrees'],
     ops: [setBlock('post', { route: { points: [[0, 1, 0], [-3e-10, 1, -4e-10]], width: 2, speed: 1 } })] },
-  { case: 'a route of no length: a segment of [1e200, 0, 0], whose length overflows as the core measures it', crowd: 'post', times: [5], members: [0, 2],
-    fields: ['position', 'yaw_degrees'], ops: [setBlock('post', { route: { points: [[1, 0, 1], [1e200, 0, 1]], width: 2, speed: 1 } })] },
   { case: 'a route of no points: every member at the origin', crowd: 'post', times: [5], members: [1], fields: ['position', 'yaw_degrees'],
     ops: [setBlock('post', { route: { points: [], width: 2, speed: 1 } })] },
   { case: 'a radius below 0 reads as 0', crowd: 'campfire crowd', times: [0], members: [0, 1], fields: ['position', 'yaw_degrees'],
@@ -400,8 +400,7 @@ const COMMENT = 'Outcome assertions for conformance/crowd.json, ext-crowd 0.1 (s
   + 'cannot read" an assertion can pin: a count above 4096, a facing not listed, a facing on a route, a crowd beside '
   + 'ext-npc (position and yaw, no origin asserted), a width below 0, a radius below 0 and an unknown key; by ops, the field '
   + 'table\'s default of an absent seed (0); by ops, the "Route" section\'s rules: a route of no length (two points at '
-  + 'one place, two points 0.5 nm apart along a horizontal direction other than +Z, with a width, and a segment of '
-  + '[1e200, 0, 0], whose length overflows as the core measures a length), a route of no '
+  + 'one place, and two points 0.5 nm apart along a horizontal direction other than +Z, with a width), a route of no '
   + 'points, and a route at speed 0, which stands; by ops, a crowd entity with a behavior of its own, its members\' '
   + 'origins; and a member with no horizontal offset, which faces as random. No route member stands within 1e-3 m of a '
   + 'segment\'s end, no route\'s length is within 1e-10 m of 1e-9 m, no route segment has a horizontal length above 0 '
@@ -423,14 +422,38 @@ const worldText = () => `${JSON.stringify(WORLD, null, 2)}\n`;
 
 // Every assertion evaluated again in float32 (fields, time and every
 // operation rounded) against its expected values: the worst error per
-// field, and every assertion that leaves the tolerance.
+// field, and every assertion that leaves the tolerance. One whose block
+// holds a number the page's row on a non-finite number names that is not
+// finite in float32 is outside too: a float32 reader has no crowd there.
 const yawOff = (a, b) => { const d = Math.abs(a - b) % 360; return Math.min(d, 360 - d); };
 const worst = { position: [0, ''], yaw_degrees: [0, ''], origin: [0, ''] };
 const outside = [];
+/** The numbers the page's row on a non-finite number names that float32
+ *  does not hold: a named field's value (the block's, its area's, its
+ *  route's) or an element of radii or of a point. A float32 reader reads
+ *  such a block as no crowd. */
+function notFloat32(block) {
+  const bad = [];
+  const look = (v, at) => { if (typeof v === 'number' && !Number.isFinite(Math.fround(v))) bad.push(`${at} ${v}`); };
+  for (const k of ['count', 'activity', 'area', 'route', 'facing', 'seed', 'follows_ground', 'ground_offset']) look(block[k], k);
+  const area = block.area, route = block.route;
+  if (area && typeof area === 'object') {
+    look(area.radii, 'radii');
+    if (Array.isArray(area.radii)) area.radii.forEach((x, k) => look(x, `radii[${k}]`));
+  }
+  if (route && typeof route === 'object') {
+    for (const k of ['points', 'closed', 'width', 'speed']) look(route[k], k);
+    if (Array.isArray(route.points)) route.points.forEach((p, k) => { if (Array.isArray(p)) p.forEach((x, j) => look(x, `points[${k}][${j}]`)); });
+  }
+  return bad;
+}
 for (const c of CASES) {
   for (const t of c.times) {
     for (const i of c.members) {
       const want = assertion(c, t, i);
+      const where = `${c.case}, member ${i} at ${t}`;
+      const unheld = notFloat32(byName(fold(WORLD, c.ops), c.crowd)[EXT]);
+      if (unheld.length) { outside.push(`${where}: float32 has no such number, so no crowd: ${unheld.join(', ')}`); continue; }
       r = Math.fround;
       let got;
       try {
@@ -439,7 +462,6 @@ for (const c of CASES) {
         const m = member(e[EXT], i, t);
         got = { position: m.position, yaw_degrees: m.yaw, origin: toWorld(world, e, m.position, t) };
       } finally { r = (x) => x; }
-      const where = `${c.case}, member ${i} at ${t}`;
       for (const f of ['position', 'origin', 'yaw_degrees']) {
         if (want[f] === undefined) continue;
         const off = f === 'yaw_degrees' ? yawOff(want[f], got[f]) : Math.max(...want[f].map((x, k) => Math.abs(x - got[f][k])));

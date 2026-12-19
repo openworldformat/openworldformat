@@ -140,20 +140,24 @@ pin: a count above 4096 (clamped), a facing an area does not list
 (position and yaw as without it, no origin asserted), a width and a radius below
 0 (0) and an unknown key (ignored). They also include the field table's
 default of an absent seed (0); the "Route" section's rules for a route
-of no length (two points at one place, two points 0.5 nm apart along a
-horizontal direction, with a width, and a segment of `[1e200, 0, 0]`,
-whose length overflows as the core measures a length) or of no points, and for a
+of no length (two points at one place, and two points 0.5 nm apart
+along a horizontal direction, with a width) or of no points, and for a
 route at speed 0, which stands; a crowd entity with a behavior of its
 own, its members' origins; and a member with no horizontal offset,
-which faces as random. Ops fold without intake,
+which faces as random. The rule for a route whose length overflows has
+no assertion in the file: a number whose square overflows a double is
+too large to be a float32 number, so a reader that holds a point in
+float32 reads it as a non-finite number, which the page makes no crowd;
+the JS package's unit tests pin the rule. Ops fold without intake,
 so they can leave blocks an implementing authority would refuse, while
 the world, as written, is one it would accept.
 
 Every run of the generator, `--check` included, evaluates every
 assertion again in float32 (the fields, the time and every operation
 rounded) and refuses to write the file, or fails, when one leaves the
-tolerance; a case whose coordinates float32 rounds across a rule is
-refused there. Before that, four guards on the double-precision values
+tolerance, or when a number the page's row on a non-finite number names
+is not finite in float32, where a float32 reader has no crowd; a case
+whose coordinates float32 rounds across a rule is refused there. Before that, four guards on the double-precision values
 refuse a case that sits near a rule's threshold, where float32 and
 double can fall on different sides: a route member within 1e-3 m of a segment's end, the
 route's start or its end, before or after the fold of `s` into
