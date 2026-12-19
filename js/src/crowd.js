@@ -51,16 +51,14 @@ const MUL = 6364136223846793005n;
  * @property {Vec3} position in the crowd entity's frame (a local
  *   transform under it, scale 1)
  * @property {number} yaw degrees, a turn about the crowd entity's +Y that
- *   points the member's local +Z along `[sin yaw, 0, cos yaw]`. Its
- *   range is the rule's: an area's `random`, and a member with no
- *   horizontal offset, [0, 360); `inward` and `outward` an `atan2`,
- *   (−180, 180]; a route `ψ_seg`, (−180, 180], or 0 with no horizontal
- *   direction; at a negative speed `ψ_seg + 180`, (0, 360], so 270
- *   where another reader may give −90; a route of fewer than two points
- *   or no length, 0. Yaws are compared on the circle.
+ *   points the member's local +Z along `[sin yaw, 0, cos yaw]`: `360 ×
+ *   u_{i+1}` where the rule is random, otherwise as `atan2` gives it (0
+ *   where a route has no direction), plus 180 at a negative speed. No
+ *   interval is promised (a route at a negative speed gives 270 where
+ *   another reader may give −90); yaws are compared on the circle.
  * @property {Vec3|null} origin the member's origin in world space: the
  *   `frame` handed to `crowdAt` applied to `position`; `null` when no
- *   frame was handed, and on an entity that also carries an `ext-npc`
+ *   frame of sixteen finite numbers was handed, and on an entity that also carries an `ext-npc`
  *   block, whose walk poses the entity and which this package does not
  *   evaluate
  */
@@ -120,6 +118,18 @@ export function pcg32(seed, n) {
     out[k] = ((x >>> rot) | (x << ((32 - rot) & 31))) >>> 0;
   }
   return out;
+}
+
+/**
+ * Sixteen finite numbers, in an array or a typed array.
+ * @param {unknown} f @returns {f is ArrayLike<number>}
+ */
+function isFrame(f) {
+  if (!Array.isArray(f) && !(ArrayBuffer.isView(f) && !(f instanceof DataView))) return false;
+  const a = /** @type {ArrayLike<unknown>} */ (f);
+  if (a.length !== 16) return false;
+  for (let k = 0; k < 16; k++) if (typeof a[k] !== "number" || !Number.isFinite(a[k])) return false;
+  return true;
 }
 
 /** The yaw of a horizontal direction, degrees. @param {number} dx @param {number} dz */
@@ -292,15 +302,17 @@ function routeMembers(n, { points, closed, width, speed }, u, t) {
   // Each segment's yaw: its own, or the nearest earlier one's that has a
   // horizontal direction — round the route when closed, back to the first
   // segment when open — and with none, 0.
+  // One pass carrying the last yaw: an open route starts with none (0); a
+  // closed one with the last segment's that has one, counting back round.
   const own = segs.map(([a, b]) => (Math.hypot(b[0] - a[0], b[2] - a[2]) > 1e-12 ? yawOf(b[0] - a[0], b[2] - a[2]) : null));
-  const segYaw = own.map((_, k) => {
-    const back = closed ? segs.length : k + 1;
-    for (let c = 0; c < back; c++) {
-      const y = own[(k - c + segs.length) % segs.length];
-      if (y !== null) return y;
+  let last = 0;
+  if (closed) {
+    for (let k = own.length - 1; k >= 0; k--) {
+      const y = own[k];
+      if (y !== null) { last = y; break; }
     }
-    return 0;
-  });
+  }
+  const segYaw = own.map((y) => (y !== null ? (last = y) : last));
   const out = [];
   for (let i = 0; i < n; i++) {
     let s = (L * (i + u[0])) / n + speed * t;
@@ -367,9 +379,10 @@ function routeMembers(n, { points, closed, width, speed }, u, t) {
  *
  * @param {World} world a manifest or a fold state
  * @param {WorldEntity|number} entity the crowd entity, or its id in `world`
- * @param {number} t seconds of folded time since load
+ * @param {number} t seconds of folded time since load, a number
  * @param {ArrayLike<number>} [frame] the crowd entity's posed world
- *   transform at `t`, column-major
+ *   transform at `t`, column-major: sixteen finite numbers in an array
+ *   or a typed array; anything else gives no `origin`
  * @returns {CrowdAt|null}
  */
 export function crowdAt(world, entity, t, frame) {
@@ -387,7 +400,7 @@ export function crowdAt(world, entity, t, frame) {
   if (!poses) return null;
   // A reader that knows ext-npc reads a non-object block as no character.
   const walked = isObj(/** @type {any} */ (def)["ext-npc"]);
-  const m = frame && !walked && frame.length === 16 ? frame : null;
+  const m = !walked && isFrame(frame) ? frame : null;
   return {
     count: read.count,
     kind: read.radii ? "area" : "route",

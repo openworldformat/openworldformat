@@ -270,6 +270,23 @@ test("a closed route of two points runs there and back: L is twice the segment",
   });
 });
 
+test("a long run of vertical segments borrows its yaw in one pass", () => {
+  // 40 000 points straight up, then one step east: on a closed route every
+  // vertical segment borrows the closing segment's yaw, counting back round;
+  // on an open one the vertical segments before the step have none (0).
+  const up = Array.from({ length: 40000 }, (_, k) => [0, k, 0]);
+  const route = (closed) => ({ count: 8, route: { points: [...up, [3, 39999, 0]], closed, speed: 1 }, seed: 2 });
+  const t0 = Date.now();
+  const closed = at(route(true), 7), open = at(route(false), 7);
+  assert.ok(Date.now() - t0 < 1000, "one pass, not a search back per segment");
+  for (const m of closed.members) {
+    if (m.position[0] === 0 && m.position[1] > 0) yawNear(m.yaw, yawOf(-3, 0), 1e-9, "closed, vertical: the closing segment's");
+  }
+  for (const m of open.members) {
+    if (m.position[0] === 0 && m.position[1] < 39999) yawNear(m.yaw, 0, 1e-9, "open, vertical before the step: 0");
+  }
+});
+
 test("fewer than two points, or L of 1e-9 or less: every member at the first point, yaw 0, no offset", () => {
   for (const [points, want] of [[[[3, 1, -2]], [3, 1, -2]], [[], [0, 0, 0]],
     [[[1, 1, 1], [1, 1, 1]], [1, 1, 1]], [[[1, 0, 0], [1 + 5e-10, 0, 0]], [1, 0, 0]]]) {
@@ -594,6 +611,24 @@ test("a member's origin is the crowd entity's posed transform applied to its pos
   }
   // Without a frame there is no origin.
   assert.ok(crowdAt(world, 2, t).members.every((m) => m.origin === null));
+});
+
+test("an origin only for a frame of sixteen finite numbers, in an array or a typed array", () => {
+  const frame = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 5, 0, 0, 1];
+  const w = { entities: [entity(CAMPFIRE)] };
+  const want = crowdAt(w, 1, 0, frame).members.map((m) => m.origin);
+  assert.ok(want.every((o) => o !== null));
+  for (const f of [new Float64Array(frame), new Float32Array(frame)]) {
+    assert.deepEqual(crowdAt(w, 1, 0, f).members.map((m) => m.origin), want, f.constructor.name);
+  }
+  for (const f of [
+    frame.map((x, k) => (k === 12 ? Infinity : x)), frame.map((x, k) => (k === 0 ? NaN : x)),
+    frame.slice(0, 15), [...frame, 0], "abcdefghijklmnop", frame.map(String), { length: 16, ...frame },
+    new DataView(new ArrayBuffer(128)), null,
+  ]) {
+    const c = crowdAt(w, 1, 0, /** @type {any} */ (f));
+    assert.ok(c.members.every((m) => m.origin === null), String(f));
+  }
 });
 
 test("the ground fields are returned for a reader with a surface; positions keep their own height", () => {
