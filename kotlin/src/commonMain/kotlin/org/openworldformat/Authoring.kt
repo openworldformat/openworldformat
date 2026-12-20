@@ -185,8 +185,10 @@ private val OP_KIND_LIST: String = EDIT_KEYS.joinToString(", ")
 
 /**
  * Names to ids, ids for spawns that left theirs out, merged struct
- * patches — on the raw JSON, before it is read. [spawned] gains every
- * named spawn as it binds, so the batch's later ops can address it.
+ * patches — on the raw JSON, before it is read. A name binds to the
+ * entity [trial] gives it now. [spawned] gains every named spawn as it
+ * binds: it is the receipt's list of spawned names, and the next free id
+ * is past every id in it; it binds no name.
  *
  * @throws [WorldFormatException] for an op of no shape, no kind or an
  *   unknown one, a name nothing answers to, or a spawn whose id isn't
@@ -204,7 +206,9 @@ internal fun bindOp(trial: FoldState, op: JsonElement, spawned: MutableMap<Strin
     /** A name becomes the id it names now; ids pass through. */
     fun resolve(reference: JsonElement): JsonElement {
         val name = reference.str ?: return reference
-        val id = spawned[name] ?: trial.entities.firstOrNull { it.name == name }?.id
+        // The name it names now: the trial already holds the batch's
+        // earlier ops, its spawns, renames and deletes too.
+        val id = trial.entities.firstOrNull { it.name == name }?.id
             ?: throw WorldFormatException.invalid("no entity is named \"$name\"")
         return JsonPrimitive(id)
     }

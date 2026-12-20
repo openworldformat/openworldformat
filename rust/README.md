@@ -163,7 +163,7 @@ unchanged until the release.
   groups and members come in order, `declared` and the sizes match their
   members, and every size prints.
 
-## Unreleased: a merge patch loses its nulls where the world has nothing to merge into; a `Batch`'s inner ops are taken in order
+## Unreleased: a merge patch loses its nulls where the world has nothing to merge into; a `Batch`'s inner ops are taken in order; a name binds to the entity that holds it when the op is taken
 
 `merge_patch` and `authoring::ingest` now follow RFC 7396 at every
 depth (spec/session.md, "Authoring", step 2). An object merged into a
@@ -202,6 +202,31 @@ member of the `Batch` body the format lacks is reported before any inner
 op is taken, and the first inner op that fails ends the `Batch`: its
 reason is the one reported. A refusal still refuses the whole batch, and
 the fold is unchanged.
+
+`authoring::ingest` now binds a name to the entity that holds it when
+the op is taken (spec/session.md, "Authoring", step 1), in the batch and
+inside a `Batch` alike. Before, a name the batch had spawned kept naming
+the spawned entity for the rest of the batch, even after a rename or a
+delete had taken the name away. A batch that spawned `post`, renamed it
+`pole` and then moved `post` committed and moved the pole; it is now
+refused (`no entity is named "post"`), as the same ops on an entity of
+the world are. Where a rename had given the name to another entity, the
+later op went to the spawned one and now goes to the one that holds the
+name: of spawn `post`, rename it `pole`, rename `lamp` to `post`, delete
+`post`, the pole was deleted and the lamp kept, and now the lamp is
+deleted. A name the batch spawned and deleted was refused with `doesn't
+apply: no entity <id>`, the id the spawn got, and now with `no entity is
+named "post"`; once a rename has given it to another entity, the batch
+commits on that entity. A refused spawn no longer leaves its name bound
+for the batch's later ops. One refused because its id is taken left the
+name on that id, so a later op by the name went to the entity holding
+the id and listed no reason (spawn `post` with id 1, then move `post`:
+one reason before, two now); one refused because its name is held left
+the name on an id never made, so a later op by the name was refused
+with `doesn't apply: no entity <id>`, and now binds to the entity
+holding the name and lists none. A spawn inside a refused `Batch` left
+its name the same way. `Ingested::spawned` and the id a spawn gets are
+unchanged; no signature changes.
 
 ## 0.6.1: `ext-npc` in strict mode
 

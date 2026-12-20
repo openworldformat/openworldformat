@@ -274,6 +274,206 @@
       }
     },
     {
+      "name": "a name the batch spawned and then renamed away no longer binds in its later ops",
+      "batch": [
+        {"SpawnEntity": {"entity": {"name": "post", "transform": {"position": [4, 1, 0]}, "shape": {"Cylinder": {"radius": 0.05, "height": 2}}}}},
+        {"ModifyEntity": {"id": "post", "patch": {"name": "pole"}}},
+        {"ModifyEntity": {"id": "post", "patch": {"transform": {"position": [0, 3, 0]}}}}
+      ],
+      "expect": {
+        "result": "refused",
+        "errors_contain": ["op 2: no entity is named \"post\""],
+        "world": [{"entity": "post", "absent": true}, {"entity": "pole", "absent": true}]
+      }
+    },
+    {
+      "name": "a parent by a name the batch spawned and then renamed away no longer binds",
+      "batch": [
+        {"SpawnEntity": {"entity": {"name": "post", "transform": {"position": [4, 1, 0]}, "shape": {"Cylinder": {"radius": 0.05, "height": 2}}}}},
+        {"ModifyEntity": {"id": "post", "patch": {"name": "pole"}}},
+        {"SpawnEntity": {"entity": {"name": "shade", "parent": "post", "shape": {"Cone": {"radius": 0.3, "height": 0.2}}}}}
+      ],
+      "expect": {
+        "result": "refused",
+        "errors_contain": ["op 2: no entity is named \"post\""],
+        "world": [{"entity": "pole", "absent": true}, {"entity": "shade", "absent": true}]
+      }
+    },
+    {
+      "name": "a name binds to the entity that holds it when the op is taken, not to the one the batch spawned under it",
+      "batch": [
+        {"SpawnEntity": {"entity": {"name": "post", "transform": {"position": [4, 1, 0]}, "shape": {"Cylinder": {"radius": 0.05, "height": 2}}}}},
+        {"ModifyEntity": {"id": "post", "patch": {"name": "pole"}}},
+        {"ModifyEntity": {"id": "crate", "patch": {"name": "post"}}},
+        {"ModifyEntity": {"id": "post", "patch": {"transform": {"position": [0, 3, 0]}}}}
+      ],
+      "expect": {
+        "result": "committed",
+        "spawned": {"post": 6},
+        "ops": [{"op": 3, "path": "/ModifyEntity/id", "equals": 2}],
+        "world": [
+          {"entity": "post", "path": "/id", "equals": 2},
+          {"entity": "post", "path": "/transform/position", "equals": [0, 3, 0]},
+          {"entity": "pole", "path": "/transform/position", "equals": [4, 1, 0]}
+        ]
+      }
+    },
+    {
+      "name": "in a Batch, a name binds to the entity that holds it when the inner op is taken, not to the one the Batch spawned under it",
+      "batch": [
+        {"Batch": {"ops": [
+          {"SpawnEntity": {"entity": {"name": "post", "transform": {"position": [4, 1, 0]}, "shape": {"Cylinder": {"radius": 0.05, "height": 2}}}}},
+          {"ModifyEntity": {"id": "post", "patch": {"name": "pole"}}},
+          {"ModifyEntity": {"id": "crate", "patch": {"name": "post"}}},
+          {"ModifyEntity": {"id": "post", "patch": {"transform": {"position": [0, 3, 0]}}}}
+        ]}}
+      ],
+      "expect": {
+        "result": "committed",
+        "spawned": {"post": 6},
+        "ops": [{"op": 0, "path": "/Batch/ops/3/ModifyEntity/id", "equals": 2}],
+        "world": [
+          {"entity": "post", "path": "/id", "equals": 2},
+          {"entity": "post", "path": "/transform/position", "equals": [0, 3, 0]},
+          {"entity": "pole", "path": "/transform/position", "equals": [4, 1, 0]}
+        ]
+      }
+    },
+    {
+      "name": "a delete by name takes the entity that holds the name, not the one the batch spawned under it",
+      "batch": [
+        {"SpawnEntity": {"entity": {"name": "post", "shape": {"Cylinder": {"radius": 0.05, "height": 2}}}}},
+        {"ModifyEntity": {"id": "post", "patch": {"name": "pole"}}},
+        {"ModifyEntity": {"id": "lamp", "patch": {"name": "post"}}},
+        {"DeleteEntity": {"id": "post"}}
+      ],
+      "expect": {
+        "result": "committed",
+        "spawned": {"post": 6},
+        "ops": [{"op": 3, "path": "/DeleteEntity/id", "equals": 4}],
+        "world": [
+          {"entity": "post", "absent": true},
+          {"entity": "lamp", "absent": true},
+          {"entity": "pole", "path": "/id", "equals": 6}
+        ]
+      }
+    },
+    {
+      "name": "in a Batch, a delete by name takes the entity that holds the name, not the one the Batch spawned under it",
+      "batch": [
+        {"Batch": {"ops": [
+          {"SpawnEntity": {"entity": {"name": "post", "shape": {"Cylinder": {"radius": 0.05, "height": 2}}}}},
+          {"ModifyEntity": {"id": "post", "patch": {"name": "pole"}}},
+          {"ModifyEntity": {"id": "lamp", "patch": {"name": "post"}}},
+          {"DeleteEntity": {"id": "post"}}
+        ]}}
+      ],
+      "expect": {
+        "result": "committed",
+        "spawned": {"post": 6},
+        "ops": [{"op": 0, "path": "/Batch/ops/3/DeleteEntity/id", "equals": 4}],
+        "world": [
+          {"entity": "post", "absent": true},
+          {"entity": "lamp", "absent": true},
+          {"entity": "pole", "path": "/id", "equals": 6}
+        ]
+      }
+    },
+    {
+      "name": "a name the batch spawned and then deleted no longer binds in its later ops",
+      "batch": [
+        {"SpawnEntity": {"entity": {"name": "post", "shape": {"Cylinder": {"radius": 0.05, "height": 2}}}}},
+        {"DeleteEntity": {"id": "post"}},
+        {"ModifyEntity": {"id": "post", "patch": {"transform": {"position": [0, 3, 0]}}}}
+      ],
+      "expect": {
+        "result": "refused",
+        "errors_contain": ["op 2: no entity is named \"post\""],
+        "world": [{"entity": "post", "absent": true}]
+      }
+    },
+    {
+      "name": "a name the batch spawned, deleted and gave to another entity by a rename binds to that entity",
+      "batch": [
+        {"SpawnEntity": {"entity": {"name": "post", "shape": {"Cylinder": {"radius": 0.05, "height": 2}}}}},
+        {"DeleteEntity": {"id": "post"}},
+        {"ModifyEntity": {"id": "crate", "patch": {"name": "post"}}},
+        {"DeleteEntity": {"id": "post"}}
+      ],
+      "expect": {
+        "result": "committed",
+        "spawned": {"post": 6},
+        "ops": [{"op": 3, "path": "/DeleteEntity/id", "equals": 2}],
+        "world": [{"entity": "post", "absent": true}, {"entity": "crate", "absent": true}, {"entity": "lamp", "path": "/id", "equals": 4}]
+      }
+    },
+    {
+      "name": "a name whose spawn was refused does not bind in the batch's later ops, not even to the entity holding the id it asked for",
+      "batch": [
+        {"SpawnEntity": {"entity": {"id": 1, "name": "post", "shape": {"Cylinder": {"radius": 0.05, "height": 2}}}}},
+        {"ModifyEntity": {"id": "post", "patch": {"transform": {"position": [0, 3, 0]}}}}
+      ],
+      "expect": {
+        "result": "refused",
+        "errors_contain": ["op 0:", "op 1: no entity is named \"post\""],
+        "world": [{"entity": "post", "absent": true}, {"entity": "ground", "path": "/transform/position", "equals": [0, 0, 0]}]
+      }
+    },
+    {
+      "name": "a name a refused Batch spawned does not bind in the batch's later ops",
+      "batch": [
+        {"Batch": {"ops": [
+          {"SpawnEntity": {"entity": {"name": "post", "shape": {"Cylinder": {"radius": 0.05, "height": 2}}}}},
+          {"DeleteEntity": {"id": "nobody"}}
+        ]}},
+        {"ModifyEntity": {"id": "post", "patch": {"transform": {"position": [0, 3, 0]}}}}
+      ],
+      "expect": {
+        "result": "refused",
+        "errors_contain": ["op 0: no entity is named \"nobody\"", "op 1: no entity is named \"post\""],
+        "world": [{"entity": "post", "absent": true}]
+      }
+    },
+    {
+      "name": "a parent by a name the same batch spawned binds",
+      "batch": [
+        {"SpawnEntity": {"entity": {"name": "post", "shape": {"Cylinder": {"radius": 0.05, "height": 2}}}}},
+        {"SpawnEntity": {"entity": {"name": "shade", "parent": "post", "shape": {"Cone": {"radius": 0.3, "height": 0.2}}}}}
+      ],
+      "expect": {
+        "result": "committed",
+        "spawned": {"post": 6, "shade": 7},
+        "ops": [{"op": 1, "path": "/SpawnEntity/entity/parent", "equals": 6}],
+        "world": [{"entity": "shade", "path": "/parent", "equals": 6}]
+      }
+    },
+    {
+      "name": "in a Batch inside a Batch, a name the outer Batch spawned binds as an id, a parent and a behavior's target",
+      "batch": [
+        {"Batch": {"ops": [
+          {"SpawnEntity": {"entity": {"name": "post", "shape": {"Cylinder": {"radius": 0.05, "height": 2}}}}},
+          {"Batch": {"ops": [
+            {"SpawnEntity": {"entity": {"name": "shade", "parent": "post", "shape": {"Cone": {"radius": 0.3, "height": 0.2}}, "behaviors": [{"LookAt": {"target": "post"}}]}}},
+            {"ModifyEntity": {"id": "post", "patch": {"transform": {"position": [0, 3, 0]}}}}
+          ]}}
+        ]}}
+      ],
+      "expect": {
+        "result": "committed",
+        "spawned": {"post": 6, "shade": 7},
+        "ops": [
+          {"op": 0, "path": "/Batch/ops/1/Batch/ops/0/SpawnEntity/entity/parent", "equals": 6},
+          {"op": 0, "path": "/Batch/ops/1/Batch/ops/0/SpawnEntity/entity/behaviors/0/LookAt/target", "equals": 6},
+          {"op": 0, "path": "/Batch/ops/1/Batch/ops/1/ModifyEntity/id", "equals": 6}
+        ],
+        "world": [
+          {"entity": "shade", "path": "/parent", "equals": 6},
+          {"entity": "shade", "path": "/behaviors/0/LookAt/target", "equals": 6},
+          {"entity": "post", "path": "/transform/position", "equals": [0, 3, 0]}
+        ]
+      }
+    },
+    {
       "name": "an unknown field refuses with a JSON pointer to it",
       "batch": [{"ModifyEntity": {"id": "crate", "patch": {"material": {"colour": [1, 0, 0, 1]}}}}],
       "expect": {

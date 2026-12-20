@@ -341,14 +341,14 @@ impl State {
         Ok(())
     }
 
-    /// A name becomes the id it names now; ids pass through.
+    /// A name becomes the id it names now; ids pass through. The trial
+    /// already holds the batch's earlier ops, its spawns, renames and
+    /// deletes too.
     fn resolve(&self, reference: &mut Value) -> Result<(), String> {
         if let Value::String(name) = reference {
             let id = self
-                .spawned
-                .get(name.as_str())
-                .copied()
-                .or_else(|| self.trial.entity_id_by_name(name))
+                .trial
+                .entity_id_by_name(name)
                 .ok_or_else(|| format!("no entity is named \"{name}\""))?;
             *reference = json!(id);
         }
@@ -572,8 +572,10 @@ mod tests {
     fn a_refused_batchs_edits_are_not_in_the_trial_the_ops_after_it_see() {
         // The refused Batch spawned "post": had that spawn stayed in the
         // trial, the later spawn of the same name would be refused too.
-        // Only the trial is checked here; the name stays in the table of
-        // spawned names.
+        // Only the trial is checked here. The name stays in the table of
+        // spawned names, which binds nothing: the authoring case "a name a
+        // refused Batch spawned does not bind in the batch's later ops"
+        // pins that.
         let refused = ingest(
             &yard(),
             &json!([
