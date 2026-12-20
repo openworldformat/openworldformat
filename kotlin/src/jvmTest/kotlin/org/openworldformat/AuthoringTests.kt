@@ -104,6 +104,34 @@ class AuthoringTests {
     }
 
     @Test
+    fun aRefusedBatchsEditsAreNotInTheTrialTheOpsAfterItSee() {
+        // The refused Batch spawned "post": had that spawn stayed in the
+        // trial, the later spawn of the same name would be refused too. Only
+        // the trial is checked here; the name stays in the table of spawned names.
+        val batch = json(
+            """[{"Batch": {"ops": [
+              {"SpawnEntity": {"entity": {"name": "post"}}},
+              {"DeleteEntity": {"id": "nobody"}}]}},
+             {"SpawnEntity": {"entity": {"name": "post"}}}]""",
+        )
+        val errors = assertIs<IngestResult.Refused>(ingest(yard(), batch), "the batch should have been refused").errors
+        assertEquals(1, errors.size, errors.joinToString("\n"))
+        assertTrue(errors[0].startsWith("op 0: "), errors[0])
+        assertTrue("no entity is named \"nobody\"" in errors[0], errors[0])
+    }
+
+    @Test
+    fun aNameABatchsEarlierOpDeletedNoLongerBindsInIt() {
+        val batch = json(
+            """[{"Batch": {"ops": [
+              {"DeleteEntity": {"id": "crate"}},
+              {"ModifyEntity": {"id": "crate", "patch": {"transform": {"position": [0, 1, 0]}}}}]}}]""",
+        )
+        val errors = assertIs<IngestResult.Refused>(ingest(yard(), batch), "the batch should have been refused").errors
+        assertTrue(errors[0].startsWith("op 0: no entity is named \"crate\""), errors[0])
+    }
+
+    @Test
     fun spawnsLeftWithoutAnIdGetConsecutiveOnes() {
         val batch = json(
             """[{"Batch": {"ops": [

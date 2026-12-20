@@ -144,7 +144,7 @@ with no `Context`. (The entity-reference list,
 ## Build and test
 
 ```bash
-./gradlew jvmTest            # 81 tests: examples, conformance worlds, the shared merge corpus, authoring, the schemas
+./gradlew jvmTest            # 83 tests: examples, conformance worlds, the shared merge corpus, authoring, the schemas
 ./gradlew compileAndroidMain # the Android target compiles
 ./gradlew publishToMavenLocal
 ```

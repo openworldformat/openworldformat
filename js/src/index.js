@@ -992,8 +992,8 @@ function resolveNames(state, entity) {
 }
 
 /** Bind the deeper marked refs in a committed op's own JSON — the
- *  spawn's entity, the patch, a batch's inner ops — against the state
- *  the op just applied to, so the log carries ids in every marked field
+ *  spawn's entity, the patch — against the state the op just applied
+ *  to, so the log carries ids in every marked field
  *  (spec/session.md: committed ops always carry ids), not only the
  *  document — and not by accident of the fold aliasing the op's objects.
  *  The top-level ones bound at intake.
@@ -1005,8 +1005,6 @@ function bindCommittedRefs(state, c) {
   } else if (c.edit === "ModifyEntity") {
     const patch = c.value?.patch;
     if (patch && typeof patch === "object") resolveNames(state, patch);
-  } else if (c.edit === "Batch") {
-    for (const inner of (c.value?.ops ?? []).map(classifyOp).filter(isEdit)) bindCommittedRefs(state, inner);
   }
 }
 
@@ -1579,40 +1577,23 @@ export function ingest(state, batch) {
   /** @type {any[]} */
   const committed = [];
   // ext-atmosphere's cross-field checks look at what the batch changed:
-  // each participant's value before the batch, and the last op that
-  // changed it, with the frame its pointers take in that op.
+  // each participant's value before the batch, and the last edit that
+  // changed it, with the frame its pointers take in that edit.
   const atmosphereBefore = atmosphereParticipants(state);
-  let atmosphereNow = atmosphereBefore;
-  /** @type {Map<string, {op: number, frame: string, kind: string}>} */
-  const changedBy = new Map();
+  /** @type {Intake} */
+  const intake = { spawned, changedBy: new Map(), op: 0, edits: 0 };
   ops.forEach((raw, i) => {
     try {
       const op = structuredClone(raw);
-      bindOp(trial, op, spawned);
-      strictOp(op);
-      const c = classifyOp(op);
-      if (c.kind !== "edit") throw new Error("only edit ops can be sent");
-      // An op is an entry of one: apply, then bind the names it wrote.
-      const step = freshTrial(trial);
-      applyEdit(step.state, c.edit, c.value);
-      for (const id of touchedIds([c])) {
-        const entity = step.state.byId.get(id);
-        if (entity) resolveNames(step.state, entity);
-      }
-      bindCommittedRefs(step.state, c);
-      const after = atmosphereParticipants(step.state);
-      for (const key of new Set([...after.keys(), ...atmosphereNow.keys()])) {
-        if (atmosphereNow.get(key) !== after.get(key)) changedBy.set(key, { op: i, ...atmosphereFrameIn(op, key, trial) });
-      }
-      atmosphereNow = after;
-      commitTrial(trial, step);
+      intake.op = i;
+      takeOp(trial, op, intake);
       committed.push(op);
     } catch (e) {
       errors.push(`op ${i}: ${/** @type {Error} */ (e).message}`);
     }
   });
   if (errors.length > 0) return { ok: false, errors };
-  errors.push(...atmosphereCrossFieldErrors(trial, atmosphereBefore, atmosphereNow, changedBy));
+  errors.push(...atmosphereCrossFieldErrors(trial, atmosphereBefore, atmosphereParticipants(trial), intake.changedBy));
   if (errors.length > 0) return { ok: false, errors };
   trial.appliedEdits += committed.length;
   return {
@@ -1622,6 +1603,59 @@ export function ingest(state, batch) {
     state: trial,
     warnings: [...receiptWarnings(trial), ...atmosphereWarnings(trial)],
   };
+}
+
+/** What a batch's intake carries from op to op: the names it spawned,
+ * and, for ext-atmosphere's cross-field checks, the last edit that changed
+ * each participant — the sent op that holds it (`op`), its place among
+ * the batch's edits at every depth (`edit`), and the frame its pointers
+ * take in that edit.
+ * @typedef {{op: number, edit: number, frame: string, kind: string}} AtmosphereChange
+ * @typedef {{spawned: Record<string, number>, changedBy: Map<string, AtmosphereChange>, op: number, edits: number}} Intake
+ */
+
+/** Take one op into the trial, in place: bind and merge, read strictly,
+ *  apply, then bind the names it wrote — an op is an entry of one. A
+ *  `Batch` op is taken the same way inner op by inner op, each against a
+ *  trial that already holds the `Batch`'s earlier ops, at every depth; it
+ *  reaches the trial whole or not at all. Each edit notes the
+ *  ext-atmosphere participants it changed, so an edit inside a `Batch` is
+ *  seen as one sent alone is.
+ * @param {FoldState} trial @param {any} op @param {Intake} intake */
+function takeOp(trial, op, intake) {
+  if (isBatchOp(op)) {
+    const inner = op.Batch?.ops;
+    if (!Array.isArray(inner)) throw new Error('Batch needs an "ops" array');
+    const step = freshTrial(trial);
+    for (const each of inner) takeOp(step.state, each, intake);
+    commitTrial(trial, step);
+    return;
+  }
+  bindOp(trial, op, intake.spawned);
+  strictOp(op);
+  const c = classifyOp(op);
+  if (c.kind !== "edit") throw new Error("only edit ops can be sent");
+  const step = freshTrial(trial);
+  applyEdit(step.state, c.edit, c.value);
+  for (const id of touchedIds([c])) {
+    const entity = step.state.byId.get(id);
+    if (entity) resolveNames(step.state, entity);
+  }
+  bindCommittedRefs(step.state, c);
+  const was = atmosphereParticipants(trial);
+  const now = atmosphereParticipants(step.state);
+  const edit = intake.edits++;
+  for (const key of new Set([...was.keys(), ...now.keys()])) {
+    if (was.get(key) !== now.get(key)) intake.changedBy.set(key, { op: intake.op, edit, ...atmosphereFrame(op, key) });
+  }
+  commitTrial(trial, step);
+}
+
+/** An op of the one kind `Batch`, as `bindOp` would read it.
+ * @param {any} op @returns {boolean} */
+function isBatchOp(op) {
+  return op !== null && typeof op === "object" && !Array.isArray(op)
+    && Object.keys(op).length === 1 && "Batch" in op;
 }
 
 /** What the batch left that validation warns about and never refuses
@@ -1742,8 +1776,7 @@ function bindOp(trial, op, spawned) {
       return;
     }
     case "Batch":
-      for (const inner of body?.ops ?? []) bindOp(trial, inner, spawned);
-      return;
+      return; // taken inner op by inner op (takeOp), never bound whole
     default:
       if (!EDIT_KEYS.has(kind)) {
         throw new Error(`"${kind}" isn't an op kind; the format has: ${[...EDIT_KEYS].join(", ")}`);
@@ -2044,8 +2077,9 @@ function atmosphereParticipants(state) {
   return out;
 }
 
-/** The frame an op gives a participant's pointer: what the op carries
- * the environment or the entity in, as the value checks' pointers.
+/** The frame an edit gives a participant's pointer: what the edit
+ * carries the environment or the entity in, as the value checks'
+ * pointers. The edit is never a `Batch`: `takeOp` notes its inner ops.
  * @param {any} op @param {string} key @returns {{frame: string, kind: string}} */
 function atmosphereFrame(op, key) {
   const [kind] = Object.keys(op);
@@ -2057,43 +2091,21 @@ function atmosphereFrame(op, key) {
   return { frame: "", kind };
 }
 
-/** The frame for a participant an op changed, taken from the inner op of
- * a `Batch` that last changed it, recursively; `before` is the world the
- * op applies to.
- * @param {any} op @param {string} key @param {FoldState} before
- * @returns {{frame: string, kind: string}} */
-function atmosphereFrameIn(op, key, before) {
-  const [kind] = Object.keys(op);
-  if (kind !== "Batch" || !Array.isArray(op.Batch?.ops)) return atmosphereFrame(op, key);
-  let state = before;
-  /** @type {{inner: any, before: FoldState}|null} */
-  let last = null;
-  for (const inner of op.Batch.ops) {
-    const c = classifyOp(inner);
-    if (c.kind !== "edit") continue;
-    const step = freshTrial(state);
-    applyEdit(step.state, c.edit, c.value);
-    if (atmosphereParticipants(state).get(key) !== atmosphereParticipants(step.state).get(key)) last = { inner, before: state };
-    state = step.state;
-  }
-  return last ? atmosphereFrameIn(last.inner, key, last.before) : atmosphereFrame(op, key);
-}
-
 /** The page's three cross-field refusals, each firing only when the batch
  * changed one of its participants — the value differs between the world
- * before the batch and the world it leaves — and reported on the last op
- * that changed one.
+ * before the batch and the world it leaves — and reported on the last
+ * edit that changed one, at whatever depth of `Batch` it sits.
  * @param {FoldState} trial @param {Map<string, string>} before @param {Map<string, string>} after
- * @param {Map<string, {op: number, frame: string, kind: string}>} changedBy @returns {string[]} */
+ * @param {Map<string, AtmosphereChange>} changedBy @returns {string[]} */
 function atmosphereCrossFieldErrors(trial, before, after, changedBy) {
   /** @type {string[]} */
   const errors = [];
   /** @param {string} key */
   const changed = (key) => before.get(key) !== after.get(key);
-  /** The last op among `keys` that changed one of them. @param {string[]} keys */
+  /** The last edit among `keys` that changed one of them. @param {string[]} keys */
   const lastOf = (keys) => keys.filter(changed).map((k) => ({ key: k, ...changedBy.get(k) }))
-    .filter((c) => c.op !== undefined)
-    .reduce((/** @type {any} */ a, c) => (a === null || /** @type {number} */ (c.op) >= a.op ? c : a), null);
+    .filter((c) => c.edit !== undefined)
+    .reduce((/** @type {any} */ a, c) => (a === null || /** @type {number} */ (c.edit) >= a.edit ? c : a), null);
   const block = /** @type {any} */ (trial.environment)?.["ext-atmosphere"];
   const hasTod = isPlainObject(block) && block.time_of_day !== undefined;
   const suns = trial.entities.filter((e) => isPlainObject(e) && /** @type {any} */ (e)["ext-atmosphere"]?.sun !== undefined);
@@ -2127,9 +2139,9 @@ function atmosphereCrossFieldErrors(trial, before, after, changedBy) {
     if (isDirectional(/** @type {any} */ (e).light)) continue;
     const by = lastOf([`light:${e.id}`, `sun:${e.id}`]);
     if (!by) continue;
-    // One op that changed both (a spawn) is reported at the block.
+    // One edit that changed both (a spawn) is reported at the block.
     const sunBy = changed(`sun:${e.id}`) ? changedBy.get(`sun:${e.id}`) : undefined;
-    const pointer = sunBy && sunBy.op === by.op ? "/ext-atmosphere/sun" : by.frame;
+    const pointer = sunBy && sunBy.edit === by.edit ? "/ext-atmosphere/sun" : by.frame;
     errors.push(`op ${by.op}: ${pointer}: a sun block needs a directional light`);
   }
   return errors;
@@ -2219,7 +2231,8 @@ function atmosphereWarnings(state) {
   return out;
 }
 
-/** Refuse keys the format would drop, with a path to each.
+/** Refuse keys the format would drop, with a path to each. Takes one op
+ *  that is not a `Batch`: `takeOp` reads a `Batch`'s inner ops one by one.
  * @param {any} op */
 function strictOp(op) {
   /** @type {string[]} */
@@ -2285,9 +2298,6 @@ function strictOp(op) {
           }
         });
       }
-      break;
-    case "Batch":
-      for (const inner of body?.ops ?? []) strictOp(inner);
       break;
   }
   if (unknown.length > 0) {

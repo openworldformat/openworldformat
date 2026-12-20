@@ -149,7 +149,9 @@ again instead of landing a stale edit; without the field, the batch
 binds against the world as it is now, which is the right default for an
 author addressing entities by name. The authority then takes each op in
 order, against a trial document that already holds the batch's earlier
-ops:
+ops. It takes the inner ops of a `Batch` the same way, each against a
+trial that already holds that `Batch`'s earlier inner ops, at any depth
+of nesting:
 
 1. **Bind.** Where an entity id goes (`ModifyEntity.id`,
    `DeleteEntity.id`, a `parent`), a string is a name: it resolves to the

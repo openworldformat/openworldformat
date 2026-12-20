@@ -215,8 +215,8 @@ func resolveNames(_ state: inout FoldState, _ entityIndex: Int) throws {
 }
 
 /// Bind the deeper marked refs in a committed op's own JSON — the
-/// spawn's entity, the patch, a batch's inner ops — against the state
-/// the op just applied to, so the log carries ids in every marked field
+/// spawn's entity, the patch — against the state the op just applied
+/// to, so the log carries ids in every marked field
 /// (spec/session.md: committed ops always carry ids), not only the
 /// document. The top-level ones bound at intake.
 func bindCommittedRefs(_ op: inout JSONValue, in state: FoldState) throws {
@@ -227,16 +227,6 @@ func bindCommittedRefs(_ op: inout JSONValue, in state: FoldState) throws {
         prefix = ["SpawnEntity", "entity"]
     case "ModifyEntity":
         prefix = ["ModifyEntity", "patch"]
-    case "Batch":
-        guard case var .object(o) = op, case var .array(inner)? = o["Batch"]?["ops"] else { return }
-        for i in inner.indices {
-            try bindCommittedRefs(&inner[i], in: state)
-        }
-        var batch = o["Batch"]?.object ?? [:]
-        batch["ops"] = .array(inner)
-        o["Batch"] = .object(batch)
-        op = .object(o)
-        return
     default:
         return
     }

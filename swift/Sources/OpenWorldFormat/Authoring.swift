@@ -4,7 +4,8 @@
 // into ops worth committing, or refusing them with reasons.
 //
 // Each op, in order, against a trial document that already holds the
-// batch's earlier ops:
+// batch's earlier ops — and each inner op of a `Batch` the same way,
+// against a trial that already holds that `Batch`'s earlier inner ops:
 //
 // 1. **Bind** — a string where an entity id goes is a name, resolved to
 //    the id it names now; a spawn without an `id` gets the next one.
@@ -87,23 +88,7 @@ public func ingest(_ state: FoldState, _ batch: JSONValue) -> IngestResult {
     for (i, raw) in ops.enumerated() {
         do {
             var op = raw
-            try bindOp(trial, &op, &spawned)
-            try strictOp(op)
-            guard case let .edit(kind, value) = classifyOp(op) else {
-                throw OpenWorldFormatError.invalid("only edit ops can be sent")
-            }
-            // An op is an entry of one: apply, then bind the names it wrote.
-            var step = trial
-            try applyEdit(&step, kind, value)
-            for id in touchedEntities([.edit(name: kind, value: value)]) {
-                if let index = step.entities.firstIndex(where: { $0.id == id }) {
-                    try resolveNames(&step, index)
-                }
-            }
-            // The committed op carries ids in every marked field, like
-            // the document it just changed.
-            try bindCommittedRefs(&op, in: step)
-            trial = step
+            try takeOp(&trial, &op, &spawned)
             committed.append(op)
         } catch {
             errors.append("op \(i): \(message(of: error))")
@@ -116,6 +101,45 @@ public func ingest(_ state: FoldState, _ batch: JSONValue) -> IngestResult {
     return .ingested(Ingested(
         ops: committed, spawned: spawned, state: trial, warnings: receiptWarnings(trial)
     ))
+}
+
+/// Take one op into the trial: bind and merge, read strictly, apply,
+/// then bind the names it wrote — an op is an entry of one. A `Batch` is
+/// taken the same way inner op by inner op, each against a trial that
+/// already holds the `Batch`'s earlier ops, at every depth; it reaches
+/// the trial whole or not at all (`trial` is changed only on success).
+func takeOp(_ trial: inout FoldState, _ op: inout JSONValue,
+            _ spawned: inout [String: Int]) throws {
+    if case var .object(o) = op, o.count == 1, let body = o["Batch"] {
+        guard case var .object(bodyO) = body, case var .array(inner)? = bodyO["ops"] else {
+            throw OpenWorldFormatError.invalid("Batch needs an \"ops\" array")
+        }
+        var step = trial
+        for i in inner.indices {
+            try takeOp(&step, &inner[i], &spawned)
+        }
+        bodyO["ops"] = .array(inner)
+        o["Batch"] = .object(bodyO)
+        op = .object(o)
+        trial = step
+        return
+    }
+    try bindOp(trial, &op, &spawned)
+    try strictOp(op)
+    guard case let .edit(kind, value) = classifyOp(op) else {
+        throw OpenWorldFormatError.invalid("only edit ops can be sent")
+    }
+    var step = trial
+    try applyEdit(&step, kind, value)
+    for id in touchedEntities([.edit(name: kind, value: value)]) {
+        if let index = step.entities.firstIndex(where: { $0.id == id }) {
+            try resolveNames(&step, index)
+        }
+    }
+    // The committed op carries ids in every marked field, like the
+    // document it just changed.
+    try bindCommittedRefs(&op, in: step)
+    trial = step
 }
 
 /// What the batch left that validation warns about and never refuses
@@ -214,8 +238,7 @@ func bindOp(_ trial: FoldState, _ op: inout JSONValue, _ spawned: inout [String:
         }
         if entity["id"] == nil || entity["id"] == .null {
             // The next id: past every id the trial holds, and every id
-            // this batch already handed out (a Batch binds before it
-            // applies, so the trial hasn't seen its own spawns yet).
+            // this batch already handed out.
             let declared = trial.scene["next_entity_id"]?.int ?? 1
             let handedOut = spawned.values.map { $0 + 1 }.max() ?? 0
             entity["id"] = .number(Double(max(declared, handedOut)))
@@ -284,13 +307,7 @@ func bindOp(_ trial: FoldState, _ op: inout JSONValue, _ spawned: inout [String:
         }
 
     case "Batch":
-        guard var inner = bodyO["ops"]?.array else {
-            throw OpenWorldFormatError.invalid("Batch needs an \"ops\" array")
-        }
-        for i in inner.indices {
-            try bindOp(trial, &inner[i], &spawned)
-        }
-        bodyO["ops"] = .array(inner)
+        break  // taken inner op by inner op (`takeOp`), never bound whole
 
     case let other:
         guard EDIT_KEYS.contains(other) else {
@@ -458,7 +475,8 @@ private func validateCinematographyTrack(_ block: JSONValue?) throws {
 }
 
 /// Refuse keys the format would drop, with a path to each. Explicit
-/// nulls are fine (they clear).
+/// nulls are fine (they clear). Takes one op that is not a `Batch`:
+/// `takeOp` reads a `Batch`'s inner ops one by one.
 func strictOp(_ op: JSONValue) throws {
     var unknown: [String] = []
 
@@ -508,10 +526,6 @@ func strictOp(_ op: JSONValue) throws {
             for (j, part) in (creation["parts"]?.array ?? []).enumerated() {
                 try validateAboutEntity(part, "/creations/\(i)/parts/\(j)")
             }
-        }
-    case "Batch":
-        for inner in body["ops"]?.array ?? [] {
-            try strictOp(inner)
         }
     default:
         break
