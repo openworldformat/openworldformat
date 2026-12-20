@@ -37,6 +37,9 @@ pub mod audio;
 pub mod avatar;
 pub mod behavior;
 pub mod cinematography;
+// A tool convention over the document, not format behaviour: what is in a
+// world, by group, count and size. Its types stay under the module.
+pub mod contents;
 pub mod creation;
 pub mod entity;
 pub mod entity_refs;
