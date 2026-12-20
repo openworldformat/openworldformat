@@ -115,7 +115,8 @@ val world = OWF_JSON.parseToJsonElement(schemaText("world.schema.json"))
 `"extensions/ext-cinematography.schema.json"`,
 `"extensions/ext-h3.schema.json"`,
 `"extensions/ext-atmosphere.schema.json"`,
-`"extensions/ext-crowd.schema.json"` — byte-identical copies, never
+`"extensions/ext-crowd.schema.json"`,
+`"extensions/ext-cast.schema.json"` — byte-identical copies, never
 hand-edited; `SchemaFilesTests` fails when they drift, so refresh
 them when the schema changes. The copies ride at the classpath root
 (`schemas/…`): the JVM jar carries them, and the Android artifact's

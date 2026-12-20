@@ -1,6 +1,6 @@
 // The normative schemas the package ships (the repository's schema/):
 // byte-identical copies of world.schema.json, state.schema.json and
-// the five extension schemas, riding in commonMain's resources so
+// the six extension schemas, riding in commonMain's resources so
 // the JVM jar and the Android artifact both carry them at the
 // classpath root (schemas/…) — schemaText(name) reads one through
 // the platform classloader, so a consumer validates a .world against
@@ -21,7 +21,8 @@ package org.openworldformat
  * `"extensions/ext-cinematography.schema.json"`,
  * `"extensions/ext-h3.schema.json"`,
  * `"extensions/ext-atmosphere.schema.json"`,
- * `"extensions/ext-crowd.schema.json"`): hand it to the JSON Schema
+ * `"extensions/ext-crowd.schema.json"`,
+ * `"extensions/ext-cast.schema.json"`): hand it to the JSON Schema
  * validator of choice, parsed or as text. The name is the schema's
  * path as the repository's schema/ holds it; the copies are
  * byte-identical to it, never hand-edited.

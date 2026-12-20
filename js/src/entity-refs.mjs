@@ -27,6 +27,16 @@ export const ENTITY_REFS = [
   {
     "scope": "entity",
     "path": [
+      "ext-cast",
+      "relationships",
+      "*",
+      "to"
+    ],
+    "kind": "bindable"
+  },
+  {
+    "scope": "entity",
+    "path": [
       "ext-cinematography",
       "camera",
       "aim_entity"

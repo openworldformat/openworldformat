@@ -199,19 +199,23 @@ those shapes rather than more shapes, so the prism is not a one-off.
   entity of its own — a head count, an activity, and an area or a route
   the members fill
   ([`rfcs/character-records.md`](rfcs/character-records.md), its
-  decisions taken on 2026-12-11); and six proposed ones:
+  decisions taken on 2026-12-11); and seven proposed ones:
   [`ext-strict-determinism`](extensions/strict-determinism.md),
   [`ext-visibility`](extensions/visibility.md),
   [`ext-provenance`](extensions/provenance.md),
   [`ext-h3`](extensions/h3.md), [`ext-game`](extensions/game.md), which
   makes a board or tick game a log of moves under named rule sets
-  ([`rfcs/ext-game.md`](rfcs/ext-game.md)), and
+  ([`rfcs/ext-game.md`](rfcs/ext-game.md)),
   [`ext-npc`](extensions/npc.md), which marks an entity as a non-player
   character and holds its walk and its dialogue
   ([`rfcs/ext-npc.md`](rfcs/ext-npc.md), its decisions taken on
-  2026-12-04). A proposed extension reserves its name; it becomes
-  experimental with a reference implementation and conformance cases,
-  and leaves experimental when a producer ships a package using it.
+  2026-12-04), and [`ext-cast`](extensions/cast.md), which holds an
+  entity's role, prominence, traits and relationships to other entities
+  ([`rfcs/character-records.md`](rfcs/character-records.md), its
+  decisions taken on 2026-12-11). A proposed extension reserves its
+  name; it becomes experimental with a reference implementation and
+  conformance cases, and leaves experimental when a producer ships a
+  package using it.
 - Branching histories are specified and implemented in the reference
   fold ([rfcs/branching-histories.md](rfcs/branching-histories.md));
   [`examples/speedrun-fork`](../examples/speedrun-fork/) is the first

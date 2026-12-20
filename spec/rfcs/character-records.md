@@ -3,8 +3,10 @@
 **Status:** proposed (2026-12-11), its decisions taken on 2026-12-11;
 the crowd entered the registry as the extension `ext-crowd`, version
 0.1, now experimental, whose normative text is
-[`spec/extensions/crowd.md`](../extensions/crowd.md). This note states
-the problem, the alternatives and the cost, per
+[`spec/extensions/crowd.md`](../extensions/crowd.md); the text records
+entered it as the proposed extension `ext-cast`, version 0.1, whose
+normative text is [`spec/extensions/cast.md`](../extensions/cast.md).
+This note states the problem, the alternatives and the cost, per
 [CONTRIBUTING](../../CONTRIBUTING.md). The maintainer decided the 23
 points and the two follow-ups (1b and 12b) under "The decisions" on
 2026-12-11, each as recommended. The schedule's decisions are taken
@@ -16,10 +18,16 @@ For `ext-crowd`, both stages of the landing condition below are done:
 the extension entered the registry as proposed, version 0.1, with its
 page and its schema, and is experimental with the JS reference
 evaluator and the `crowd_member` cases; the five references admit the
-name and carry the block. Nothing of
-`ext-cast` is normative yet: its schema, the references, its page and
-its registry entry are unchanged until its landing condition below is
-met, and the status stays "proposed" until then.
+name and carry the block. For `ext-cast` 0.1, the first sentence of
+its landing condition below is done: the extension is in the registry
+as proposed, version 0.1, with its page and its schema, and
+`schema/entity-refs.json` carries `relationships[*].to`; the five
+references admit the name, carry the block, and bind and rewrite a
+`to` through that list. No reference reads the block strictly yet; the
+round-trip test, the 0.1 authoring cases and the merge case that
+rewrites a `to` make it experimental. Nothing of `ext-cast` 0.2, the
+schedule, is normative yet, and the status stays "proposed" until its
+landing condition is met.
 
 In short: two extensions, proposed together. **`ext-cast`** rides on an
 entity and holds what it is in the world (a role and a prominence), a

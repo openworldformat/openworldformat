@@ -59,6 +59,7 @@ export const REGISTERED_EXTENSIONS = [
   "ext-about",
   "ext-atmosphere",
   "ext-crowd",
+  "ext-cast",
 ];
 
 // ---------------------------------------------------------------------------
