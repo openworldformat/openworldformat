@@ -163,7 +163,7 @@ unchanged until the release.
   groups and members come in order, `declared` and the sizes match their
   members, and every size prints.
 
-## Unreleased: a merge patch loses its nulls where the world has nothing to merge into; a `Batch`'s inner ops are taken in order; a name binds to the entity that holds it when the op is taken
+## Unreleased: a merge patch loses its nulls where the world has nothing to merge into; a `Batch`'s inner ops are taken in order; a name binds to the entity that holds it when the op is taken; an unknown key on an entity refuses at intake
 
 `merge_patch` and `authoring::ingest` now follow RFC 7396 at every
 depth (spec/session.md, "Authoring", step 2). An object merged into a
@@ -227,6 +227,45 @@ with `doesn't apply: no entity <id>`, and now binds to the entity
 holding the name and lists none. A spawn inside a refused `Batch` left
 its name the same way. `Ingested::spawned` and the id a spawn gets are
 unchanged; no signature changes.
+
+`authoring::ingest` now refuses an edit that puts a key the format does
+not have on an entity, with a JSON pointer to it, as the JS, Python,
+Swift and Kotlin authorities do: an unregistered `ext-*` name
+(`ext-crowds`, a slip for `ext-crowd`) or a key that is no extension
+name (`colour`) on a `SpawnEntity`'s entity (`/SpawnEntity/entity/ext-crowds
+is not a field of the format`) or on a `ModifyEntity`'s patch
+(`/ModifyEntity/patch/ext-crowds is not a field of the format`). The
+ground is the spec's: "a key the format would drop is a refusal with a
+JSON pointer to it" (spec/profiles.md, "Strict Mode for Authoring") and
+"an `ext-*` key the registry does not name is a typo, not an experiment"
+(spec/profiles.md, "Extensions"). Inside a `Batch`, this crate's pointer
+runs from the `Batch` (`/Batch/ops/0/ModifyEntity/patch/ext-crowds`), as
+for every other unknown key there; the other four name the inner op
+alone. Where one object carries several such keys, each is named, and
+the order of the names is not the same in every reference. Of these four
+placements, the crate committed three before and kept the key; a patch
+key that is no extension name, with a value, it already refused:
+`WorldEntity` keeps every unknown key in its `extra` map and
+`EntityPatch` every `ext-*` one, so the strict read, which names what
+the typed read dropped, never saw them. Set to `null`, such a key — on
+a patch or on a new entity, an unregistered `ext-*` name or one that is
+no extension name — is refused now too, as by the other four; before,
+the crate committed it: a patch `{"colour": null}` as an empty patch,
+the key gone, and on an entity that held `colour` the same empty patch,
+the key left; a new entity carrying `{"colour": null}` or
+`{"ext-crowds": null}`, holding the null; a patch `{"ext-crowds": null}`,
+the null kept; and `{"ext-crowds": null}` on an entity that already held
+`ext-crowds` (a world loaded with it) removing the key. So a patch could
+clear an unregistered `ext-*` key before and cannot now; a registered
+one is still cleared by a `null`. Only the intake changes: a reader
+still ignores what it does not understand, so a saved world that holds
+such a key on an entity loads, keeps the key and writes it back. No
+reference has this check on a creation's part or on an instance's
+override patch: a part's keys are kept by all five, and an override
+patch's `ext-*` keys too, while a key in an override patch that is no
+extension name is kept by the other four and refused by this crate, as
+before, since its patch type holds only `ext-*` keys beside its fields.
+The fold, the schema and the generated schema are unchanged.
 
 ## 0.6.1: `ext-npc` in strict mode
 
