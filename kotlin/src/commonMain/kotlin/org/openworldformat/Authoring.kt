@@ -4,7 +4,8 @@
 // into ops worth committing, or refusing them with reasons.
 //
 // Each op, in order, against a trial document that already holds the
-// batch's earlier ops:
+// batch's earlier ops — and each inner op of a `Batch` the same way,
+// against a trial that already holds that `Batch`'s earlier inner ops:
 //
 // 1. Bind — a string where an entity id goes is a name, resolved to the
 //    id it names now; a spawn without an `id` gets the next one.
@@ -76,19 +77,8 @@ fun ingest(state: FoldState, batch: JsonElement): IngestResult {
     val errors = mutableListOf<String>()
     for ((i, raw) in ops.withIndex()) {
         try {
-            val op = bindOp(trial, raw, spawned)
-            strictOp(op)
-            val edit = classifyOp(op) as? ClassifiedOp.Edit
-                ?: throw WorldFormatException.invalid("only edit ops can be sent")
-            // An op is an entry of one: apply, then bind the names it wrote.
-            var step = applyEdit(trial, edit.name, edit.value)
-            for (id in touchedEntityIds(listOf(edit))) {
-                val index = step.entities.indexOfFirst { it.id == id }
-                if (index >= 0) step = resolveNames(step, index)
-            }
-            // The committed op carries ids in every marked field, like
-            // the document it just changed.
-            committed.add(bindCommittedRefs(op, step))
+            val (op, step) = takeOp(trial, raw, spawned)
+            committed.add(op)
             trial = step
         } catch (e: WorldFormatException) {
             errors.add("op $i: ${reasonOf(e)}")
@@ -101,6 +91,47 @@ fun ingest(state: FoldState, batch: JsonElement): IngestResult {
         state = trial.copy(appliedEdits = state.appliedEdits + committed.size),
         warnings = receiptWarnings(trial),
     )
+}
+
+/**
+ * Take one op: bind and merge, read strictly, apply, then bind the names
+ * it wrote — an op is an entry of one. A `Batch` is taken the same way
+ * inner op by inner op, each against a trial that already holds the
+ * `Batch`'s earlier ops, at every depth; it reaches the trial whole or
+ * not at all. Returns the op as committed and the trial after it.
+ *
+ * @throws [WorldFormatException] at the first step that fails.
+ */
+internal fun takeOp(
+    trial: FoldState,
+    raw: JsonElement,
+    spawned: MutableMap<String, Int>,
+): Pair<JsonElement, FoldState> {
+    val o = raw.obj
+    if (o != null && o.size == 1 && "Batch" in o) {
+        val needsOps = "Batch needs an \"ops\" array"
+        val body = o.getValue("Batch").obj ?: throw WorldFormatException.invalid(needsOps)
+        val inner = body["ops"]?.arr ?: throw WorldFormatException.invalid(needsOps)
+        var step = trial
+        val taken = inner.map { each ->
+            val (op, next) = takeOp(step, each, spawned)
+            step = next
+            op
+        }
+        return JsonObject(mapOf("Batch" to JsonObject(body + ("ops" to JsonArray(taken))))) to step
+    }
+    val op = bindOp(trial, raw, spawned)
+    strictOp(op)
+    val edit = classifyOp(op) as? ClassifiedOp.Edit
+        ?: throw WorldFormatException.invalid("only edit ops can be sent")
+    var step = applyEdit(trial, edit.name, edit.value)
+    for (id in touchedEntityIds(listOf(edit))) {
+        val index = step.entities.indexOfFirst { it.id == id }
+        if (index >= 0) step = resolveNames(step, index)
+    }
+    // The committed op carries ids in every marked field, like the
+    // document it just changed.
+    return bindCommittedRefs(op, step) to step
 }
 
 /**
@@ -155,9 +186,7 @@ private val OP_KIND_LIST: String = EDIT_KEYS.joinToString(", ")
 /**
  * Names to ids, ids for spawns that left theirs out, merged struct
  * patches — on the raw JSON, before it is read. [spawned] gains every
- * named spawn as it binds, so the batch's later ops can address it
- * (a `Batch` binds before it applies, so the trial hasn't seen its
- * own spawns yet).
+ * named spawn as it binds, so the batch's later ops can address it.
  *
  * @throws [WorldFormatException] for an op of no shape, no kind or an
  *   unknown one, a name nothing answers to, or a spawn whose id isn't
@@ -262,11 +291,7 @@ internal fun bindOp(trial: FoldState, op: JsonElement, spawned: MutableMap<Strin
             }
         }
 
-        "Batch" -> {
-            val inner = fields["ops"]?.arr
-                ?: throw WorldFormatException.invalid("Batch needs an \"ops\" array")
-            fields["ops"] = JsonArray(inner.map { bindOp(trial, it, spawned) })
-        }
+        "Batch" -> {}  // taken inner op by inner op ([takeOp]), never bound whole
 
         else -> if (kind !in EDIT_KEYS) {
             throw WorldFormatException.invalid(
@@ -282,8 +307,8 @@ internal fun bindOp(trial: FoldState, op: JsonElement, spawned: MutableMap<Strin
 
 /**
  * Bind the deeper marked refs in a committed op's own JSON — the
- * spawn's entity, the patch, a batch's inner ops — against the state
- * the op just applied to, so the log carries ids in every marked field
+ * spawn's entity, the patch — against the state the op just applied
+ * to, so the log carries ids in every marked field
  * (spec/session.md: committed ops always carry ids), not only the
  * document. The top-level ones bound at intake.
  *
@@ -295,11 +320,6 @@ internal fun bindCommittedRefs(op: JsonElement, state: FoldState): JsonElement {
     val field = when (edit.name) {
         "SpawnEntity" -> "entity"
         "ModifyEntity" -> "patch"
-        "Batch" -> {
-            val inner = body["ops"]?.arr ?: return op
-            val bound = JsonArray(inner.map { bindCommittedRefs(it, state) })
-            return JsonObject(mapOf(edit.name to JsonObject(body + ("ops" to bound))))
-        }
         else -> return op
     }
     val target = body[field] ?: return op
@@ -454,7 +474,8 @@ private fun validateCinematographyTrack(block: JsonElement?) {
 
 /**
  * Refuse keys the format would drop, with a path to each. Explicit
- * nulls are fine (they clear).
+ * nulls are fine (they clear). Takes one op that is not a `Batch`:
+ * [takeOp] reads a `Batch`'s inner ops one by one.
  *
  * @throws [WorldFormatException] naming every unknown key, `; `-joined.
  */
@@ -512,7 +533,6 @@ internal fun strictOp(op: JsonElement) {
                 }
             }
         }
-        "Batch" -> b["ops"]?.arr?.forEach(::strictOp)
     }
     if (unknown.isNotEmpty()) {
         throw WorldFormatException.invalid(

@@ -123,7 +123,7 @@ public item, and changes neither the schema nor any fold.
 (spec/extensions/atmosphere.md, experimental), so strict reads admit the
 name and carry its blocks; nothing in the crate evaluates them.
 
-## Unreleased: a merge patch loses its nulls where the world has nothing to merge into
+## Unreleased: a merge patch loses its nulls where the world has nothing to merge into; a `Batch`'s inner ops are taken in order
 
 `merge_patch` and `authoring::ingest` now follow RFC 7396 at every
 depth (spec/session.md, "Authoring", step 2). An object merged into a
@@ -139,6 +139,29 @@ removes that field, an entity's extension block is still replaced whole,
 and the fold is unchanged: committed ops already carry merged whole
 values. No signature changes; the world schema and the generated schema
 are unchanged.
+
+`authoring::ingest` now takes the inner ops of a `Batch` the way it takes
+the ops of the sent batch (spec/session.md, "Authoring"): each against a
+trial that already holds the `Batch`'s earlier inner ops, at any depth of
+nesting. Before, every inner op was bound and merged against the world
+as it was before the `Batch`, so a patch merged into a stale value and
+the committed op undid an earlier inner op's change (a move, then a
+scale, kept only the scale). Names were bound the same way: a name a
+spawn earlier in the `Batch` gave did bind in a later inner op, but a
+name a rename gave did not, and a name an earlier inner op took away (by
+a rename or a delete) still bound. A deeper reference — a behavior's
+target — now binds once its own inner op has applied. So some batches
+the crate committed before are now refused, as the same ops sent one
+after another always were: one that addresses an entity by the name an
+earlier inner op renamed it from, and one whose inner op gives a
+behavior a target that a later inner op spawns. The reasons a refusal
+gives change too. Before, intake bound every inner op and then read the
+whole `Batch` strictly, so a bind failure anywhere in it was reported
+first, and one reason listed every unknown field in the `Batch`. Now a
+member of the `Batch` body the format lacks is reported before any inner
+op is taken, and the first inner op that fails ends the `Batch`: its
+reason is the one reported. A refusal still refuses the whole batch, and
+the fold is unchanged.
 
 ## 0.6.1: `ext-npc` in strict mode
 

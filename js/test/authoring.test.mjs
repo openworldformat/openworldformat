@@ -209,6 +209,37 @@ test("ingest merges a patch where the world holds nothing to merge into", () => 
   assert.equal(cleared.state.byId.get(1).material, undefined);
 });
 
+test("a refused Batch's edits are not in the trial the ops after it see", () => {
+  // The refused Batch spawned "post": had that spawn stayed in the trial,
+  // the later spawn of the same name would be refused too. Only the trial
+  // is checked here; the name stays in the batch's table of spawned names.
+  const done = ingest(yard(), [
+    { Batch: { ops: [{ SpawnEntity: { entity: { name: "post" } } }, { DeleteEntity: { id: "nobody" } }] } },
+    { SpawnEntity: { entity: { name: "post" } } },
+  ]);
+  assert.equal(done.ok, false);
+  if (done.ok) return;
+  assert.equal(done.errors.length, 1, JSON.stringify(done.errors));
+  assert.match(done.errors[0], /^op 0: .*no entity is named "nobody"/);
+});
+
+test("a name a Batch's earlier op deleted no longer binds in it", () => {
+  const done = ingest(yard(), [{ Batch: { ops: [
+    { DeleteEntity: { id: "crate" } },
+    { ModifyEntity: { id: "crate", patch: { transform: { position: [0, 1, 0] } } } },
+  ] } }]);
+  assert.equal(done.ok, false);
+  if (done.ok) return;
+  assert.match(done.errors[0], /^op 0: no entity is named "crate"/);
+});
+
+test("a Batch without an ops array is refused", () => {
+  const done = ingest(yard(), [{ Batch: {} }]);
+  assert.equal(done.ok, false);
+  if (done.ok) return;
+  assert.deepEqual(done.errors, ['op 0: Batch needs an "ops" array']);
+});
+
 test("every example head is in canonical text", () => {
   for (const name of examples) {
     const text = read(`examples/${name}/manifest.json`);

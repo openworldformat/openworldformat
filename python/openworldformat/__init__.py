@@ -681,8 +681,8 @@ def _touched_ids(edits: list) -> list:
 
 def _bind_committed_refs(state: dict, c: dict) -> None:
     """Bind the deeper marked refs in a committed op's own JSON — the
-    spawn's entity, the patch, a batch's inner ops — against the state
-    the op just applied to, so the log carries ids in every marked field
+    spawn's entity, the patch — against the state the op just applied
+    to, so the log carries ids in every marked field
     (spec/session.md: committed ops always carry ids), not only the
     document. The top-level ones bound at intake."""
     edit, value = c["edit"], c["value"]
@@ -694,12 +694,6 @@ def _bind_committed_refs(state: dict, c: dict) -> None:
         patch = value.get("patch") if isinstance(value, dict) else None
         if isinstance(patch, dict):
             _resolve_names(state, patch)
-    elif edit == "Batch":
-        inner = value.get("ops") if isinstance(value, dict) else None
-        for op in inner or []:
-            classified = classify_op(op)
-            if classified["kind"] == "edit":
-                _bind_committed_refs(state, classified)
 
 
 def _apply_edit(state: dict, edit: str, value: dict) -> None:
@@ -1132,10 +1126,7 @@ def _bind_op(trial: dict, op: dict, spawned: dict) -> None:
                 if isinstance(change, dict):
                     patch[field] = merge_patch(now.get(field), change)
     elif kind == "Batch":
-        inner = body.get("ops") if isinstance(body, dict) else None
-        if isinstance(inner, list):
-            for op_ in inner:
-                _bind_op(trial, op_, spawned)
+        pass  # taken inner op by inner op (_take_op), never bound whole
     elif kind not in EDIT_KEYS:
         raise WorldFormatError(
             f'"{kind}" isn\'t an op kind; the format has: {", ".join(_EDIT_KIND_ORDER)}'
@@ -1279,6 +1270,8 @@ def _strict_op(op: dict) -> None:
     """Refuse keys the format would drop, with a path to each — the
     authoring side of must-ignore: a tolerant fold would silently lose
     an unknown key, so the surface that writes ops refuses it instead.
+    Takes one op that is not a ``Batch``: :func:`_take_op` reads a
+    ``Batch``'s inner ops one by one.
 
     :raises WorldFormatError: naming every key outside the schema
     """
@@ -1342,11 +1335,6 @@ def _strict_op(op: dict) -> None:
                 parts = creation.get("parts") if isinstance(creation, dict) else None
                 for j, part in enumerate(parts if isinstance(parts, list) else []):
                     _validate_about_entity(part, f"/creations/{i}/parts/{j}")
-    elif kind == "Batch":
-        inner = body.get("ops") if isinstance(body, dict) else None
-        if isinstance(inner, list):
-            for op_ in inner:
-                _strict_op(op_)
     if unknown:
         raise WorldFormatError(
             "; ".join(f"{p} is not a field of the format" for p in unknown)
@@ -1387,20 +1375,7 @@ def ingest(state: dict, batch) -> dict:
     for i, raw in enumerate(ops):
         try:
             op = copy.deepcopy(raw)
-            _bind_op(trial, op, spawned)
-            _strict_op(op)
-            c = classify_op(op)
-            if c["kind"] != "edit":
-                raise WorldFormatError("only edit ops can be sent")
-            # An op is an entry of one: apply, then bind the names it wrote.
-            step = _fresh_trial(trial)
-            _apply_edit(step["state"], c["edit"], c["value"])
-            for id_ in _touched_ids([c]):
-                entity = step["state"]["by_id"].get(id_)
-                if entity is not None:
-                    _resolve_names(step["state"], entity)
-            _bind_committed_refs(step["state"], c)
-            _commit_trial(trial, step)
+            _take_op(trial, op, spawned)
             committed.append(op)
         except WorldFormatError as e:
             errors.append(f"op {i}: {e}")
@@ -1414,6 +1389,40 @@ def ingest(state: dict, batch) -> dict:
         "state": trial,
         "warnings": _receipt_warnings(trial),
     }
+
+
+def _take_op(trial: dict, op, spawned: dict) -> None:
+    """Take one op into the trial, in place: bind and merge, read
+    strictly, apply, then bind the names it wrote — an op is an entry of
+    one. A ``Batch`` op is taken the same way inner op by inner op, each
+    against a trial that already holds the ``Batch``'s earlier ops, at
+    every depth; it reaches the trial whole or not at all.
+
+    :raises WorldFormatError: at the first step that fails
+    """
+    if isinstance(op, dict) and len(op) == 1 and "Batch" in op:
+        body = op["Batch"]
+        inner = body.get("ops") if isinstance(body, dict) else None
+        if not isinstance(inner, list):
+            raise WorldFormatError('Batch needs an "ops" array')
+        step = _fresh_trial(trial)
+        for op_ in inner:
+            _take_op(step["state"], op_, spawned)
+        _commit_trial(trial, step)
+        return
+    _bind_op(trial, op, spawned)
+    _strict_op(op)
+    c = classify_op(op)
+    if c["kind"] != "edit":
+        raise WorldFormatError("only edit ops can be sent")
+    step = _fresh_trial(trial)
+    _apply_edit(step["state"], c["edit"], c["value"])
+    for id_ in _touched_ids([c]):
+        entity = step["state"]["by_id"].get(id_)
+        if entity is not None:
+            _resolve_names(step["state"], entity)
+    _bind_committed_refs(step["state"], c)
+    _commit_trial(trial, step)
 
 
 def _receipt_warnings(state: dict) -> list:
