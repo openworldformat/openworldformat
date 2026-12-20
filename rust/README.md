@@ -163,7 +163,7 @@ unchanged until the release.
   groups and members come in order, `declared` and the sizes match their
   members, and every size prints.
 
-## Unreleased: a merge patch loses its nulls where the world has nothing to merge into; a `Batch`'s inner ops are taken in order
+## Unreleased: a merge patch loses its nulls where the world has nothing to merge into; a `Batch`'s inner ops are taken in order; a name binds to the entity that holds it when the op is taken
 
 `merge_patch` and `authoring::ingest` now follow RFC 7396 at every
 depth (spec/session.md, "Authoring", step 2). An object merged into a
