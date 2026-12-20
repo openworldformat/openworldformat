@@ -104,6 +104,7 @@ jobs:
             "schema/extensions/ext-cinematography.schema.json",
             "schema/extensions/ext-h3.schema.json",
             "schema/extensions/ext-atmosphere.schema.json",
+            "schema/extensions/ext-crowd.schema.json",
             ...fs.readdirSync("conformance").filter(f => f.endsWith(".json"))
               .map(f => "conformance/" + f),
             "conformance/outcomes/physics.json",
@@ -112,6 +113,7 @@ jobs:
             "conformance/outcomes/h3.json",
             "conformance/outcomes/behaviors.json",
             "conformance/outcomes/motion.json",
+            "conformance/outcomes/crowd.json",
             "conformance/outcomes/cinematography-motion.json",
             "conformance/outcomes/cinematography-parents.json",
             "conformance/outcomes/cinematography-parents-tracks.json",
@@ -148,4 +150,6 @@ jobs:
           npx -y ajv-cli@5 compile -s schema/extensions/ext-h3.schema.json \
             --spec=draft2020 --strict=false
           npx -y ajv-cli@5 compile -s schema/extensions/ext-atmosphere.schema.json \
+            --spec=draft2020 --strict=false
+          npx -y ajv-cli@5 compile -s schema/extensions/ext-crowd.schema.json \
             --spec=draft2020 --strict=false

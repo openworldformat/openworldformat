@@ -1,0 +1,469 @@
+{
+  "version": 3,
+  "meta": {
+    "name": "conformance-crowd",
+    "description": "Crowds for ext-crowd (spec/extensions/crowd.md): the page's campfire crowd and stall queue; an inward ring on an entity turned, offset and scaled unevenly; an outward ring under a carousel that orbits and spins; a crowd of one; a closed procession whose first segment is vertical; a backward line whose first and third segments are vertical; and a post, a route of one point. A reader without the extension draws each body once, at its entity's origin. Its outcomes pin the members at stated times, with variants as committed ops folded over this world.",
+    "tags": [
+      "conformance"
+    ]
+  },
+  "entities": [
+    {
+      "id": 1,
+      "name": "ground",
+      "transform": {
+        "position": [
+          0,
+          0,
+          0
+        ]
+      },
+      "shape": {
+        "Plane": {
+          "x": 60,
+          "z": 60
+        }
+      },
+      "material": {
+        "color": [
+          0.45,
+          0.5,
+          0.4,
+          1
+        ],
+        "roughness": 0.8
+      }
+    },
+    {
+      "id": 30,
+      "name": "campfire crowd",
+      "transform": {
+        "position": [
+          20,
+          0,
+          5
+        ]
+      },
+      "shape": {
+        "Capsule": {
+          "radius": 0.25,
+          "half_length": 0.6
+        }
+      },
+      "material": {
+        "color": [
+          0.7,
+          0.4,
+          0.3,
+          1
+        ],
+        "roughness": 0.8
+      },
+      "ext-crowd": {
+        "count": 12,
+        "activity": "around the campfire",
+        "area": {
+          "radii": [
+            4,
+            2
+          ]
+        },
+        "facing": "random",
+        "seed": 7
+      }
+    },
+    {
+      "id": 31,
+      "name": "stall queue",
+      "transform": {
+        "position": [
+          -6,
+          0,
+          2
+        ]
+      },
+      "shape": {
+        "Capsule": {
+          "radius": 0.25,
+          "half_length": 0.6
+        }
+      },
+      "material": {
+        "color": [
+          0.3,
+          0.4,
+          0.7,
+          1
+        ],
+        "roughness": 0.8
+      },
+      "ext-crowd": {
+        "count": 10,
+        "activity": "queuing",
+        "route": {
+          "points": [
+            [
+              0,
+              0,
+              0
+            ],
+            [
+              8,
+              0,
+              0
+            ],
+            [
+              8,
+              0,
+              6
+            ]
+          ],
+          "width": 0.6,
+          "speed": 0.5
+        },
+        "seed": 3
+      }
+    },
+    {
+      "id": 32,
+      "name": "inward ring",
+      "transform": {
+        "position": [
+          5,
+          0,
+          -10
+        ],
+        "rotation_degrees": [
+          0,
+          30,
+          0
+        ],
+        "scale": [
+          2,
+          1,
+          0.5
+        ]
+      },
+      "shape": {
+        "Capsule": {
+          "radius": 0.25,
+          "half_length": 0.6
+        }
+      },
+      "material": {
+        "color": [
+          0.5,
+          0.6,
+          0.3,
+          1
+        ],
+        "roughness": 0.8
+      },
+      "ext-crowd": {
+        "count": 8,
+        "activity": "listening",
+        "area": {
+          "radii": [
+            3,
+            3
+          ]
+        },
+        "facing": "inward",
+        "seed": 21
+      }
+    },
+    {
+      "id": 33,
+      "name": "carousel",
+      "transform": {
+        "position": [
+          0,
+          0,
+          -24
+        ]
+      },
+      "shape": {
+        "Cylinder": {
+          "radius": 1,
+          "height": 0.2
+        }
+      },
+      "material": {
+        "color": [
+          0.8,
+          0.7,
+          0.2,
+          1
+        ],
+        "roughness": 0.8
+      },
+      "behaviors": [
+        {
+          "Spin": {
+            "axis": [
+              0,
+              1,
+              0
+            ],
+            "speed": 45
+          }
+        },
+        {
+          "Orbit": {
+            "center_point": [
+              0,
+              0,
+              -20
+            ],
+            "radius": 4,
+            "speed": 36
+          }
+        }
+      ]
+    },
+    {
+      "id": 34,
+      "name": "outward ring",
+      "parent": 33,
+      "transform": {
+        "position": [
+          1,
+          0,
+          0
+        ]
+      },
+      "shape": {
+        "Capsule": {
+          "radius": 0.25,
+          "half_length": 0.6
+        }
+      },
+      "material": {
+        "color": [
+          0.6,
+          0.3,
+          0.6,
+          1
+        ],
+        "roughness": 0.8
+      },
+      "ext-crowd": {
+        "count": 6,
+        "activity": "looking out",
+        "area": {
+          "radii": [
+            2,
+            1
+          ]
+        },
+        "facing": "outward",
+        "seed": 5
+      }
+    },
+    {
+      "id": 35,
+      "name": "lone figure",
+      "transform": {
+        "position": [
+          -15,
+          0,
+          10
+        ]
+      },
+      "shape": {
+        "Capsule": {
+          "radius": 0.25,
+          "half_length": 0.6
+        }
+      },
+      "material": {
+        "color": [
+          0.4,
+          0.4,
+          0.4,
+          1
+        ],
+        "roughness": 0.8
+      },
+      "ext-crowd": {
+        "count": 1,
+        "activity": "waiting",
+        "area": {
+          "radii": [
+            2,
+            2
+          ]
+        },
+        "seed": 0
+      }
+    },
+    {
+      "id": 36,
+      "name": "procession",
+      "transform": {
+        "position": [
+          -20,
+          0,
+          -10
+        ]
+      },
+      "shape": {
+        "Capsule": {
+          "radius": 0.25,
+          "half_length": 0.6
+        }
+      },
+      "material": {
+        "color": [
+          0.8,
+          0.8,
+          0.7,
+          1
+        ],
+        "roughness": 0.8
+      },
+      "ext-crowd": {
+        "count": 7,
+        "activity": "walking in procession",
+        "route": {
+          "points": [
+            [
+              0,
+              0,
+              0
+            ],
+            [
+              0,
+              2,
+              0
+            ],
+            [
+              6,
+              2,
+              0
+            ],
+            [
+              6,
+              2,
+              4
+            ],
+            [
+              0,
+              0,
+              4
+            ]
+          ],
+          "closed": true,
+          "width": 1,
+          "speed": 0.8
+        },
+        "seed": 13
+      }
+    },
+    {
+      "id": 37,
+      "name": "backward line",
+      "transform": {
+        "position": [
+          15,
+          0,
+          -15
+        ]
+      },
+      "shape": {
+        "Capsule": {
+          "radius": 0.25,
+          "half_length": 0.6
+        }
+      },
+      "material": {
+        "color": [
+          0.3,
+          0.6,
+          0.6,
+          1
+        ],
+        "roughness": 0.8
+      },
+      "ext-crowd": {
+        "count": 5,
+        "activity": "backing away",
+        "route": {
+          "points": [
+            [
+              0,
+              0,
+              0
+            ],
+            [
+              0,
+              1.5,
+              0
+            ],
+            [
+              -10,
+              1.5,
+              0
+            ],
+            [
+              -10,
+              3,
+              0
+            ],
+            [
+              -5,
+              3,
+              0
+            ]
+          ],
+          "width": 0.4,
+          "speed": -0.5
+        },
+        "seed": 17
+      }
+    },
+    {
+      "id": 38,
+      "name": "post",
+      "transform": {
+        "position": [
+          -10,
+          0,
+          -25
+        ]
+      },
+      "shape": {
+        "Capsule": {
+          "radius": 0.25,
+          "half_length": 0.6
+        }
+      },
+      "material": {
+        "color": [
+          0.6,
+          0.5,
+          0.4,
+          1
+        ],
+        "roughness": 0.8
+      },
+      "ext-crowd": {
+        "count": 3,
+        "activity": "gathered at the post",
+        "route": {
+          "points": [
+            [
+              1,
+              0,
+              1
+            ]
+          ],
+          "width": 2,
+          "speed": 1
+        },
+        "seed": 19
+      }
+    }
+  ],
+  "next_entity_id": 39
+}

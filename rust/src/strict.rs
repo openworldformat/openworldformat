@@ -32,6 +32,7 @@ pub const REGISTERED_EXTENSIONS: &[&str] = &[
     "ext-npc",
     "ext-about",
     "ext-atmosphere",
+    "ext-crowd",
 ];
 
 /// The keys a manifest's top level may carry (schema v3, post-pruning:

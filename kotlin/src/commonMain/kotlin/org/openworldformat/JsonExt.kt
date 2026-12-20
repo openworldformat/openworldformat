@@ -60,6 +60,7 @@ val REGISTERED_EXTENSIONS: Set<String> = setOf(
     "ext-npc",
     "ext-about",
     "ext-atmosphere",
+    "ext-crowd",
 )
 
 /** A refusal: parse errors say what the document lacks; fold refusals

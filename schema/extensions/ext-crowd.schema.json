@@ -1,0 +1,116 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "ExtCrowd",
+  "description": "The ext-crowd extension, version 0.1 (experimental): a crowd on an entity of its own — a head count, an activity, and an area or a route the members fill. Everything rides under the namespaced 'ext-crowd' key on an entity, whose transform places the crowd and whose body is the figure each member is drawn with; the members are not entities. The core schema leaves room for the key (unknown fields are allowed and must-ignored); this schema pins the extension's own shape. The block holds no entity reference. Rules a JSON Schema cannot hold — a reader's readings of what it cannot read (a count above 4096 clamped, an unlisted facing read as random), and no ext-npc block on the same entity — are the page's. Spec: spec/extensions/crowd.md.",
+  "type": "object",
+  "$defs": {
+    "Point": {
+      "description": "[x, y, z], metres, in the crowd entity's frame.",
+      "type": "array",
+      "items": { "type": "number" },
+      "minItems": 3,
+      "maxItems": 3
+    },
+    "Area": {
+      "description": "The members fill an ellipse on Vogel's sunflower spiral: member i of count at radius fraction rho = sqrt((i + 0.5) / count) and angle theta = i * gamma + 2 pi * u0, gamma = pi (3 - sqrt 5); position [rx * rho * sin theta, 0, rz * rho * cos theta].",
+      "type": "object",
+      "properties": {
+        "radii": {
+          "description": "[rx, rz], metres, each 0 or more: rx multiplies the X component, rz the Z.",
+          "type": "array",
+          "items": { "type": "number", "minimum": 0 },
+          "minItems": 2,
+          "maxItems": 2
+        }
+      },
+      "required": ["radii"],
+      "additionalProperties": false
+    },
+    "Route": {
+      "description": "The members stand or flow along a polyline: L is the sum of the segments' lengths, each sqrt(x^2 + y^2 + z^2) in double precision as the core measures a length; member i's arc length s = L * (i + u0) / count + speed * t, folded into [0, L) (a finite result that rounding leaves outside it taken as 0), offset across the route by (u_{i+1} - 0.5) * width.",
+      "type": "object",
+      "properties": {
+        "points": {
+          "description": "The polyline. With fewer than two points, or a length L of 1e-9 or less or overflowing, every member stands at the first point (or the origin, with none) with yaw 0 and no offset, at every t.",
+          "type": "array",
+          "items": { "$ref": "#/$defs/Point" },
+          "default": []
+        },
+        "closed": {
+          "description": "Whether the route also runs from the last point back to the first.",
+          "type": "boolean",
+          "default": false
+        },
+        "width": {
+          "description": "How far across the route the members spread, metres, 0 or more.",
+          "type": "number",
+          "minimum": 0,
+          "default": 0
+        },
+        "speed": {
+          "description": "Metres a second along the route: 0 stands, negative runs the route backwards and turns every member round.",
+          "type": "number",
+          "default": 0
+        }
+      },
+      "additionalProperties": false
+    },
+    "Crowd": {
+      "description": "The ext-crowd block.",
+      "type": "object",
+      "properties": {
+        "count": {
+          "description": "How many members, 1 to 4096. Required.",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 4096
+        },
+        "activity": {
+          "description": "What the members are doing, plain text in one language.",
+          "type": "string"
+        },
+        "area": { "$ref": "#/$defs/Area" },
+        "route": { "$ref": "#/$defs/Route" },
+        "facing": {
+          "description": "Area only: how members face. random: 360 degrees times the member's own draw; inward: toward the crowd's origin; outward: away from it. A member with no horizontal offset (1e-12 m or less, as the core measures a length) faces as random.",
+          "enum": ["random", "inward", "outward"],
+          "default": "random"
+        },
+        "seed": {
+          "description": "The generator's seed, an integer in 0..=2^53-1: PCG32 as ext-npc pins it, count + 1 draws. Writers MUST write it; absent reads as 0.",
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "default": 0
+        },
+        "follows_ground": {
+          "description": "As ext-npc's, per member.",
+          "type": "boolean",
+          "default": false
+        },
+        "ground_offset": {
+          "description": "As ext-npc's, metres.",
+          "type": "number",
+          "default": 0
+        }
+      },
+      "required": ["count", "seed"],
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "description": "Exactly one of area and route.",
+          "oneOf": [{ "required": ["area"] }, { "required": ["route"] }]
+        },
+        {
+          "description": "A route faces along itself: no facing beside a route.",
+          "if": { "required": ["route"] },
+          "then": { "not": { "required": ["facing"] } }
+        }
+      ]
+    },
+    "EntityBlock": {
+      "description": "What an entity carries under 'ext-crowd'.",
+      "$ref": "#/$defs/Crowd"
+    }
+  }
+}

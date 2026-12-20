@@ -120,6 +120,7 @@ const stateSchema = require.resolve("openworldformat/schema/state.schema.json");
 // openworldformat/schema/extensions/ext-cinematography.schema.json
 // openworldformat/schema/extensions/ext-h3.schema.json
 // openworldformat/schema/extensions/ext-atmosphere.schema.json
+// openworldformat/schema/extensions/ext-crowd.schema.json
 ```
 
 They are byte-identical copies of the repository's
@@ -255,6 +256,55 @@ light, whichever participant the batch changed; and it evaluates every
 world a batch leaves with `environmentAt` at `t = 0` and warns on the
 receipt about each at-rest copy that is untrue or absent. Its cases are
 `conformance/authoring/ext-atmosphere.json`.
+
+## The crowd extension (`openworldformat/crowd`)
+
+The reference evaluator of [`ext-crowd`](../spec/extensions/crowd.md)
+0.1 (experimental): where a reader that claims the extension draws a
+crowd's members at a time `t`, the seconds of folded time since load —
+the same `t` the motion behaviors use. One pure function: no clock, no
+state, no stepping.
+
+```js
+import { crowdAt } from "openworldformat/crowd";
+
+const crowd = crowdAt(manifest, 30, t);  // a manifest or a fold state, an entity or its id
+crowd.draws;                // count + 1 PCG32 outputs: draws[0] gives u₀, draws[i + 1] member i's
+crowd.members[i].position;  // in the crowd entity's frame
+crowd.members[i].yaw;       // degrees about the entity's +Y
+crowdAt(manifest, 30, t, frame).members[i].origin; // world space, from the entity's posed transform
+```
+
+`crowdAt` returns `null` — no crowd, the entity drawn as a plain
+entity — for a block it cannot read, as the page's "Values a reader
+cannot read" says; it never throws on a block. `t` is a number, the
+seconds of folded time. On a route that reads `t`, where a member's arc
+length (before or after the fold) or position does not come out as a
+finite number in double precision, it returns `null`, no crowd at that
+`t` — for example a `t` that is not finite, a `speed × t` that
+overflows, or coordinates and a width too large — so no member is
+returned with a position or a yaw that is not finite. `t` is read only
+on a route of two points or more whose length, measured as the core
+measures a length, is above 1e-9 m and finite; an area, and a route of
+fewer than two points or of no length (a length that overflows
+included), do not read it, and their members stand where they stand at
+every `t`. `frame` is
+the crowd entity's posed world transform at the same `t`, sixteen
+finite numbers in column-major order (a three.js `Matrix4`'s
+`elements`), in an array or a typed array; anything else gives no
+`origin`. The package has no one call
+that returns it: `posedLocal` in `render.js` gives one entity's posed
+local transform, and takes the renderer's record of the entity (a
+three.js object, its behaviors built by `makeBehavior`), not a world.
+The repository's own way to compose it through the posed parents is
+the test helper `js/test/posed-frame.mjs`, which the crowd tests use;
+it is not exported. Without a frame, and on an entity that also carries
+an `ext-npc` block, whose walk this package does not evaluate, `origin`
+is `null`. The package computes where the members stand; its viewer
+still draws the crowd entity's body once.
+`follows_ground` and `ground_offset` are returned for a reader with a
+walkable surface; the positions keep their own height. It is a reader,
+not an authority: nothing here reads the block strictly.
 
 ## Test
 

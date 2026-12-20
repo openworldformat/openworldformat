@@ -30,12 +30,17 @@
       "types": "./dist/atmosphere.d.ts",
       "default": "./src/atmosphere.js"
     },
+    "./crowd": {
+      "types": "./dist/crowd.d.ts",
+      "default": "./src/crowd.js"
+    },
     "./schema/world.schema.json": "./schema/world.schema.json",
     "./schema/state.schema.json": "./schema/state.schema.json",
     "./schema/extensions/ext-physics.schema.json": "./schema/extensions/ext-physics.schema.json",
     "./schema/extensions/ext-cinematography.schema.json": "./schema/extensions/ext-cinematography.schema.json",
     "./schema/extensions/ext-h3.schema.json": "./schema/extensions/ext-h3.schema.json",
-    "./schema/extensions/ext-atmosphere.schema.json": "./schema/extensions/ext-atmosphere.schema.json"
+    "./schema/extensions/ext-atmosphere.schema.json": "./schema/extensions/ext-atmosphere.schema.json",
+    "./schema/extensions/ext-crowd.schema.json": "./schema/extensions/ext-crowd.schema.json"
   },
   "files": [
     "README.md",

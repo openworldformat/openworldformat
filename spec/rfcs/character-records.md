@@ -1,7 +1,10 @@
 # RFC: Character records — role, traits, relationships, a day schedule, and crowds
 
-**Status:** proposed (2026-12-11), its decisions taken on 2026-12-11.
-This note states the problem, the alternatives and the cost, per
+**Status:** proposed (2026-12-11), its decisions taken on 2026-12-11;
+the crowd entered the registry as the extension `ext-crowd`, version
+0.1, now experimental, whose normative text is
+[`spec/extensions/crowd.md`](../extensions/crowd.md). This note states
+the problem, the alternatives and the cost, per
 [CONTRIBUTING](../../CONTRIBUTING.md). The maintainer decided the 23
 points and the two follow-ups (1b and 12b) under "The decisions" on
 2026-12-11, each as recommended. The schedule's decisions are taken
@@ -9,8 +12,13 @@ with the rest and enter with `ext-cast` version 0.2 (decision 1b).
 Every choice is numbered, with its options and why; the alternatives
 and their costs stay below as the record. Statements that follow from
 the format or from a decision are kept apart, under "What follows".
-Nothing is normative yet: the schema, the references, the spec pages
-and the registry are unchanged until the landing condition below is
+For `ext-crowd`, both stages of the landing condition below are done:
+the extension entered the registry as proposed, version 0.1, with its
+page and its schema, and is experimental with the JS reference
+evaluator and the `crowd_member` cases; the five references admit the
+name and carry the block. Nothing of
+`ext-cast` is normative yet: its schema, the references, its page and
+its registry entry are unchanged until its landing condition below is
 met, and the status stays "proposed" until then.
 
 In short: two extensions, proposed together. **`ext-cast`** rides on an

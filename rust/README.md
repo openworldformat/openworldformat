@@ -122,6 +122,7 @@ public item, and changes neither the schema nor any fold.
 `strict::REGISTERED_EXTENSIONS` also lists `ext-atmosphere`
 (spec/extensions/atmosphere.md, experimental), so strict reads admit the
 name and carry its blocks; nothing in the crate evaluates them.
+It lists `ext-crowd` (spec/extensions/crowd.md, experimental) the same way.
 
 ## Unreleased: a merge patch loses its nulls where the world has nothing to merge into; a `Batch`'s inner ops are taken in order
 

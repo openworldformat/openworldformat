@@ -183,19 +183,23 @@ those shapes rather than more shapes, so the prism is not a one-off.
 - The state document is now pinned with its own
   [`schema/state.schema.json`](../schema/state.schema.json); it joins
   `world.schema.json` in the generated core.
-- The **extension registry** holds four experimental extensions,
+- The **extension registry** holds five experimental extensions,
   [`ext-physics`](extensions/physics.md),
   [`ext-cinematography`](extensions/cinematography.md),
   [`ext-about`](extensions/about.md), which carries a plain-text
   description on an entity and on a creation definition and the world's
   setting on `meta`
   ([`rfcs/descriptions-and-setting.md`](rfcs/descriptions-and-setting.md),
-  its decisions taken on 2026-12-04), and
+  its decisions taken on 2026-12-04),
   [`ext-atmosphere`](extensions/atmosphere.md), which holds the sky, an
   hour that can move, a sun on a directional light that follows it, and
   values by hour ([`rfcs/environment-state.md`](rfcs/environment-state.md),
-  the decisions of its version 0.1 taken on 2026-12-05); and six
-  proposed ones:
+  the decisions of its version 0.1 taken on 2026-12-05), and
+  [`ext-crowd`](extensions/crowd.md), which stands for many people on an
+  entity of its own — a head count, an activity, and an area or a route
+  the members fill
+  ([`rfcs/character-records.md`](rfcs/character-records.md), its
+  decisions taken on 2026-12-11); and six proposed ones:
   [`ext-strict-determinism`](extensions/strict-determinism.md),
   [`ext-visibility`](extensions/visibility.md),
   [`ext-provenance`](extensions/provenance.md),

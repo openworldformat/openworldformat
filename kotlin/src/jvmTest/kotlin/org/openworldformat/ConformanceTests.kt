@@ -17,6 +17,7 @@ class ConformanceTests {
         "atmosphere-day" to 2,
         "atmosphere-keys" to 2,
         "behaviors" to 18,
+        "crowd" to 10,
         "extension-keys" to 3,
         "h3" to 6,
         "hierarchy_rotations" to 9,

@@ -1256,6 +1256,79 @@ Evaluation outside the clip.
 "loop"  // Repeat the clip with Euclidean time wrapping.
 ```
 
+### ext-crowd
+
+The ext-crowd extension, version 0.1 (experimental): a crowd on an entity of its own — a head count, an activity, and an area or a route the members fill.
+
+From [`ext-crowd.schema.json`](../schema/extensions/ext-crowd.schema.json).
+
+#### EntityBlock (ext-crowd)
+
+What an entity carries under 'ext-crowd'.
+
+```jsonc
+Crowd
+```
+
+Refers to [Crowd](#crowd-ext-crowd).
+
+#### Crowd (ext-crowd)
+
+The ext-crowd block.
+
+```jsonc
+{  // no other members
+  "count": integer,  // required; 1 to 4096; How many members, 1 to 4096.
+  "activity": string,  // What the members are doing, plain text in one language.
+  "area": Area,
+  "route": Route,
+  "facing": string,  // default "random"; one of "random", "inward", "outward"; Area only: how members face.
+  "seed": integer,  // required; default 0; 0 to 9007199254740991; The generator's seed, an integer in 0..=2^53-1: PCG32 as ext-npc pins it, count + 1 draws.
+  "follows_ground": boolean,  // default false; As ext-npc's, per member.
+  "ground_offset": number  // default 0; As ext-npc's, metres.
+}
+```
+
+Rules among its members:
+
+- Exactly one of area and route.
+- A route faces along itself: no facing beside a route.
+
+Refers to [Area](#area-ext-crowd), [Route](#route-ext-crowd).
+
+#### Area (ext-crowd)
+
+The members fill an ellipse on Vogel's sunflower spiral: member i of count at radius fraction rho = sqrt((i + 0.5) / count) and angle theta = i * gamma + 2 pi * u0, gamma = pi (3 - sqrt 5); position [rx * rho * sin theta, 0, rz * rho * cos theta].
+
+```jsonc
+{  // no other members
+  "radii": [number, number]  // required; each ≥ 0; [rx, rz], metres, each 0 or more: rx multiplies the X component, rz the Z.
+}
+```
+
+#### Route (ext-crowd)
+
+The members stand or flow along a polyline: L is the sum of the segments' lengths, each sqrt(x^2 + y^2 + z^2) in double precision as the core measures a length; member i's arc length s = L * (i + u0) / count + speed * t, folded into [0, L) (a finite result that rounding leaves outside it taken as 0), offset across the route by (u_{i+1} - 0.5) * width.
+
+```jsonc
+{  // no other members
+  "points": [Point],  // default []; The polyline.
+  "closed": boolean,  // default false; Whether the route also runs from the last point back to the first.
+  "width": number,  // default 0; ≥ 0; How far across the route the members spread, metres, 0 or more.
+  "speed": number  // default 0; Metres a second along the route: 0 stands, negative runs the route backwards and turns every member round.
+}
+```
+
+Refers to [Point](#point-ext-crowd).
+
+#### Point (ext-crowd)
+
+[x, y, z], metres, in the crowd entity's frame.
+
+```jsonc
+[number, number, number]
+```
+
 ### ext-h3
 
 The ext-h3 extension, version 0.1 (proposed): where an entity sits on a globe, as an H3 cell and an integer-only transform in that cell's frame, beside the core transform a reader without the extension draws.

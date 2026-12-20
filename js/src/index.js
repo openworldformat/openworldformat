@@ -58,6 +58,7 @@ export const REGISTERED_EXTENSIONS = [
   "ext-npc",
   "ext-about",
   "ext-atmosphere",
+  "ext-crowd",
 ];
 
 // ---------------------------------------------------------------------------

@@ -17,11 +17,11 @@ func manifestText(_ mutate: (inout [String: JSONValue]) -> Void = { _ in }) thro
 }
 
 final class StrictTests: XCTestCase {
-    func testTheRegistryMirrorListsTheTenRegisteredExtensions() {
+    func testTheRegistryMirrorListsTheElevenRegisteredExtensions() {
         XCTAssertEqual(REGISTERED_EXTENSIONS, [
             "ext-physics", "ext-strict-determinism", "ext-visibility",
             "ext-cinematography", "ext-provenance", "ext-h3", "ext-game", "ext-npc",
-            "ext-about", "ext-atmosphere",
+            "ext-about", "ext-atmosphere", "ext-crowd",
         ] as Set)
         XCTAssertEqual(
             EXT_PROVENANCE_FIELDS,
