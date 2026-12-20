@@ -22,17 +22,28 @@ the LocalGPT web viewer, which rendered the suite in production before
 this repository existed; when this copy becomes upstream, the LocalGPT
 apps consume it from here instead of keeping a second copy.
 
-## Unreleased: a directional light of 0 lux adds no light; a `Batch`'s inner ops are taken in order; a name binds to the entity that holds it when the op is taken
+## Unreleased: a directional light of 0 lux adds no light; a light with no `intensity` is drawn at 1 000 and one below 0 as 0; a `Batch`'s inner ops are taken in order; a name binds to the entity that holds it when the op is taken
 
 The renderer draws a directional light at its lux over `DIRECTIONAL_LUX`
 (10 000 lux is three.js intensity 1) all the way down. Before, it never
 drew one below 100 lux, so a light written at 0 lux (a sun below the
-horizon) still lit the scene faintly. A light with no `intensity` is
-drawn as it was before this change. Point and spot lights are unchanged.
-A negative or non-finite `intensity`, which the spec does not speak of,
+horizon) still lit the scene faintly. Point and spot lights are
+unchanged. A non-finite `intensity`, which the spec does not speak of,
 now passes through as it does for a point or a spot light. `createLight` is
 exported from `openworldformat/render` so the calibration can be tested
 without a GL context. The package version is unchanged until a release.
+
+A light with no `intensity` is drawn at 1 000 in its unit, the schema's
+default, as spec/world.md "Conventions" now states: 1 000 lux for a
+directional light (three.js intensity 0.1), 1 000 lumens for a point or
+a spot light, converted to candela as any other value is. The renderer
+reads an `intensity` of `null` the same way. Before, it drew 10 000 lux
+for a directional light and 800 lumens for a point or a spot light. An
+`intensity` below 0 is drawn as 0, no light, for all three kinds;
+before, it was handed to three.js as written. The definition keeps the
+value as written, and a `light_intensity` modulation multiplies the
+drawn value, so it keeps a light below 0 dark. An `intensity` that is
+not a number (a string) is passed on as before.
 
 `ingest` now takes a `Batch`'s inner ops one at a time, at every depth,
 each against a trial that already holds the `Batch`'s earlier inner ops,
