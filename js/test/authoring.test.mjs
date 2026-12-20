@@ -212,7 +212,9 @@ test("ingest merges a patch where the world holds nothing to merge into", () => 
 test("a refused Batch's edits are not in the trial the ops after it see", () => {
   // The refused Batch spawned "post": had that spawn stayed in the trial,
   // the later spawn of the same name would be refused too. Only the trial
-  // is checked here; the name stays in the batch's table of spawned names.
+  // is checked here. The name stays in the batch's table of spawned names,
+  // which binds nothing: the authoring case "a name a refused Batch spawned
+  // does not bind in the batch's later ops" pins that.
   const done = ingest(yard(), [
     { Batch: { ops: [{ SpawnEntity: { entity: { name: "post" } } }, { DeleteEntity: { id: "nobody" } }] } },
     { SpawnEntity: { entity: { name: "post" } } },

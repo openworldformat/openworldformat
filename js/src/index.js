@@ -1707,7 +1707,9 @@ function bindOp(trial, op, spawned) {
   /** @param {any} ref @returns {any} */
   const resolve = (ref) => {
     if (typeof ref !== "string") return ref;
-    const id = spawned[ref] ?? trial.nameToId.get(ref);
+    // The name it names now: the trial already holds the batch's earlier
+    // ops, its spawns, renames and deletes too.
+    const id = trial.nameToId.get(ref);
     if (id === undefined) throw new Error(`no entity is named "${ref}"`);
     return id;
   };

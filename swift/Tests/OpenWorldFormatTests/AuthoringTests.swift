@@ -91,7 +91,9 @@ final class AuthoringTests: XCTestCase {
     func testARefusedBatchsEditsAreNotInTheTrialTheOpsAfterItSee() throws {
         // The refused Batch spawned "post": had that spawn stayed in the
         // trial, the later spawn of the same name would be refused too. Only
-        // the trial is checked here; the name stays in the table of spawned names.
+        // the trial is checked here. The name stays in the table of spawned
+        // names, which binds nothing: the authoring case "a name a refused
+        // Batch spawned does not bind in the batch's later ops" pins that.
         let batch = try JSONValue(parsing: #"""
             [{"Batch": {"ops": [
                {"SpawnEntity": {"entity": {"name": "post"}}},

@@ -1058,9 +1058,9 @@ def _bind_op(trial: dict, op: dict, spawned: dict) -> None:
     def resolve(ref):
         if not isinstance(ref, str):
             return ref
-        id_ = spawned.get(ref)
-        if id_ is None:
-            id_ = trial["name_to_id"].get(ref)
+        # The name it names now: the trial already holds the batch's
+        # earlier ops, its spawns, renames and deletes too.
+        id_ = trial["name_to_id"].get(ref)
         if id_ is None:
             raise WorldFormatError(f'no entity is named "{ref}"')
         return id_

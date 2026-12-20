@@ -212,7 +212,9 @@ func bindOp(_ trial: FoldState, _ op: inout JSONValue, _ spawned: inout [String:
     /// A name becomes the id it names now; ids pass through.
     func resolve(_ reference: JSONValue) throws -> JSONValue {
         guard case let .string(name) = reference else { return reference }
-        let id = spawned[name] ?? trial.entities.first(where: { $0.name == name })?.id
+        // The name it names now: the trial already holds the batch's
+        // earlier ops, its spawns, renames and deletes too.
+        let id = trial.entities.first(where: { $0.name == name })?.id
         guard let id else {
             throw OpenWorldFormatError.invalid("no entity is named \"\(name)\"")
         }

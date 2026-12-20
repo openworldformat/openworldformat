@@ -211,7 +211,9 @@ class IngestTest(unittest.TestCase):
     def test_a_refused_batchs_edits_are_not_in_the_trial_the_ops_after_it_see(self):
         # The refused Batch spawned "post": had that spawn stayed in the
         # trial, the later spawn of the same name would be refused too. Only
-        # the trial is checked here; the name stays in the table of spawned names.
+        # the trial is checked here. The name stays in the table of spawned
+        # names, which binds nothing: the authoring case "a name a refused
+        # Batch spawned does not bind in the batch's later ops" pins that.
         done = ingest(yard(), [
             {"Batch": {"ops": [{"SpawnEntity": {"entity": {"name": "post"}}},
                                {"DeleteEntity": {"id": "nobody"}}]}},
