@@ -322,8 +322,9 @@ one: it neither refuses it, nor counts it under the cross-field rules,
 nor warns about it.
 
 **Two assumptions about lights.** How a light's `direction` relates to
-its entity's rotation, and what a directional light of intensity 0
-draws, are core questions no page settles. A claiming reader depends on
+its entity's rotation is a core question no page settles; what a
+directional light of intensity 0 draws, the world page settles
+("Conventions"). A claiming reader depends on
 neither; only what a reader without the extension draws from the copies
 does, and this page assumes:
 
@@ -334,11 +335,12 @@ does, and this page assumes:
   or mesh, and under every rule that keeps `direction` as the beam that
   light draws the same beam at rest in every reader;
 - a directional light of intensity 0 draws no light, so the copy of a
-  sun below the horizon lights nothing. No page states this today, and
-  the reference renderer in this repository does not keep it: it floors
-  a directional light's intensity at 0.01 of its 10 000-lux unit, so
-  there the copy of a sun below the horizon, `intensity` 0, draws at
-  100 lux travelling upward, until the lights question is settled.
+  sun below the horizon lights nothing. This follows from the world
+  page ("Conventions"): a directional light's intensity is lux, and 0 is
+  0. The reference renderer in this repository keeps it: it draws a
+  directional light at its lux over its 10 000-lux unit with no floor,
+  so there the copy of a sun below the horizon, `intensity` 0, adds no
+  light.
 
 ## The at-rest copies
 

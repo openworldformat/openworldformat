@@ -22,6 +22,11 @@ Every renderer follows these, so two renderers draw the same geometry and lighti
   translucent colour with no mode beside the four modes.
 - Directional light intensity is **lux**; point and spot lights are
   **lumens**; spot angles are **radians**. (Renderers SHOULD convert spot light lumens to candela using the cone angle at draw time).
+- A light that leaves out `intensity` has **1 000**, the schema's
+  default: 1 000 lux for a directional light, 1 000 lumens for a point
+  or a spot light. A reader draws an `intensity` below 0 as 0, no
+  light; intake still accepts such a value, and the document keeps it
+  as written.
 - Asset paths are relative to the package's `assets/` folder: `brick.png`,
   never `assets/brick.png` (proposed: [the package](package.md), "Assets").
 
