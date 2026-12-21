@@ -57,6 +57,17 @@ export const AMBIENT_SCALE = 0.0012;
 export const DIRECTIONAL_LUX = 10000;
 const LIGHT_EXPOSURE = 1 / DIRECTIONAL_LUX;
 
+/// A light's `intensity` in its own unit (lux for a directional light,
+/// lumens for a point or a spot light), before any conversion: absent or
+/// `null` is 1 000, the schema's default, and a number below 0 is drawn as
+/// 0, no light (spec/world.md "Conventions"). A value that is not a finite
+/// number is passed on as it is; the spec does not speak of it.
+/** @param {any} def @returns {number} */
+function lightIntensity(def) {
+  const v = def.intensity ?? 1000;
+  return Number.isFinite(v) && v < 0 ? 0 : v;
+}
+
 /** @type {{position: Vec3, look_at: Vec3, fov_degrees: number}} */
 const DEFAULT_CAMERA = { position: [5, 5, 5], look_at: [0, 0, 0], fov_degrees: 45 };
 const DEFAULT_MATERIAL = { color: [0.8, 0.8, 0.8, 1.0], metallic: 0.0, roughness: 0.5, emissive: [0, 0, 0, 0] };
@@ -409,7 +420,7 @@ export function createLight(def, position) {
   let light;
   let direction = null;
   if (type === 'directional') {
-    light = new THREE.DirectionalLight(color, (def.intensity ?? 10000) / DIRECTIONAL_LUX);
+    light = new THREE.DirectionalLight(color, lightIntensity(def) / DIRECTIONAL_LUX);
     if (def.shadows !== false) {
       light.castShadow = true;
       light.shadow.mapSize.set(2048, 2048);
@@ -420,7 +431,7 @@ export function createLight(def, position) {
     }
     direction = def.direction || [0, -1, -0.5];
   } else if (type === 'point') {
-    light = new THREE.PointLight(color, ((def.intensity ?? 800) / (4 * Math.PI)) * LIGHT_EXPOSURE, range, 2);
+    light = new THREE.PointLight(color, (lightIntensity(def) / (4 * Math.PI)) * LIGHT_EXPOSURE, range, 2);
     light.castShadow = def.shadows !== false;
   } else {
     const outer = def.outer_angle ?? 0.5;
@@ -432,7 +443,7 @@ export function createLight(def, position) {
     // SpotLight below. A degenerate cone clamps to a small positive
     // solid angle rather than dividing by zero.
     const solidAngle = Math.max(2 * Math.PI * (1 - Math.cos(outer / 2)), 1e-6);
-    light = new THREE.SpotLight(color, ((def.intensity ?? 800) / solidAngle) * LIGHT_EXPOSURE, range, outer, penumbra, 2);
+    light = new THREE.SpotLight(color, (lightIntensity(def) / solidAngle) * LIGHT_EXPOSURE, range, outer, penumbra, 2);
     light.castShadow = def.shadows !== false;
     direction = def.direction || [0, -1, 0];
   }
