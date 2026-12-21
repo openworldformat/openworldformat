@@ -20,7 +20,7 @@ When a save game (the base world plus a player's log) is circulated, it is not m
 
 Additionally, `meta.prompt` (or its equivalent in `ext-provenance`) carries whatever the author typed to generate the world. This field is preserved into every distributed copy and may inadvertently leak personal text or sensitive generation inputs.
 
-The same holds for the free text of [`ext-about`](extensions/about.md): an entity's or a creation's `description`, and the world's setting on `meta`, can carry personal details — a real person's name, a home address as a `region` — and travel with every copy of the package, in the log as well as in `manifest.json`. Tools that publish a package SHOULD warn that its descriptions and setting travel with it.
+The same holds for the free text of [`ext-about`](extensions/about.md): an entity's or a creation's `description`, and the world's setting on `meta`, can carry personal details — a real person's name, a home address as a `region` — and travel with every copy of the package, in the log as well as in `manifest.json`. Tools that publish a package SHOULD warn that its descriptions and setting travel with it. The warning reaches the text of an [`ext-cast`](extensions/cast.md) block too — its role, traits, and a relationship's kind and note (that page, "The text").
 
 ## 3. Authenticity and Identity
 
