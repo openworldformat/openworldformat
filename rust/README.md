@@ -50,6 +50,57 @@ JSON or the typed manifest; `openworldformat::contents` lists a world's
 entities by group, count and size, for a tool that shows what is in a
 world; the `schema` feature generates `world.schema.json`.
 
+## Unreleased: `ext-cast`'s implementing authority, experimental
+
+`authoring::ingest` now implements `ext-cast` (spec/extensions/cast.md,
+"Intake"), which moves to experimental with the same check in the JS,
+Python, Swift and Kotlin references. It adds no type and no public item,
+and changes neither the schema nor any fold; nothing a renderer draws
+changes. The new module is `ext_cast`, private, as `ext_about` is.
+
+- **Refused**: an op that leaves an `ext-cast` block — on a
+  `SpawnEntity`'s entity, a `ModifyEntity`'s patch, a `ModifyWorld`
+  creation's part, or an override patch in any of their `instance_of` —
+  holding a key the page does not name (`schedule` among them), a `to`
+  or a `kind` missing or `null`, a value of the wrong type (a `null`
+  `role` or `note` included), a `prominence` other than `lead`,
+  `supporting` or `background`, or a block that is not an object. Each
+  refusal names its pointer, relative to the entity or patch the op
+  carries (`/ext-cast/rol: unknown ext-cast field`,
+  `/ext-cast/relationships/0/to: to is required`). Where one op holds
+  faults in several places, the one named is the one every reference
+  names: an entity's or a patch's `ext-about` (with its override
+  patches) before its `ext-cast`, and a `ModifyWorld` patch place by
+  place — `meta`, then each creation's definition and each of its parts
+  in turn, a part's `ext-about` before its `ext-cast`. Before, the block
+  was carried as sent, whatever it held.
+- **Refused**: any `to` inside a creation's part or an override patch
+  (`no to inside a creation's part or an override patch`), an id as
+  well as a name: a part's ids are the creation's own. Before, it was
+  carried as written, a name included.
+- **Refused**: a relationship whose `to`, once bound, is the entity's
+  own id — by id, by its own name in a spawn, by the name the same patch
+  or an earlier op of the batch gave it (`a relationship to the entity
+  itself`). Before, it committed, bound to the entity's own id.
+- **Warned**: a batch whose `DeleteEntity` (with the descendants it
+  takes) removes an entity that a remaining entity's relationship names
+  commits, and its warnings say `Entity '<holder>' has an ext-cast
+  relationship to entity <id>, which this batch deleted`, on that batch
+  only: the warning compares the world before the batch with the world
+  it leaves, so a later batch does not repeat it. Before, nothing was
+  said. No length limit is set on the text.
+- **Kept**: a `null` block clears it and a patch replaces it whole; a
+  world that already holds a block the check would refuse still loads,
+  and an edit that does not carry the block leaves it; a `to` by name
+  still binds at intake and a name no entity holds is still refused; a
+  merge still rewrites a `to`; a block on `meta`, on a creation
+  definition or on the environment is carried unread, as before.
+- **Tests**: `tests/cast_authority.rs` and the module's unit tests;
+  `conformance/authoring/cases.json` gains the extension's authoring
+  cases, `conformance/extension-keys.json` gives a creation's part and an
+  entity a block, and `conformance/merge/cases/ext-cast-refs.json`
+  rewrites a `to` through a colliding id.
+
 ## 0.7.0: `meta` and creation definitions keep their extension keys; `ext-about`; `contents`; four authoring fixes; an unaimed camera turns with its parents
 
 A minor release (2026-12-21), breaking for a consumer that builds

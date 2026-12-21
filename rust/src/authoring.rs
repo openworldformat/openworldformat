@@ -111,6 +111,7 @@ pub fn ingest(doc: &WorldDoc, batch: &Value) -> Result<Ingested, Refused> {
         // refused above — at bind, at the strict read, or at apply.
         warnings.push(issue.message);
     }
+    warnings.extend(crate::ext_cast::warnings(doc, &state.trial));
     Ok(Ingested {
         ops: committed,
         spawned: state.spawned,
@@ -207,6 +208,7 @@ impl State {
         self.trial
             .bind_committed_refs(&mut op)
             .map_err(|e| format!("doesn't bind: {e}"))?;
+        crate::ext_cast::validate_self(&op)?;
         Ok(op)
     }
 
@@ -359,8 +361,13 @@ impl State {
 
 /// The extension blocks a strict authority checks inside one op that is
 /// not a `Batch` (`take` reads a `Batch`'s inner ops one by one): an
-/// `ext-cinematography` track and an `ext-about` block. Pointers are
-/// relative to the entity or patch the op carries.
+/// `ext-cinematography` track, an `ext-about` block and an `ext-cast`
+/// block. Pointers are relative to the entity or patch the op carries.
+/// The first fault refuses, in the order every reference reads: on an
+/// entity or a patch, `ext-about` (with its override patches) before
+/// `ext-cast`; on a world patch, place by place — `meta`, then each
+/// creation's definition and each of its parts, a part's `ext-about`
+/// before its `ext-cast`.
 fn validate_blocks(raw: &Value) -> Result<(), String> {
     let Some((kind, body)) = raw.as_object().and_then(|object| object.iter().next()) else {
         return Ok(());
@@ -368,13 +375,18 @@ fn validate_blocks(raw: &Value) -> Result<(), String> {
     match kind.as_str() {
         "SpawnEntity" => {
             validate_entity_track(body.get("entity"))?;
-            crate::ext_about::validate_entity(body.get("entity"))
+            crate::ext_about::validate_entity(body.get("entity"))?;
+            crate::ext_cast::validate_entity(body.get("entity"))
         }
         "ModifyEntity" => {
             validate_entity_track(body.get("patch"))?;
-            crate::ext_about::validate_entity(body.get("patch"))
+            crate::ext_about::validate_entity(body.get("patch"))?;
+            crate::ext_cast::validate_entity(body.get("patch"))
         }
-        "ModifyWorld" => crate::ext_about::validate_world_patch(body.get("patch")),
+        "ModifyWorld" => crate::ext_about::validate_world_patch(
+            body.get("patch"),
+            crate::ext_cast::validate_part,
+        ),
         _ => Ok(()),
     }
 }
