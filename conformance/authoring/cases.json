@@ -905,6 +905,800 @@
       }
     },
     {
+      "name": "ext-cast: a relationship's to written by name in a spawn commits as the id",
+      "batch": [
+        {"SpawnEntity": {"entity": {"name": "keeper", "ext-cast": {"role": "yard keeper", "relationships": [{"to": "crate", "kind": "looks after"}]}}}}
+      ],
+      "expect": {
+        "result": "committed",
+        "spawned": {"keeper": 6},
+        "ops": [{"op": 0, "path": "/SpawnEntity/entity/ext-cast/relationships/0/to", "equals": 2}],
+        "world": [
+          {"entity": "keeper", "path": "/ext-cast/relationships/0/to", "equals": 2},
+          {"entity": "keeper", "path": "/ext-cast/relationships/0/kind", "equals": "looks after"}
+        ]
+      }
+    },
+    {
+      "name": "ext-cast: every relationship's to in a ModifyEntity patch commits as the id",
+      "batch": [
+        {"ModifyEntity": {"id": "lamp", "patch": {"ext-cast": {"relationships": [{"to": "crate", "kind": "stands beside"}, {"to": "sun", "kind": "lit by", "note": "by day"}]}}}}
+      ],
+      "expect": {
+        "result": "committed",
+        "ops": [
+          {"op": 0, "path": "/ModifyEntity/patch/ext-cast/relationships/0/to", "equals": 2},
+          {"op": 0, "path": "/ModifyEntity/patch/ext-cast/relationships/1/to", "equals": 3}
+        ],
+        "world": [
+          {"entity": "lamp", "path": "/ext-cast/relationships/0/to", "equals": 2},
+          {"entity": "lamp", "path": "/ext-cast/relationships/1/to", "equals": 3}
+        ]
+      }
+    },
+    {
+      "name": "ext-cast: a to by a name no entity holds refuses the batch naming it",
+      "batch": [
+        {"SpawnEntity": {"entity": {"name": "keeper", "ext-cast": {"relationships": [{"to": "nobody", "kind": "looks after"}]}}}}
+      ],
+      "expect": {"result": "refused", "errors_contain": ["nobody"], "world": [{"entity": "keeper", "absent": true}]}
+    },
+    {
+      "name": "ext-cast: a to by a name no entity holds, in a patch, refuses the batch naming it",
+      "batch": [
+        {"ModifyEntity": {"id": "lamp", "patch": {"ext-cast": {"relationships": [{"to": "crate", "kind": "stands beside"}, {"to": "nobody", "kind": "lit by"}]}}}}
+      ],
+      "expect": {"result": "refused", "errors_contain": ["nobody"], "world": [{"entity": "lamp", "path": "/shape/Cylinder/radius", "equals": 0.1}]}
+    },
+    {
+      "name": "ext-cast: a block is spawned on an entity and replaced whole by a ModifyEntity",
+      "batch": [
+        {"SpawnEntity": {"entity": {"name": "keeper", "ext-cast": {"role": "yard keeper", "prominence": "supporting", "traits": ["few words", "stubborn"], "relationships": [{"to": "crate", "kind": "looks after", "note": "since the spring"}]}}}},
+        {"ModifyEntity": {"id": "keeper", "patch": {"ext-cast": {"role": "lamplighter", "relationships": [{"to": "lamp", "kind": "lights"}]}}}}
+      ],
+      "expect": {
+        "result": "committed",
+        "spawned": {"keeper": 6},
+        "ops": [
+          {"op": 0, "path": "/SpawnEntity/entity/ext-cast/prominence", "equals": "supporting"},
+          {"op": 1, "path": "/ModifyEntity/patch/ext-cast", "equals": {"role": "lamplighter", "relationships": [{"to": 4, "kind": "lights"}]}}
+        ],
+        "world": [{"entity": "keeper", "path": "/ext-cast", "equals": {"role": "lamplighter", "relationships": [{"to": 4, "kind": "lights"}]}}]
+      }
+    },
+    {
+      "name": "ext-cast: a block on an entity is cleared by a ModifyEntity setting it to null",
+      "batch": [
+        {"ModifyEntity": {"id": "crate", "patch": {"ext-cast": {"role": "the apple crate", "prominence": "background"}}}},
+        {"ModifyEntity": {"id": "crate", "patch": {"ext-cast": null}}}
+      ],
+      "expect": {
+        "result": "committed",
+        "ops": [{"op": 1, "path": "/ModifyEntity/patch", "equals": {"ext-cast": null}}],
+        "world": [{"entity": "crate", "path": "/material/roughness", "equals": 0.8}]
+      }
+    },
+    {
+      "name": "ext-cast: a ModifyEntity sending an empty block replaces the entity's block whole",
+      "batch": [
+        {"ModifyEntity": {"id": "crate", "patch": {"ext-cast": {"role": "the apple crate", "traits": ["heavy"]}}}},
+        {"ModifyEntity": {"id": "crate", "patch": {"ext-cast": {}}}}
+      ],
+      "expect": {"result": "committed", "world": [{"entity": "crate", "path": "/ext-cast", "equals": {}}]}
+    },
+    {
+      "name": "ext-cast: what the schema admits is admitted: an empty role, an empty kind, a trait written twice, two relationships to one entity",
+      "batch": [
+        {"ModifyEntity": {"id": "lamp", "patch": {"ext-cast": {"role": "", "traits": ["tall", "tall"], "relationships": [{"to": 2, "kind": ""}, {"to": "crate", "kind": "stands beside"}]}}}}
+      ],
+      "expect": {
+        "result": "committed",
+        "world": [{"entity": "lamp", "path": "/ext-cast", "equals": {"role": "", "traits": ["tall", "tall"], "relationships": [{"to": 2, "kind": ""}, {"to": 2, "kind": "stands beside"}]}}]
+      }
+    },
+    {
+      "name": "ext-cast: a block beside ext-crowd, with no ext-npc, is admitted",
+      "batch": [
+        {"SpawnEntity": {"entity": {"name": "market crowd", "shape": {"Capsule": {"radius": 0.25, "half_length": 0.6}}, "ext-crowd": {"count": 6, "activity": "haggling", "area": {"radii": [3, 2]}, "seed": 3}, "ext-cast": {"role": "the market's crowd", "prominence": "background"}}}}
+      ],
+      "expect": {"result": "committed", "world": [{"entity": "market crowd", "path": "/ext-cast/prominence", "equals": "background"}]}
+    },
+    {
+      "name": "ext-cast: a to by an id no entity holds commits as written",
+      "batch": [
+        {"ModifyEntity": {"id": "lamp", "patch": {"ext-cast": {"relationships": [{"to": 99, "kind": "waits for"}]}}}}
+      ],
+      "expect": {"result": "committed", "world": [{"entity": "lamp", "path": "/ext-cast/relationships/0/to", "equals": 99}]}
+    },
+    {
+      "name": "ext-cast: a block on a creation's part, without relationships, and in an instance's override patch is carried by ModifyWorld and SpawnEntity",
+      "batch": [
+        {"ModifyWorld": {"patch": {"creations": [{"id": 1, "name": "post", "bbox_half": [0.1, 0.5, 0.1], "entities": [], "parts": [
+          {"id": 1, "name": "pole", "shape": {"Cylinder": {"radius": 0.1, "height": 1}}, "ext-cast": {"role": "fence pole", "prominence": "background", "traits": ["weathered"], "relationships": []}}
+        ]}]}}},
+        {"SpawnEntity": {"entity": {"name": "post-b", "instance_of": {"creation": 1, "overrides": [
+          {"part": "pole", "patch": {"ext-cast": {"role": "gate pole", "traits": ["leaning"]}}}
+        ]}}}}
+      ],
+      "expect": {
+        "result": "committed",
+        "ops": [
+          {"op": 0, "path": "/ModifyWorld/patch/creations/0/parts/0/ext-cast", "equals": {"role": "fence pole", "prominence": "background", "traits": ["weathered"], "relationships": []}},
+          {"op": 1, "path": "/SpawnEntity/entity/instance_of/overrides/0/patch/ext-cast", "equals": {"role": "gate pole", "traits": ["leaning"]}}
+        ]
+      }
+    },
+    {
+      "name": "ext-cast: an override patch's null block is admitted",
+      "batch": [
+        {"ModifyWorld": {"patch": {"creations": [{"id": 1, "name": "post", "bbox_half": [0.1, 0.5, 0.1], "entities": [], "parts": [
+          {"id": 1, "name": "pole", "shape": {"Cylinder": {"radius": 0.1, "height": 1}}, "ext-cast": {"role": "fence pole"}}
+        ]}]}}},
+        {"SpawnEntity": {"entity": {"name": "post-b", "instance_of": {"creation": 1, "overrides": [{"part": "pole", "patch": {"ext-cast": null}}]}}}}
+      ],
+      "expect": {"result": "committed", "ops": [{"op": 1, "path": "/SpawnEntity/entity/instance_of/overrides/0/patch", "equals": {"ext-cast": null}}]}
+    },
+    {
+      "name": "ext-cast: a block on meta, on a creation definition and on the environment, where the page puts none, is carried unread",
+      "batch": [
+        {"ModifyWorld": {"patch": {"meta": {"ext-cast": {"cast_list": "unread"}}, "creations": [{"id": 1, "name": "post", "bbox_half": [0.1, 0.5, 0.1], "entities": [], "ext-cast": 5}]}}},
+        {"SetEnvironment": {"env": {"ext-cast": {"role": 5}}}}
+      ],
+      "expect": {
+        "result": "committed",
+        "ops": [{"op": 0, "path": "/ModifyWorld/patch/creations/0/ext-cast", "equals": 5}],
+        "manifest": [{"path": "/meta/ext-cast", "equals": {"cast_list": "unread"}}, {"path": "/environment/ext-cast", "equals": {"role": 5}}]
+      }
+    },
+    {
+      "name": "ext-cast: a misspelt key refuses at its pointer, and the batch's earlier op leaves nothing",
+      "batch": [
+        {"ModifyEntity": {"id": "crate", "patch": {"transform": {"position": [0, 2, 0]}}}},
+        {"SpawnEntity": {"entity": {"name": "keeper", "ext-cast": {"rol": "yard keeper"}}}}
+      ],
+      "expect": {
+        "result": "refused",
+        "errors_contain": ["op 1", "/ext-cast/rol: unknown ext-cast field"],
+        "world": [{"entity": "crate", "path": "/transform/position", "equals": [0, 0.5, 0]}, {"entity": "keeper", "absent": true}]
+      }
+    },
+    {
+      "name": "ext-cast: schedule, version 0.2's key, refuses at its pointer",
+      "batch": [
+        {"ModifyEntity": {"id": "crate", "patch": {"transform": {"position": [0, 2, 0]}}}},
+        {"ModifyEntity": {"id": "lamp", "patch": {"ext-cast": {"role": "lamplighter", "schedule": [{"from": 8, "position": [0, 0, 0]}]}}}}
+      ],
+      "expect": {
+        "result": "refused",
+        "errors_contain": ["op 1", "/ext-cast/schedule: unknown ext-cast field"],
+        "world": [{"entity": "crate", "path": "/transform/position", "equals": [0, 0.5, 0]}]
+      }
+    },
+    {
+      "name": "ext-cast: a misspelt key inside a relationship refuses at its pointer",
+      "batch": [
+        {"ModifyEntity": {"id": "crate", "patch": {"transform": {"position": [0, 2, 0]}}}},
+        {"ModifyEntity": {"id": "lamp", "patch": {"ext-cast": {"relationships": [{"to": 2, "kind": "stands beside", "notes": "close"}]}}}}
+      ],
+      "expect": {
+        "result": "refused",
+        "errors_contain": ["op 1", "/ext-cast/relationships/0/notes: unknown ext-cast field"],
+        "world": [{"entity": "crate", "path": "/transform/position", "equals": [0, 0.5, 0]}]
+      }
+    },
+    {
+      "name": "ext-cast: a relationship with no to refuses at its pointer",
+      "batch": [
+        {"ModifyEntity": {"id": "crate", "patch": {"transform": {"position": [0, 2, 0]}}}},
+        {"ModifyEntity": {"id": "lamp", "patch": {"ext-cast": {"relationships": [{"kind": "stands beside"}]}}}}
+      ],
+      "expect": {
+        "result": "refused",
+        "errors_contain": ["op 1", "/ext-cast/relationships/0/to: to is required"],
+        "world": [{"entity": "crate", "path": "/transform/position", "equals": [0, 0.5, 0]}]
+      }
+    },
+    {
+      "name": "ext-cast: a relationship with no kind refuses at its pointer",
+      "batch": [
+        {"ModifyEntity": {"id": "crate", "patch": {"transform": {"position": [0, 2, 0]}}}},
+        {"ModifyEntity": {"id": "lamp", "patch": {"ext-cast": {"relationships": [{"to": 2}]}}}}
+      ],
+      "expect": {
+        "result": "refused",
+        "errors_contain": ["op 1", "/ext-cast/relationships/0/kind: kind is required"],
+        "world": [{"entity": "crate", "path": "/transform/position", "equals": [0, 0.5, 0]}]
+      }
+    },
+    {
+      "name": "ext-cast: a fault in the second relationship alone refuses at its pointer",
+      "batch": [
+        {"ModifyEntity": {"id": "crate", "patch": {"transform": {"position": [0, 2, 0]}}}},
+        {"ModifyEntity": {"id": "lamp", "patch": {"ext-cast": {"relationships": [{"to": 2, "kind": "stands beside"}, {"kind": "leans on"}]}}}}
+      ],
+      "expect": {
+        "result": "refused",
+        "errors_contain": ["op 1", "/ext-cast/relationships/1/to: to is required"],
+        "world": [{"entity": "crate", "path": "/transform/position", "equals": [0, 0.5, 0]}]
+      }
+    },
+    {
+      "name": "ext-cast: two unknown keys inside a relationship, written out of order, refuse at the first in code-point order",
+      "batch": [
+        {"ModifyEntity": {"id": "crate", "patch": {"transform": {"position": [0, 2, 0]}}}},
+        {"ModifyEntity": {"id": "lamp", "patch": {"ext-cast": {"relationships": [{"to": 2, "kind": "stands beside", "zeta": 1, "alpha": 1}]}}}}
+      ],
+      "expect": {
+        "result": "refused",
+        "errors_contain": ["op 1", "/ext-cast/relationships/0/alpha: unknown ext-cast field"],
+        "world": [{"entity": "crate", "path": "/transform/position", "equals": [0, 0.5, 0]}]
+      }
+    },
+    {
+      "name": "ext-cast: two unknown keys inside a relationship, U+FFFF and U+1F600, refuse at the first in code-point order (UTF-16 order differs)",
+      "batch": [
+        {"ModifyEntity": {"id": "crate", "patch": {"transform": {"position": [0, 2, 0]}}}},
+        {"ModifyEntity": {"id": "lamp", "patch": {"ext-cast": {"relationships": [{"to": 2, "kind": "stands beside", "\uffff": 1, "\ud83d\ude00": 1}]}}}}
+      ],
+      "expect": {
+        "result": "refused",
+        "errors_contain": ["op 1", "/ext-cast/relationships/0/\uffff: unknown ext-cast field"],
+        "world": [{"entity": "crate", "path": "/transform/position", "equals": [0, 0.5, 0]}]
+      }
+    },
+    {
+      "name": "ext-cast: two unknown keys inside a relationship, e with a combining acute accent and f, refuse at the first in code-point order (canonical order differs)",
+      "batch": [
+        {"ModifyEntity": {"id": "crate", "patch": {"transform": {"position": [0, 2, 0]}}}},
+        {"ModifyEntity": {"id": "lamp", "patch": {"ext-cast": {"relationships": [{"to": 2, "kind": "stands beside", "e\u0301": 1, "f": 1}]}}}}
+      ],
+      "expect": {
+        "result": "refused",
+        "errors_contain": ["op 1", "/ext-cast/relationships/0/e\u0301: unknown ext-cast field"],
+        "world": [{"entity": "crate", "path": "/transform/position", "equals": [0, 0.5, 0]}]
+      }
+    },
+    {
+      "name": "ext-cast: a note that is null is a value of the wrong type, refused at its pointer",
+      "batch": [
+        {"ModifyEntity": {"id": "crate", "patch": {"transform": {"position": [0, 2, 0]}}}},
+        {"ModifyEntity": {"id": "lamp", "patch": {"ext-cast": {"relationships": [{"to": 2, "kind": "stands beside", "note": null}]}}}}
+      ],
+      "expect": {
+        "result": "refused",
+        "errors_contain": ["op 1", "/ext-cast/relationships/0/note: expected a string"],
+        "world": [{"entity": "crate", "path": "/transform/position", "equals": [0, 0.5, 0]}]
+      }
+    },
+    {
+      "name": "ext-cast: a relationship whose kind is null refuses at its pointer",
+      "batch": [
+        {"ModifyEntity": {"id": "crate", "patch": {"transform": {"position": [0, 2, 0]}}}},
+        {"ModifyEntity": {"id": "lamp", "patch": {"ext-cast": {"relationships": [{"to": 2, "kind": null}]}}}}
+      ],
+      "expect": {
+        "result": "refused",
+        "errors_contain": ["op 1", "/ext-cast/relationships/0/kind: kind is required"],
+        "world": [{"entity": "crate", "path": "/transform/position", "equals": [0, 0.5, 0]}]
+      }
+    },
+    {
+      "name": "ext-cast: a role that is null is a value of the wrong type, refused at its pointer",
+      "batch": [
+        {"ModifyEntity": {"id": "crate", "patch": {"transform": {"position": [0, 2, 0]}}}},
+        {"ModifyEntity": {"id": "lamp", "patch": {"ext-cast": {"role": null}}}}
+      ],
+      "expect": {
+        "result": "refused",
+        "errors_contain": ["op 1", "/ext-cast/role: expected a string"],
+        "world": [{"entity": "crate", "path": "/transform/position", "equals": [0, 0.5, 0]}]
+      }
+    },
+    {
+      "name": "ext-cast: a prominence the page does not list refuses at its pointer",
+      "batch": [
+        {"ModifyEntity": {"id": "crate", "patch": {"transform": {"position": [0, 2, 0]}}}},
+        {"ModifyEntity": {"id": "lamp", "patch": {"ext-cast": {"prominence": "star"}}}}
+      ],
+      "expect": {
+        "result": "refused",
+        "errors_contain": ["op 1", "/ext-cast/prominence: expected lead, supporting or background"],
+        "world": [{"entity": "crate", "path": "/transform/position", "equals": [0, 0.5, 0]}]
+      }
+    },
+    {
+      "name": "ext-cast: a trait that is not a string refuses at its pointer",
+      "batch": [
+        {"ModifyEntity": {"id": "crate", "patch": {"transform": {"position": [0, 2, 0]}}}},
+        {"ModifyEntity": {"id": "lamp", "patch": {"ext-cast": {"traits": ["tall", 3]}}}}
+      ],
+      "expect": {
+        "result": "refused",
+        "errors_contain": ["op 1", "/ext-cast/traits/1: expected a string"],
+        "world": [{"entity": "crate", "path": "/transform/position", "equals": [0, 0.5, 0]}]
+      }
+    },
+    {
+      "name": "ext-cast: relationships that are not a list refuse at their pointer",
+      "batch": [
+        {"ModifyEntity": {"id": "crate", "patch": {"transform": {"position": [0, 2, 0]}}}},
+        {"ModifyEntity": {"id": "lamp", "patch": {"ext-cast": {"relationships": {"to": 2, "kind": "stands beside"}}}}}
+      ],
+      "expect": {
+        "result": "refused",
+        "errors_contain": ["op 1", "/ext-cast/relationships: expected a list of relationships"],
+        "world": [{"entity": "crate", "path": "/transform/position", "equals": [0, 0.5, 0]}]
+      }
+    },
+    {
+      "name": "ext-cast: a to below 0 refuses at its pointer",
+      "batch": [
+        {"ModifyEntity": {"id": "crate", "patch": {"transform": {"position": [0, 2, 0]}}}},
+        {"ModifyEntity": {"id": "lamp", "patch": {"ext-cast": {"relationships": [{"to": -1, "kind": "stands beside"}]}}}}
+      ],
+      "expect": {
+        "result": "refused",
+        "errors_contain": ["op 1", "/ext-cast/relationships/0/to: expected an entity id (an integer of 0 or more) or a name"],
+        "world": [{"entity": "crate", "path": "/transform/position", "equals": [0, 0.5, 0]}]
+      }
+    },
+    {
+      "name": "ext-cast: a to that is an empty name refuses at its pointer",
+      "batch": [
+        {"ModifyEntity": {"id": "crate", "patch": {"transform": {"position": [0, 2, 0]}}}},
+        {"ModifyEntity": {"id": "lamp", "patch": {"ext-cast": {"relationships": [{"to": "", "kind": "stands beside"}]}}}}
+      ],
+      "expect": {
+        "result": "refused",
+        "errors_contain": ["op 1", "/ext-cast/relationships/0/to: expected an entity id (an integer of 0 or more) or a name"],
+        "world": [{"entity": "crate", "path": "/transform/position", "equals": [0, 0.5, 0]}]
+      }
+    },
+    {
+      "name": "ext-cast: a note of the wrong type refuses at its pointer",
+      "batch": [
+        {"ModifyEntity": {"id": "crate", "patch": {"transform": {"position": [0, 2, 0]}}}},
+        {"ModifyEntity": {"id": "lamp", "patch": {"ext-cast": {"relationships": [{"to": 2, "kind": "stands beside", "note": 7}]}}}}
+      ],
+      "expect": {
+        "result": "refused",
+        "errors_contain": ["op 1", "/ext-cast/relationships/0/note: expected a string"],
+        "world": [{"entity": "crate", "path": "/transform/position", "equals": [0, 0.5, 0]}]
+      }
+    },
+    {
+      "name": "ext-cast: traits that are not a list refuse at their pointer",
+      "batch": [
+        {"ModifyEntity": {"id": "crate", "patch": {"transform": {"position": [0, 2, 0]}}}},
+        {"ModifyEntity": {"id": "lamp", "patch": {"ext-cast": {"traits": "stubborn"}}}}
+      ],
+      "expect": {
+        "result": "refused",
+        "errors_contain": ["op 1", "/ext-cast/traits: expected a list of strings"],
+        "world": [{"entity": "crate", "path": "/transform/position", "equals": [0, 0.5, 0]}]
+      }
+    },
+    {
+      "name": "ext-cast: a relationship that is not an object refuses at its pointer",
+      "batch": [
+        {"ModifyEntity": {"id": "crate", "patch": {"transform": {"position": [0, 2, 0]}}}},
+        {"ModifyEntity": {"id": "lamp", "patch": {"ext-cast": {"relationships": ["sister"]}}}}
+      ],
+      "expect": {
+        "result": "refused",
+        "errors_contain": ["op 1", "/ext-cast/relationships/0: expected an object"],
+        "world": [{"entity": "crate", "path": "/transform/position", "equals": [0, 0.5, 0]}]
+      }
+    },
+    {
+      "name": "ext-cast: a kind of the wrong type refuses at its pointer",
+      "batch": [
+        {"ModifyEntity": {"id": "crate", "patch": {"transform": {"position": [0, 2, 0]}}}},
+        {"ModifyEntity": {"id": "lamp", "patch": {"ext-cast": {"relationships": [{"to": 2, "kind": 3}]}}}}
+      ],
+      "expect": {
+        "result": "refused",
+        "errors_contain": ["op 1", "/ext-cast/relationships/0/kind: expected a string"],
+        "world": [{"entity": "crate", "path": "/transform/position", "equals": [0, 0.5, 0]}]
+      }
+    },
+    {
+      "name": "ext-cast: a to that is a fraction refuses at its pointer",
+      "batch": [
+        {"ModifyEntity": {"id": "crate", "patch": {"transform": {"position": [0, 2, 0]}}}},
+        {"ModifyEntity": {"id": "lamp", "patch": {"ext-cast": {"relationships": [{"to": 1.5, "kind": "sister"}]}}}}
+      ],
+      "expect": {
+        "result": "refused",
+        "errors_contain": ["op 1", "/ext-cast/relationships/0/to: expected an entity id (an integer of 0 or more) or a name"],
+        "world": [{"entity": "crate", "path": "/transform/position", "equals": [0, 0.5, 0]}]
+      }
+    },
+    {
+      "name": "ext-cast: a block that is not an object refuses at its pointer",
+      "batch": [
+        {"ModifyEntity": {"id": "crate", "patch": {"transform": {"position": [0, 2, 0]}}}},
+        {"SpawnEntity": {"entity": {"name": "keeper", "ext-cast": 5}}}
+      ],
+      "expect": {
+        "result": "refused",
+        "errors_contain": ["op 1", "/ext-cast: expected an object"],
+        "world": [{"entity": "crate", "path": "/transform/position", "equals": [0, 0.5, 0]}, {"entity": "keeper", "absent": true}]
+      }
+    },
+    {
+      "name": "ext-cast: a block that is an empty list refuses at its pointer",
+      "batch": [
+        {"ModifyEntity": {"id": "crate", "patch": {"transform": {"position": [0, 2, 0]}}}},
+        {"ModifyEntity": {"id": "lamp", "patch": {"ext-cast": []}}}
+      ],
+      "expect": {
+        "result": "refused",
+        "errors_contain": ["op 1", "/ext-cast: expected an object"],
+        "world": [{"entity": "crate", "path": "/transform/position", "equals": [0, 0.5, 0]}]
+      }
+    },
+    {
+      "name": "ext-cast: a prominence that is null refuses at its pointer",
+      "batch": [
+        {"ModifyEntity": {"id": "crate", "patch": {"transform": {"position": [0, 2, 0]}}}},
+        {"ModifyEntity": {"id": "lamp", "patch": {"ext-cast": {"prominence": null}}}}
+      ],
+      "expect": {
+        "result": "refused",
+        "errors_contain": ["op 1", "/ext-cast/prominence: expected lead, supporting or background"],
+        "world": [{"entity": "crate", "path": "/transform/position", "equals": [0, 0.5, 0]}]
+      }
+    },
+    {
+      "name": "ext-cast: two unknown keys, written out of order, refuse at the first in code-point order",
+      "batch": [
+        {"ModifyEntity": {"id": "crate", "patch": {"transform": {"position": [0, 2, 0]}}}},
+        {"ModifyEntity": {"id": "lamp", "patch": {"ext-cast": {"zeta": 1, "alpha": 1}}}}
+      ],
+      "expect": {
+        "result": "refused",
+        "errors_contain": ["op 1", "/ext-cast/alpha: unknown ext-cast field"],
+        "world": [{"entity": "crate", "path": "/transform/position", "equals": [0, 0.5, 0]}]
+      }
+    },
+    {
+      "name": "ext-cast: two unknown keys, U+FFFF and U+1F600, refuse at the first in code-point order (UTF-16 order differs)",
+      "batch": [
+        {"ModifyEntity": {"id": "crate", "patch": {"transform": {"position": [0, 2, 0]}}}},
+        {"ModifyEntity": {"id": "lamp", "patch": {"ext-cast": {"\uffff": 1, "\ud83d\ude00": 1}}}}
+      ],
+      "expect": {
+        "result": "refused",
+        "errors_contain": ["op 1", "/ext-cast/\uffff: unknown ext-cast field"],
+        "world": [{"entity": "crate", "path": "/transform/position", "equals": [0, 0.5, 0]}]
+      }
+    },
+    {
+      "name": "ext-cast: two unknown keys, e with a combining acute accent and f, refuse at the first in code-point order (canonical order differs)",
+      "batch": [
+        {"ModifyEntity": {"id": "crate", "patch": {"transform": {"position": [0, 2, 0]}}}},
+        {"ModifyEntity": {"id": "lamp", "patch": {"ext-cast": {"e\u0301": 1, "f": 1}}}}
+      ],
+      "expect": {
+        "result": "refused",
+        "errors_contain": ["op 1", "/ext-cast/e\u0301: unknown ext-cast field"],
+        "world": [{"entity": "crate", "path": "/transform/position", "equals": [0, 0.5, 0]}]
+      }
+    },
+    {
+      "name": "ext-cast: a relationship to the entity itself by id, in a ModifyEntity, refuses at its pointer",
+      "batch": [
+        {"ModifyEntity": {"id": "crate", "patch": {"transform": {"position": [0, 2, 0]}}}},
+        {"ModifyEntity": {"id": "lamp", "patch": {"ext-cast": {"relationships": [{"to": 2, "kind": "stands beside"}, {"to": 4, "kind": "is"}]}}}}
+      ],
+      "expect": {
+        "result": "refused",
+        "errors_contain": ["op 1", "/ext-cast/relationships/1/to: a relationship to the entity itself"],
+        "world": [{"entity": "crate", "path": "/transform/position", "equals": [0, 0.5, 0]}]
+      }
+    },
+    {
+      "name": "ext-cast: a relationship to the entity itself by name, in a ModifyEntity, refuses at its pointer",
+      "batch": [
+        {"ModifyEntity": {"id": "crate", "patch": {"transform": {"position": [0, 2, 0]}}}},
+        {"ModifyEntity": {"id": "lamp", "patch": {"ext-cast": {"relationships": [{"to": "lamp", "kind": "is"}]}}}}
+      ],
+      "expect": {
+        "result": "refused",
+        "errors_contain": ["op 1", "/ext-cast/relationships/0/to: a relationship to the entity itself"],
+        "world": [{"entity": "crate", "path": "/transform/position", "equals": [0, 0.5, 0]}]
+      }
+    },
+    {
+      "name": "ext-cast: a spawn whose relationship names the spawn itself by its name refuses at its pointer",
+      "batch": [
+        {"ModifyEntity": {"id": "crate", "patch": {"transform": {"position": [0, 2, 0]}}}},
+        {"SpawnEntity": {"entity": {"name": "keeper", "ext-cast": {"relationships": [{"to": "keeper", "kind": "talks to"}]}}}}
+      ],
+      "expect": {
+        "result": "refused",
+        "errors_contain": ["op 1", "/ext-cast/relationships/0/to: a relationship to the entity itself"],
+        "world": [{"entity": "crate", "path": "/transform/position", "equals": [0, 0.5, 0]}, {"entity": "keeper", "absent": true}]
+      }
+    },
+    {
+      "name": "ext-cast: a spawn whose relationship names the spawn itself by its explicit id refuses at its pointer",
+      "batch": [
+        {"ModifyEntity": {"id": "crate", "patch": {"transform": {"position": [0, 2, 0]}}}},
+        {"SpawnEntity": {"entity": {"id": 9, "name": "keeper", "ext-cast": {"relationships": [{"to": 9, "kind": "talks to"}]}}}}
+      ],
+      "expect": {
+        "result": "refused",
+        "errors_contain": ["op 1", "/ext-cast/relationships/0/to: a relationship to the entity itself"],
+        "world": [{"entity": "crate", "path": "/transform/position", "equals": [0, 0.5, 0]}, {"entity": "keeper", "absent": true}]
+      }
+    },
+    {
+      "name": "ext-cast: a relationship to the entity itself by the name an earlier op of the batch gave it refuses at its pointer",
+      "batch": [
+        {"ModifyEntity": {"id": "crate", "patch": {"name": "hamper"}}},
+        {"ModifyEntity": {"id": 2, "patch": {"ext-cast": {"relationships": [{"to": "hamper", "kind": "is"}]}}}}
+      ],
+      "expect": {
+        "result": "refused",
+        "errors_contain": ["op 1", "/ext-cast/relationships/0/to: a relationship to the entity itself"],
+        "world": [{"entity": "crate", "path": "/name", "equals": "crate"}, {"entity": "hamper", "absent": true}]
+      }
+    },
+    {
+      "name": "ext-cast: a to inside a creation's part refuses at its pointer, an id as well as a name",
+      "batch": [
+        {"ModifyEntity": {"id": "crate", "patch": {"transform": {"position": [0, 2, 0]}}}},
+        {"ModifyWorld": {"patch": {"creations": [{"id": 1, "name": "post", "bbox_half": [0.1, 0.5, 0.1], "entities": [], "parts": [
+          {"id": 1, "name": "pole", "shape": {"Cylinder": {"radius": 0.1, "height": 1}}, "ext-cast": {"role": "fence pole"}},
+          {"id": 2, "name": "cap", "shape": {"Sphere": {"radius": 0.1}}, "ext-cast": {"relationships": [{"to": 1, "kind": "sits on"}]}}
+        ]}]}}}
+      ],
+      "expect": {
+        "result": "refused",
+        "errors_contain": ["op 1", "/creations/0/parts/1/ext-cast/relationships/0/to: no to inside a creation's part or an override patch"],
+        "world": [{"entity": "crate", "path": "/transform/position", "equals": [0, 0.5, 0]}]
+      }
+    },
+    {
+      "name": "ext-cast: a to by name inside a creation's part refuses at its pointer",
+      "batch": [
+        {"ModifyEntity": {"id": "crate", "patch": {"transform": {"position": [0, 2, 0]}}}},
+        {"ModifyWorld": {"patch": {"creations": [{"id": 1, "name": "post", "bbox_half": [0.1, 0.5, 0.1], "entities": [], "parts": [
+          {"id": 1, "name": "pole", "shape": {"Cylinder": {"radius": 0.1, "height": 1}}, "ext-cast": {"relationships": [{"to": "crate", "kind": "stands by"}]}}
+        ]}]}}}
+      ],
+      "expect": {
+        "result": "refused",
+        "errors_contain": ["op 1", "/creations/0/parts/0/ext-cast/relationships/0/to: no to inside a creation's part or an override patch"],
+        "world": [{"entity": "crate", "path": "/transform/position", "equals": [0, 0.5, 0]}]
+      }
+    },
+    {
+      "name": "ext-cast: a misspelt key inside a creation's part refuses at its pointer",
+      "batch": [
+        {"ModifyEntity": {"id": "crate", "patch": {"transform": {"position": [0, 2, 0]}}}},
+        {"ModifyWorld": {"patch": {"creations": [{"id": 1, "name": "post", "bbox_half": [0.1, 0.5, 0.1], "entities": [], "parts": [
+          {"id": 1, "name": "pole", "shape": {"Cylinder": {"radius": 0.1, "height": 1}}, "ext-cast": {"rol": "fence pole"}}
+        ]}]}}}
+      ],
+      "expect": {
+        "result": "refused",
+        "errors_contain": ["op 1", "/creations/0/parts/0/ext-cast/rol: unknown ext-cast field"],
+        "world": [{"entity": "crate", "path": "/transform/position", "equals": [0, 0.5, 0]}]
+      }
+    },
+    {
+      "name": "ext-cast: a prominence the page does not list, inside a creation's part, refuses at its pointer",
+      "batch": [
+        {"ModifyEntity": {"id": "crate", "patch": {"transform": {"position": [0, 2, 0]}}}},
+        {"ModifyWorld": {"patch": {"creations": [{"id": 1, "name": "post", "bbox_half": [0.1, 0.5, 0.1], "entities": [], "parts": [
+          {"id": 1, "name": "pole", "shape": {"Cylinder": {"radius": 0.1, "height": 1}}, "ext-cast": {"role": "fence pole", "prominence": "star"}}
+        ]}]}}}
+      ],
+      "expect": {
+        "result": "refused",
+        "errors_contain": ["op 1", "/creations/0/parts/0/ext-cast/prominence: expected lead, supporting or background"],
+        "world": [{"entity": "crate", "path": "/transform/position", "equals": [0, 0.5, 0]}]
+      }
+    },
+    {
+      "name": "ext-cast: a to of the wrong type inside a creation's part refuses for being there, not for its type",
+      "batch": [
+        {"ModifyEntity": {"id": "crate", "patch": {"transform": {"position": [0, 2, 0]}}}},
+        {"ModifyWorld": {"patch": {"creations": [{"id": 1, "name": "post", "bbox_half": [0.1, 0.5, 0.1], "entities": [], "parts": [
+          {"id": 1, "name": "pole", "shape": {"Cylinder": {"radius": 0.1, "height": 1}}, "ext-cast": {"relationships": [{"to": true, "kind": "stands by"}]}}
+        ]}]}}}
+      ],
+      "expect": {
+        "result": "refused",
+        "errors_contain": ["op 1", "/creations/0/parts/0/ext-cast/relationships/0/to: no to inside a creation's part or an override patch"],
+        "world": [{"entity": "crate", "path": "/transform/position", "equals": [0, 0.5, 0]}]
+      }
+    },
+    {
+      "name": "ext-cast: a to inside a spawn's override patch refuses at its pointer",
+      "batch": [
+        {"ModifyWorld": {"patch": {"meta": {"description": "a yard with a post"}, "creations": [{"id": 1, "name": "post", "bbox_half": [0.1, 0.5, 0.1], "entities": [], "parts": [
+          {"id": 1, "name": "pole", "shape": {"Cylinder": {"radius": 0.1, "height": 1}}}
+        ]}]}}},
+        {"SpawnEntity": {"entity": {"name": "post-b", "instance_of": {"creation": 1, "overrides": [
+          {"part": "pole", "patch": {"ext-cast": {"role": "gate pole", "relationships": [{"to": 2, "kind": "leans on"}]}}}
+        ]}}}}
+      ],
+      "expect": {
+        "result": "refused",
+        "errors_contain": ["op 1", "/instance_of/overrides/0/patch/ext-cast/relationships/0/to: no to inside a creation's part or an override patch"],
+        "world": [{"entity": "post-b", "absent": true}],
+        "manifest": [{"path": "/meta/description", "equals": "the authoring suite's yard"}]
+      }
+    },
+    {
+      "name": "ext-cast: a to inside a ModifyEntity's override patch refuses at its pointer",
+      "batch": [
+        {"ModifyWorld": {"patch": {"meta": {"description": "a yard with a post"}, "creations": [{"id": 1, "name": "post", "bbox_half": [0.1, 0.5, 0.1], "entities": [], "parts": [
+          {"id": 1, "name": "pole", "shape": {"Cylinder": {"radius": 0.1, "height": 1}}}
+        ]}]}}},
+        {"SpawnEntity": {"entity": {"name": "post-b", "instance_of": {"creation": 1}}}},
+        {"ModifyEntity": {"id": "post-b", "patch": {"instance_of": {"creation": 1, "overrides": [
+          {"part": "pole", "patch": {"ext-cast": {"relationships": [{"to": "crate", "kind": "leans on"}]}}}
+        ]}}}}
+      ],
+      "expect": {
+        "result": "refused",
+        "errors_contain": ["op 2", "/instance_of/overrides/0/patch/ext-cast/relationships/0/to: no to inside a creation's part or an override patch"],
+        "world": [{"entity": "post-b", "absent": true}],
+        "manifest": [{"path": "/meta/description", "equals": "the authoring suite's yard"}]
+      }
+    },
+    {
+      "name": "ext-cast: a fault in the second override patch alone refuses at its pointer",
+      "batch": [
+        {"ModifyEntity": {"id": "crate", "patch": {"transform": {"position": [0, 2, 0]}}}},
+        {"ModifyWorld": {"patch": {"meta": {"description": "a yard with a post"}, "creations": [{"id": 1, "name": "post", "bbox_half": [0.1, 0.5, 0.1], "entities": [], "parts": [
+          {"id": 1, "name": "pole", "shape": {"Cylinder": {"radius": 0.1, "height": 1}}},
+          {"id": 2, "name": "cap", "shape": {"Sphere": {"radius": 0.1}}}
+        ]}]}}},
+        {"SpawnEntity": {"entity": {"name": "post-b", "instance_of": {"creation": 1, "overrides": [
+          {"part": "pole", "patch": {"ext-cast": {"role": "gate pole"}}},
+          {"part": "cap", "patch": {"ext-cast": {"rol": "gate cap"}}}
+        ]}}}}
+      ],
+      "expect": {
+        "result": "refused",
+        "errors_contain": ["op 2", "/instance_of/overrides/1/patch/ext-cast/rol: unknown ext-cast field"],
+        "world": [{"entity": "crate", "path": "/transform/position", "equals": [0, 0.5, 0]}, {"entity": "post-b", "absent": true}],
+        "manifest": [{"path": "/meta/description", "equals": "the authoring suite's yard"}]
+      }
+    },
+    {
+      "name": "ext-cast: a to inside the override patch of a creation's part refuses at its pointer",
+      "batch": [
+        {"ModifyEntity": {"id": "crate", "patch": {"transform": {"position": [0, 2, 0]}}}},
+        {"ModifyWorld": {"patch": {"creations": [
+          {"id": 1, "name": "post", "bbox_half": [0.1, 0.5, 0.1], "entities": [], "parts": [
+            {"id": 1, "name": "pole", "shape": {"Cylinder": {"radius": 0.1, "height": 1}}}
+          ]},
+          {"id": 2, "name": "fence", "bbox_half": [1, 0.5, 0.1], "entities": [], "parts": [
+            {"id": 1, "name": "first", "instance_of": {"creation": 1, "overrides": [
+              {"part": "pole", "patch": {"ext-cast": {"relationships": [{"to": 1, "kind": "leans on"}]}}}
+            ]}}
+          ]}
+        ]}}}
+      ],
+      "expect": {
+        "result": "refused",
+        "errors_contain": ["op 1", "/creations/1/parts/0/instance_of/overrides/0/patch/ext-cast/relationships/0/to: no to inside a creation's part or an override patch"],
+        "world": [{"entity": "crate", "path": "/transform/position", "equals": [0, 0.5, 0]}]
+      }
+    },
+    {
+      "name": "ext-cast: in a ModifyWorld, a cast fault in a creation's part 0 is named before an about fault in its part 1",
+      "batch": [
+        {"ModifyEntity": {"id": "crate", "patch": {"transform": {"position": [0, 2, 0]}}}},
+        {"ModifyWorld": {"patch": {"creations": [{"id": 1, "name": "post", "bbox_half": [0.1, 0.5, 0.1], "entities": [], "parts": [
+          {"id": 1, "name": "pole", "shape": {"Cylinder": {"radius": 0.1, "height": 1}}, "ext-cast": {"rol": "fence pole"}},
+          {"id": 2, "name": "cap", "shape": {"Sphere": {"radius": 0.1}}, "ext-about": {"descripton": "the cap"}}
+        ]}]}}}
+      ],
+      "expect": {
+        "result": "refused",
+        "errors_contain": ["op 1", "/creations/0/parts/0/ext-cast/rol: unknown ext-cast field"],
+        "world": [{"entity": "crate", "path": "/transform/position", "equals": [0, 0.5, 0]}]
+      }
+    },
+    {
+      "name": "ext-cast: in a ModifyWorld, an about fault in a creation's part 0 is named before a cast fault in its part 1",
+      "batch": [
+        {"ModifyEntity": {"id": "crate", "patch": {"transform": {"position": [0, 2, 0]}}}},
+        {"ModifyWorld": {"patch": {"creations": [{"id": 1, "name": "post", "bbox_half": [0.1, 0.5, 0.1], "entities": [], "parts": [
+          {"id": 1, "name": "pole", "shape": {"Cylinder": {"radius": 0.1, "height": 1}}, "ext-about": {"descripton": "the pole"}},
+          {"id": 2, "name": "cap", "shape": {"Sphere": {"radius": 0.1}}, "ext-cast": {"rol": "gate cap"}}
+        ]}]}}}
+      ],
+      "expect": {
+        "result": "refused",
+        "errors_contain": ["op 1", "/creations/0/parts/0/ext-about/descripton: unknown ext-about field"],
+        "world": [{"entity": "crate", "path": "/transform/position", "equals": [0, 0.5, 0]}]
+      }
+    },
+    {
+      "name": "ext-cast: in a ModifyWorld, a cast fault in a part of creation 0 is named before an about fault on creation 1",
+      "batch": [
+        {"ModifyEntity": {"id": "crate", "patch": {"transform": {"position": [0, 2, 0]}}}},
+        {"ModifyWorld": {"patch": {"creations": [
+          {"id": 1, "name": "post", "bbox_half": [0.1, 0.5, 0.1], "entities": [], "parts": [
+            {"id": 1, "name": "pole", "shape": {"Cylinder": {"radius": 0.1, "height": 1}}, "ext-cast": {"rol": "fence pole"}}
+          ]},
+          {"id": 2, "name": "gate", "bbox_half": [1, 0.5, 0.1], "entities": [], "ext-about": {"descripton": "a gate"}, "parts": [
+            {"id": 1, "name": "bar", "shape": {"Cylinder": {"radius": 0.1, "height": 1}}}
+          ]}
+        ]}}}
+      ],
+      "expect": {
+        "result": "refused",
+        "errors_contain": ["op 1", "/creations/0/parts/0/ext-cast/rol: unknown ext-cast field"],
+        "world": [{"entity": "crate", "path": "/transform/position", "equals": [0, 0.5, 0]}]
+      }
+    },
+    {
+      "name": "ext-cast: in a ModifyWorld, a cast fault in part 0's override patch is named before an about fault in part 1's",
+      "batch": [
+        {"ModifyEntity": {"id": "crate", "patch": {"transform": {"position": [0, 2, 0]}}}},
+        {"ModifyWorld": {"patch": {"creations": [
+          {"id": 1, "name": "post", "bbox_half": [0.1, 0.5, 0.1], "entities": [], "parts": [
+            {"id": 1, "name": "pole", "shape": {"Cylinder": {"radius": 0.1, "height": 1}}}
+          ]},
+          {"id": 2, "name": "fence", "bbox_half": [1, 0.5, 0.1], "entities": [], "parts": [
+            {"id": 1, "name": "first", "instance_of": {"creation": 1, "overrides": [
+              {"part": "pole", "patch": {"ext-cast": {"rol": "first pole"}}}
+            ]}},
+            {"id": 2, "name": "second", "instance_of": {"creation": 1, "overrides": [
+              {"part": "pole", "patch": {"ext-about": {"descripton": "the second pole"}}}
+            ]}}
+          ]}
+        ]}}}
+      ],
+      "expect": {
+        "result": "refused",
+        "errors_contain": ["op 1", "/creations/1/parts/0/instance_of/overrides/0/patch/ext-cast/rol: unknown ext-cast field"],
+        "world": [{"entity": "crate", "path": "/transform/position", "equals": [0, 0.5, 0]}]
+      }
+    },
+    {
+      "name": "ext-cast: in a spawn's override patches, an about fault in the second is named before a cast fault in the first",
+      "batch": [
+        {"ModifyEntity": {"id": "crate", "patch": {"transform": {"position": [0, 2, 0]}}}},
+        {"ModifyWorld": {"patch": {"meta": {"description": "a yard with a post"}, "creations": [{"id": 1, "name": "post", "bbox_half": [0.1, 0.5, 0.1], "entities": [], "parts": [
+          {"id": 1, "name": "pole", "shape": {"Cylinder": {"radius": 0.1, "height": 1}}},
+          {"id": 2, "name": "cap", "shape": {"Sphere": {"radius": 0.1}}}
+        ]}]}}},
+        {"SpawnEntity": {"entity": {"name": "post-b", "instance_of": {"creation": 1, "overrides": [
+          {"part": "pole", "patch": {"ext-cast": {"rol": "gate pole"}}},
+          {"part": "cap", "patch": {"ext-about": {"descripton": "the cap"}}}
+        ]}}}}
+      ],
+      "expect": {
+        "result": "refused",
+        "errors_contain": ["op 2", "/instance_of/overrides/1/patch/ext-about/descripton: unknown ext-about field"],
+        "world": [{"entity": "crate", "path": "/transform/position", "equals": [0, 0.5, 0]}, {"entity": "post-b", "absent": true}],
+        "manifest": [{"path": "/meta/description", "equals": "the authoring suite's yard"}]
+      }
+    },
+    {
+      "name": "ext-cast: a to a batch's delete left dangling commits, and the receipt warns, naming the entity that holds it",
+      "batch": [
+        {"ModifyEntity": {"id": "lamp", "patch": {"ext-cast": {"relationships": [{"to": "crate", "kind": "stands beside"}]}}}},
+        {"DeleteEntity": {"id": "crate"}}
+      ],
+      "expect": {
+        "result": "committed",
+        "warnings_contain": ["Entity 'lamp' has an ext-cast relationship to entity 2, which this batch deleted"],
+        "world": [{"entity": "lamp", "path": "/ext-cast/relationships/0/to", "equals": 2}, {"entity": "crate", "absent": true}]
+      }
+    },
+    {
       "name": "an ext-atmosphere environment block survives SetEnvironment, a ModifyWorld changing only its rate, that op's inverse and the fold",
       "batch": [
         {"ModifyWorld": {"patch": {"meta": {"time_of_day": 17}}}},

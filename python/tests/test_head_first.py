@@ -68,6 +68,12 @@ class HeadFirstTest(unittest.TestCase):
                          manifest["creations"][0]["parts"][0]["ext-about"])
         self.assertEqual(folded["entities"][2]["ext-about"],
                          manifest["entities"][2]["ext-about"])
+        self.assertIsNotNone(manifest["creations"][0]["parts"][0].get("ext-cast"))
+        self.assertEqual(folded["creations"][0]["parts"][0]["ext-cast"],
+                         manifest["creations"][0]["parts"][0]["ext-cast"])
+        self.assertEqual(len(manifest["entities"][2]["ext-cast"]["relationships"]), 1)
+        self.assertEqual(folded["entities"][2]["ext-cast"],
+                         manifest["entities"][2]["ext-cast"])
 
     def test_every_example_is_head_first_its_manifest_is_the_fold_to_main(self):
         self.assertEqual(SUPPORTED_FORMAT_VERSION, 2)

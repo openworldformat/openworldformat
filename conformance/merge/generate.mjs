@@ -160,6 +160,25 @@ const handwritten = [
       ] },
     ],
   },
+  {
+    name: "ext-cast-refs",
+    description:
+      "ext-cast's marked to rewrites like the core's references: main's keeper names maya; the branch spawns kai on the id maya holds, a ferryman whose relationships name kai and main's keeper, and re-points main's keeper at kai. After the merge kai takes the fresh id and every to that named the branch's id 1 follows it, in the spawn and in the patch; the to naming main's keeper (2) stays.",
+    base: { version: 3, meta: { name: "ext-cast-refs" }, entities: [] },
+    main: [
+      { revision: 1, ops: [
+        { SpawnEntity: { entity: { id: 1, name: "maya" } } },
+        { SpawnEntity: { entity: { id: 2, name: "keeper", "ext-cast": { role: "yard keeper", relationships: [{ to: 1, kind: "sister" }] } } } },
+      ] },
+    ],
+    branch: [
+      { revision: 1, ops: [
+        { SpawnEntity: { entity: { id: 1, name: "kai" } } },
+        { SpawnEntity: { entity: { id: 3, name: "ferryman", "ext-cast": { relationships: [{ to: 1, kind: "brother" }, { to: 2, kind: "rival" }] } } } },
+        { ModifyEntity: { id: 2, patch: { "ext-cast": { role: "yard keeper", relationships: [{ to: 1, kind: "owes money to" }] } } } },
+      ] },
+    ],
+  },
 ];
 
 // ---------------------------------------------------------------------------

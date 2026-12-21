@@ -66,6 +66,9 @@ test("meta, a creation and an entity keep their extension keys through a strict 
   assert.deepEqual(folded.entities[2]["ext-about"], manifest.entities[2]["ext-about"]);
   assert.ok(manifest.meta["ext-about"] && manifest.creations[0]["ext-about"]
     && manifest.creations[0].parts[0]["ext-about"] && manifest.entities[2]["ext-about"]);
+  assert.deepEqual(folded.creations[0].parts[0]["ext-cast"], manifest.creations[0].parts[0]["ext-cast"]);
+  assert.deepEqual(folded.entities[2]["ext-cast"], manifest.entities[2]["ext-cast"]);
+  assert.ok(manifest.creations[0].parts[0]["ext-cast"] && manifest.entities[2]["ext-cast"].relationships.length === 1);
 });
 
 test("every example is head-first: its manifest is the fold to main", () => {
