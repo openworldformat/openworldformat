@@ -1602,7 +1602,7 @@ export function ingest(state, batch) {
     ops: committed,
     spawned,
     state: trial,
-    warnings: [...receiptWarnings(trial), ...atmosphereWarnings(trial)],
+    warnings: [...receiptWarnings(trial), ...atmosphereWarnings(trial), ...castWarnings(state, trial)],
   };
 }
 
@@ -1643,6 +1643,7 @@ function takeOp(trial, op, intake) {
     if (entity) resolveNames(step.state, entity);
   }
   bindCommittedRefs(step.state, c);
+  validateCastSelf(c);
   const was = atmosphereParticipants(trial);
   const now = atmosphereParticipants(step.state);
   const edit = intake.edits++;
@@ -1906,6 +1907,134 @@ function validateAboutEntity(entity, at) {
   overrides.forEach((/** @type {any} */ o, /** @type {number} */ k) => {
     validateAboutEntity(o?.patch, `${at}/instance_of/overrides/${k}/patch`);
   });
+}
+
+// ---------------------------------------------------------------------------
+// ext-cast: the implementing authority (spec/extensions/cast.md, "Intake").
+// The block an op carries is read strictly, as the schema pins it; a
+// relationship to the entity itself is refused once its `to` has bound; a
+// `to` a batch's delete left dangling is warned of on that batch's receipt.
+// No length limit is set: long text is an authority's policy.
+// ---------------------------------------------------------------------------
+
+/** The fields of an `ext-cast` block, and of one of its relationships. */
+const EXT_CAST_FIELDS = ["role", "prominence", "traits", "relationships"];
+const EXT_CAST_RELATIONSHIP_FIELDS = ["to", "kind", "note"];
+const EXT_CAST_PROMINENCES = ["lead", "supporting", "background"];
+
+/** An entity id as the schema has it: an integer of 0 or more (a JSON
+ * number with no fraction, `2.0` included).
+ * @param {any} v @returns {boolean} */
+const isCastId = (v) => typeof v === "number" && Number.isInteger(v) && v >= 0;
+
+/** Strict authoring for the `ext-cast` block on an entity, an entity
+ * patch or a creation's part at `at` (the frame of the entity or patch
+ * the op carries), and on each override patch its `instance_of` carries.
+ * Absent or `null` (a clear), there is no block to check. Inside a part
+ * or an override patch (`local`) any `to` is refused (decision 18): ids
+ * there are local to the creation.
+ * @param {any} entity @param {string} at @param {boolean} local */
+function validateCastEntity(entity, at, local) {
+  validateCastBlock(entity?.["ext-cast"], `${at}/ext-cast`, local);
+  const overrides = entity?.instance_of?.overrides;
+  if (!Array.isArray(overrides)) return;
+  overrides.forEach((/** @type {any} */ o, /** @type {number} */ k) => {
+    validateCastEntity(o?.patch, `${at}/instance_of/overrides/${k}/patch`, true);
+  });
+}
+
+/** One `ext-cast` block at `root`, read in a fixed order: the block's
+ * keys (the first unknown one in code-point order, as every reference
+ * reports it), `role`, `prominence`, `traits`, then each relationship's
+ * keys, `to`, `kind` and `note`. The first fault refuses, at its pointer.
+ * @param {any} block @param {string} root @param {boolean} local */
+function validateCastBlock(block, root, local) {
+  if (block === undefined || block === null) return;
+  /** @type {(path: string, message: string) => never} */
+  const fail = (path, message) => { throw new Error(`${path}: ${message}`); };
+  if (!isPlainObject(block)) fail(root, "expected an object");
+  for (const key of Object.keys(block).sort(compareByCodePoint)) {
+    if (!EXT_CAST_FIELDS.includes(key)) fail(`${root}/${key}`, "unknown ext-cast field");
+  }
+  if ("role" in block && typeof block.role !== "string") fail(`${root}/role`, "expected a string");
+  if ("prominence" in block && !EXT_CAST_PROMINENCES.includes(block.prominence)) {
+    fail(`${root}/prominence`, "expected lead, supporting or background");
+  }
+  if ("traits" in block) {
+    if (!Array.isArray(block.traits)) fail(`${root}/traits`, "expected a list of strings");
+    block.traits.forEach((/** @type {any} */ t, /** @type {number} */ n) => {
+      if (typeof t !== "string") fail(`${root}/traits/${n}`, "expected a string");
+    });
+  }
+  if (!("relationships" in block)) return;
+  if (!Array.isArray(block.relationships)) fail(`${root}/relationships`, "expected a list of relationships");
+  block.relationships.forEach((/** @type {any} */ r, /** @type {number} */ n) => {
+    const path = `${root}/relationships/${n}`;
+    if (!isPlainObject(r)) fail(path, "expected an object");
+    for (const key of Object.keys(r).sort(compareByCodePoint)) {
+      if (!EXT_CAST_RELATIONSHIP_FIELDS.includes(key)) fail(`${path}/${key}`, "unknown ext-cast field");
+    }
+    if (r.to === undefined || r.to === null) fail(`${path}/to`, "to is required");
+    if (local) fail(`${path}/to`, "no to inside a creation's part or an override patch");
+    if (!isCastId(r.to) && !(typeof r.to === "string" && r.to.length > 0)) {
+      fail(`${path}/to`, "expected an entity id (an integer of 0 or more) or a name");
+    }
+    if (r.kind === undefined || r.kind === null) fail(`${path}/kind`, "kind is required");
+    if (typeof r.kind !== "string") fail(`${path}/kind`, "expected a string");
+    if ("note" in r && typeof r.note !== "string") fail(`${path}/note`, "expected a string");
+  });
+}
+
+/** A relationship to the entity itself, refused once the op's names have
+ * bound: the `to` of the spawn's entity or of the patch against the id it
+ * spawns or modifies — by id, by the spawn's own name, by a name an
+ * earlier op of the batch gave it, by the name the same patch gives it.
+ * @param {ClassifiedEdit} c */
+function validateCastSelf(c) {
+  /** @type {any} */
+  let host;
+  /** @type {any} */
+  let id;
+  if (c.edit === "SpawnEntity") {
+    host = c.value?.entity;
+    id = host?.id;
+  } else if (c.edit === "ModifyEntity") {
+    host = c.value?.patch;
+    id = c.value?.id;
+  } else {
+    return;
+  }
+  const relationships = host?.["ext-cast"]?.relationships;
+  if (!Array.isArray(relationships) || typeof id !== "number") return;
+  relationships.forEach((/** @type {any} */ r, /** @type {number} */ n) => {
+    if (isPlainObject(r) && r.to === id) {
+      throw new Error(`/ext-cast/relationships/${n}/to: a relationship to the entity itself`);
+    }
+  });
+}
+
+/** What a batch's deletes left dangling (spec/extensions/cast.md,
+ * "Intake": warned of on that batch): a relationship, on an entity the
+ * world `after` still holds, whose `to` names an entity the world
+ * `before` the batch held and `after` does not. Read from the two worlds
+ * alone, so a later batch does not repeat it, and a relationship whose
+ * holder went too warns of nothing. Warnings never refuse.
+ * @param {FoldState} before @param {FoldState} after @returns {string[]} */
+function castWarnings(before, after) {
+  /** @type {string[]} */
+  const out = [];
+  for (const entity of after.entities) {
+    const relationships = /** @type {any} */ (entity)?.["ext-cast"]?.relationships;
+    if (!Array.isArray(relationships)) continue;
+    for (const r of relationships) {
+      if (!isPlainObject(r) || !isCastId(r.to)) continue;
+      if (after.byId.has(r.to) || !before.byId.has(r.to)) continue;
+      out.push(
+        `Entity '${entity.name}' has an ext-cast relationship to entity ${r.to}, which this batch deleted (it names nothing until repointed or dropped)`,
+      );
+    }
+  }
+  return out;
 }
 
 // ---------------------------------------------------------------------------
@@ -2259,6 +2388,7 @@ function strictOp(op) {
     check(entity?.light, LIGHT_KEYS, `${path}/light`);
     validateCinematographyTrack(entity?.["ext-cinematography"]);
     validateAboutEntity(entity, "");
+    validateCastEntity(entity, "", false);
     validateAtmosphereEntity(entity?.["ext-atmosphere"]);
   };
   const [kind] = Object.keys(op);
@@ -2296,6 +2426,7 @@ function strictOp(op) {
             if (Array.isArray(creation.parts)) {
               creation.parts.forEach((/** @type {any} */ part, /** @type {number} */ j) => {
                 validateAboutEntity(part, `/creations/${i}/parts/${j}`);
+                validateCastEntity(part, `/creations/${i}/parts/${j}`, true);
               });
             }
           }
