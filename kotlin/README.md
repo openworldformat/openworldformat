@@ -91,7 +91,8 @@ Authoring is `ingest` (spec/session.md, "Authoring"): names bound to
 ids, ids allocated for spawns that left theirs out, struct patches
 merged as a JSON merge patch (`mergePatch`, RFC 7396), read strictly,
 all-or-nothing, with `warnings` on the result for what validation warns
-about in the new world (a behavior whose target the batch deleted) — and
+about in the new world (a behavior whose target the batch deleted; an
+`ext-cast` relationship whose `to` it deleted) — and
 `manifestText` writes the head's canonical bytes, the same bytes the
 other references write.
 
@@ -145,7 +146,7 @@ with no `Context`. (The entity-reference list,
 ## Build and test
 
 ```bash
-./gradlew jvmTest            # 83 tests: examples, conformance worlds, the shared merge corpus, authoring, the schemas
+./gradlew jvmTest            # 90 tests: examples, conformance worlds, the shared merge corpus, authoring, the schemas
 ./gradlew compileAndroidMain # the Android target compiles
 ./gradlew publishToMavenLocal
 ```

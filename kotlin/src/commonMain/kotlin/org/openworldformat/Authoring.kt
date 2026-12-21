@@ -89,7 +89,7 @@ fun ingest(state: FoldState, batch: JsonElement): IngestResult {
         ops = committed,
         spawned = spawned,
         state = trial.copy(appliedEdits = state.appliedEdits + committed.size),
-        warnings = receiptWarnings(trial),
+        warnings = receiptWarnings(trial) + castWarnings(state, trial),
     )
 }
 
@@ -131,7 +131,9 @@ internal fun takeOp(
     }
     // The committed op carries ids in every marked field, like the
     // document it just changed.
-    return bindCommittedRefs(op, step) to step
+    val committed = bindCommittedRefs(op, step)
+    validateCastSelf(committed)
+    return committed to step
 }
 
 /**
@@ -390,6 +392,142 @@ private fun validateAboutEntity(entity: JsonElement?, at: String) {
     }
 }
 
+// ---------------------------------------------------------------------------
+// ext-cast: the implementing authority (spec/extensions/cast.md, "Intake").
+// The block an op carries is read strictly, as the schema pins it; a
+// relationship to the entity itself is refused once its `to` has bound; a
+// `to` a batch's delete left dangling is warned of on that batch's receipt.
+// No length limit is set: long text is an authority's policy.
+// ---------------------------------------------------------------------------
+
+/** The fields of an `ext-cast` block, and of one of its relationships. */
+private val EXT_CAST_FIELDS: Set<String> = setOf("role", "prominence", "traits", "relationships")
+private val EXT_CAST_RELATIONSHIP_FIELDS: Set<String> = setOf("to", "kind", "note")
+private val EXT_CAST_PROMINENCES: Set<String> = setOf("lead", "supporting", "background")
+
+/** The number a JSON number primitive holds (not a string, a bool or null). */
+private val JsonElement.castNumber: Double?
+    get() = (this as? JsonPrimitive)?.takeIf { it !is JsonNull && !it.isString }?.dbl
+
+/** An entity id as the schema has it: an integer of 0 or more (a JSON
+ * number with no fraction, `2.0` included). */
+private fun isCastId(value: JsonElement?): Boolean {
+    val n = value?.castNumber ?: return false
+    return n.isFinite() && n == kotlin.math.floor(n) && n >= 0
+}
+
+/** The id a `to` names, when it is an id an entity could hold. */
+private fun castIdOf(value: JsonElement?): Int? {
+    if (!isCastId(value)) return null
+    val n = value!!.castNumber!!
+    return if (n <= Int.MAX_VALUE) n.toInt() else null
+}
+
+/** Strict authoring for the `ext-cast` block on an entity, an entity
+ * patch or a creation's part at [at] (the frame of the entity or patch the
+ * op carries), and on each override patch its `instance_of` carries.
+ * Absent or `null` (a clear), there is no block to check. Inside a part or
+ * an override patch ([local]) any `to` is refused (decision 18): ids there
+ * are local to the creation. */
+private fun validateCastEntity(entity: JsonElement?, at: String, local: Boolean) {
+    entity?.obj["ext-cast"]?.let { validateCastBlock(it, "$at/ext-cast", local) }
+    entity?.obj["instance_of"]?.obj["overrides"]?.arr?.forEachIndexed { k, partOverride ->
+        validateCastEntity(partOverride.obj["patch"], "$at/instance_of/overrides/$k/patch", true)
+    }
+}
+
+/** Strings in code-point order, as the other four references sort them.
+ * `sorted()` compares UTF-16 units, which puts a character above U+FFFF
+ * (a surrogate pair) before one from U+E000 to U+FFFF; lifting the
+ * surrogates above that range gives code-point order. */
+private val CODE_POINT_ORDER = Comparator<String> { a, b ->
+    fun rank(c: Char): Int = c.code + when {
+        c.code >= 0xE000 -> -0x800
+        c.code >= 0xD800 -> 0x2000
+        else -> 0
+    }
+    for (i in 0 until minOf(a.length, b.length)) {
+        if (a[i] != b[i]) return@Comparator rank(a[i]) - rank(b[i])
+    }
+    a.length - b.length
+}
+
+/** One `ext-cast` block at [root], read in a fixed order: the block's
+ * keys, `role`, `prominence`, `traits`, then each relationship's keys,
+ * `to`, `kind` and `note`. The first fault refuses, at its pointer. */
+private fun validateCastBlock(block: JsonElement, root: String, local: Boolean) {
+    fun fail(path: String, message: String): Nothing =
+        throw WorldFormatException.invalid("$path: $message")
+    if (block is JsonNull) return
+    val o = block.obj ?: fail(root, "expected an object")
+    o.keys.sortedWith(CODE_POINT_ORDER).firstOrNull { it !in EXT_CAST_FIELDS }
+        ?.let { fail("$root/$it", "unknown ext-cast field") }
+    if ("role" in o && o["role"]?.str == null) fail("$root/role", "expected a string")
+    if ("prominence" in o && o["prominence"]?.str !in EXT_CAST_PROMINENCES) {
+        fail("$root/prominence", "expected lead, supporting or background")
+    }
+    if ("traits" in o) {
+        val traits = o["traits"]?.arr ?: fail("$root/traits", "expected a list of strings")
+        traits.forEachIndexed { n, trait -> if (trait.str == null) fail("$root/traits/$n", "expected a string") }
+    }
+    if ("relationships" !in o) return
+    val relationships = o["relationships"]?.arr ?: fail("$root/relationships", "expected a list of relationships")
+    relationships.forEachIndexed { n, value ->
+        val path = "$root/relationships/$n"
+        val r = value.obj ?: fail(path, "expected an object")
+        r.keys.sortedWith(CODE_POINT_ORDER).firstOrNull { it !in EXT_CAST_RELATIONSHIP_FIELDS }
+            ?.let { fail("$path/$it", "unknown ext-cast field") }
+        val to = r["to"]?.takeIf { it !is JsonNull } ?: fail("$path/to", "to is required")
+        if (local) fail("$path/to", "no to inside a creation's part or an override patch")
+        if (!isCastId(to) && to.str.isNullOrEmpty()) {
+            fail("$path/to", "expected an entity id (an integer of 0 or more) or a name")
+        }
+        val kind = r["kind"]?.takeIf { it !is JsonNull } ?: fail("$path/kind", "kind is required")
+        if (kind.str == null) fail("$path/kind", "expected a string")
+        if ("note" in r && r["note"]?.str == null) fail("$path/note", "expected a string")
+    }
+}
+
+/** A relationship to the entity itself, refused once the op's names have
+ * bound: the `to` of the spawn's entity or of the patch against the id it
+ * spawns or modifies — by id, by the spawn's own name, by a name an
+ * earlier op of the batch gave it, by the name the same patch gives it. */
+private fun validateCastSelf(op: JsonElement) {
+    val o = op.obj ?: return
+    val (host, id) = when {
+        "SpawnEntity" in o -> o["SpawnEntity"]?.obj["entity"].let { it to it?.obj["id"]?.castNumber }
+        "ModifyEntity" in o -> o["ModifyEntity"]?.obj.let { it["patch"] to it["id"]?.castNumber }
+        else -> return
+    }
+    if (id == null) return
+    host?.obj["ext-cast"]?.obj["relationships"]?.arr?.forEachIndexed { n, r ->
+        if (isCastId(r.obj["to"]) && r.obj["to"]?.castNumber == id) {
+            throw WorldFormatException.invalid("/ext-cast/relationships/$n/to: a relationship to the entity itself")
+        }
+    }
+}
+
+/** What a batch's deletes left dangling (spec/extensions/cast.md,
+ * "Intake": warned of on that batch): a relationship, on an entity the
+ * world [after] still holds, whose `to` names an entity the world
+ * [before] the batch held and [after] does not. Read from the two worlds
+ * alone, so a later batch does not repeat it, and a relationship whose
+ * holder went too warns of nothing. Warnings never refuse. */
+internal fun castWarnings(before: FoldState, after: FoldState): List<String> {
+    val held = before.entities.mapTo(HashSet()) { it.id }
+    val holds = after.entities.mapTo(HashSet()) { it.id }
+    val out = mutableListOf<String>()
+    for (entity in after.entities) {
+        for (r in entity.fields["ext-cast"]?.obj["relationships"]?.arr ?: continue) {
+            val to = castIdOf(r.obj["to"]) ?: continue
+            if (to in holds || to !in held) continue
+            out += "Entity '${entity.name}' has an ext-cast relationship to entity $to, " +
+                "which this batch deleted (it names nothing until repointed or dropped)"
+        }
+    }
+    return out
+}
+
 /** Strict authoring for a known 0.4 track, not a track evaluator. */
 private fun validateCinematographyTrack(block: JsonElement?) {
     val blockObject = block?.obj ?: return
@@ -512,12 +650,14 @@ internal fun strictOp(op: JsonElement) {
             checkEntity(b["entity"], "/$kind/entity", isPatch = false)
             validateCinematographyTrack(b["entity"]?.obj["ext-cinematography"])
             validateAboutEntity(b["entity"], "")
+            validateCastEntity(b["entity"], "", false)
         }
         "ModifyEntity" -> {
             check(body, setOf("id", "patch"), "/$kind")
             checkEntity(b["patch"], "/$kind/patch", isPatch = true)
             validateCinematographyTrack(b["patch"]?.obj["ext-cinematography"])
             validateAboutEntity(b["patch"], "")
+            validateCastEntity(b["patch"], "", false)
         }
         "DeleteEntity" -> check(body, setOf("id"), "/$kind")
         "SetEnvironment" -> check(b["env"], ENVIRONMENT_KEYS, "/$kind/env")
@@ -534,6 +674,7 @@ internal fun strictOp(op: JsonElement) {
                 validateAbout(creation, EXT_ABOUT_DESCRIPTION_FIELDS, "/creations/$i")
                 creation.obj["parts"]?.arr?.forEachIndexed { j, part ->
                     validateAboutEntity(part, "/creations/$i/parts/$j")
+                    validateCastEntity(part, "/creations/$i/parts/$j", true)
                 }
             }
         }
