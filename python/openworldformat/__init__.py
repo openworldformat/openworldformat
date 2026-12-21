@@ -1268,6 +1268,153 @@ def _validate_about_entity(entity: Any, at: str) -> None:
         _validate_about_entity(patch, f"{at}/instance_of/overrides/{k}/patch")
 
 
+# ---------------------------------------------------------------------------
+# ext-cast: the implementing authority (spec/extensions/cast.md, "Intake").
+# The block an op carries is read strictly, as the schema pins it; a
+# relationship to the entity itself is refused once its ``to`` has bound; a
+# ``to`` a batch's delete left dangling is warned of on that batch's
+# receipt. No length limit is set: long text is an authority's policy.
+# ---------------------------------------------------------------------------
+
+#: The fields of an ``ext-cast`` block, and of one of its relationships.
+_EXT_CAST_FIELDS = ("role", "prominence", "traits", "relationships")
+_EXT_CAST_RELATIONSHIP_FIELDS = ("to", "kind", "note")
+_EXT_CAST_PROMINENCES = ("lead", "supporting", "background")
+
+
+def _is_cast_id(v: Any) -> bool:
+    """An entity id as the schema has it: an integer of 0 or more (a JSON
+    number with no fraction, ``2.0`` included)."""
+    if not _is_num(v) or not math.isfinite(v):
+        return False
+    return (isinstance(v, int) or v.is_integer()) and v >= 0
+
+
+def _validate_cast_entity(entity: Any, at: str, local: bool) -> None:
+    """Strict authoring for the ``ext-cast`` block on an entity, an entity
+    patch or a creation's part at ``at`` (the frame of the entity or patch
+    the op carries), and on each override patch its ``instance_of``
+    carries. Absent or ``None`` (a clear), there is no block to check.
+    Inside a part or an override patch (``local``) any ``to`` is refused
+    (decision 18): ids there are local to the creation."""
+    if isinstance(entity, dict) and "ext-cast" in entity:
+        _validate_cast_block(entity["ext-cast"], f"{at}/ext-cast", local)
+    instance_of = entity.get("instance_of") if isinstance(entity, dict) else None
+    overrides = instance_of.get("overrides") if isinstance(instance_of, dict) else None
+    for k, override in enumerate(overrides if isinstance(overrides, list) else []):
+        patch = override.get("patch") if isinstance(override, dict) else None
+        _validate_cast_entity(patch, f"{at}/instance_of/overrides/{k}/patch", True)
+
+
+def _validate_cast_block(block: Any, root: str, local: bool) -> None:
+    """One ``ext-cast`` block at ``root``, read in a fixed order: the
+    block's keys (the first unknown one in code-point order, as every
+    reference reports it), ``role``, ``prominence``, ``traits``, then each
+    relationship's keys, ``to``, ``kind`` and ``note``. The first fault
+    refuses, at its pointer."""
+    if block is None:
+        return
+
+    def fail(path: str, message: str):
+        raise _invalid(f"{path}: {message}")
+
+    if not isinstance(block, dict):
+        fail(root, "expected an object")
+    for key in sorted(block):
+        if key not in _EXT_CAST_FIELDS:
+            fail(f"{root}/{key}", "unknown ext-cast field")
+    if "role" in block and not isinstance(block["role"], str):
+        fail(f"{root}/role", "expected a string")
+    if "prominence" in block and not (
+            isinstance(block["prominence"], str) and block["prominence"] in _EXT_CAST_PROMINENCES):
+        fail(f"{root}/prominence", "expected lead, supporting or background")
+    if "traits" in block:
+        traits = block["traits"]
+        if not isinstance(traits, list):
+            fail(f"{root}/traits", "expected a list of strings")
+        for n, trait in enumerate(traits):
+            if not isinstance(trait, str):
+                fail(f"{root}/traits/{n}", "expected a string")
+    if "relationships" not in block:
+        return
+    relationships = block["relationships"]
+    if not isinstance(relationships, list):
+        fail(f"{root}/relationships", "expected a list of relationships")
+    for n, r in enumerate(relationships):
+        path = f"{root}/relationships/{n}"
+        if not isinstance(r, dict):
+            fail(path, "expected an object")
+        for key in sorted(r):
+            if key not in _EXT_CAST_RELATIONSHIP_FIELDS:
+                fail(f"{path}/{key}", "unknown ext-cast field")
+        to = r.get("to")
+        if to is None:
+            fail(f"{path}/to", "to is required")
+        if local:
+            fail(f"{path}/to", "no to inside a creation's part or an override patch")
+        if not _is_cast_id(to) and not (isinstance(to, str) and to != ""):
+            fail(f"{path}/to", "expected an entity id (an integer of 0 or more) or a name")
+        if r.get("kind") is None:
+            fail(f"{path}/kind", "kind is required")
+        if not isinstance(r["kind"], str):
+            fail(f"{path}/kind", "expected a string")
+        if "note" in r and not isinstance(r["note"], str):
+            fail(f"{path}/note", "expected a string")
+
+
+def _validate_cast_self(c: dict) -> None:
+    """A relationship to the entity itself, refused once the op's names
+    have bound: the ``to`` of the spawn's entity or of the patch against
+    the id it spawns or modifies — by id, by the spawn's own name, by a
+    name an earlier op of the batch gave it, by the name the same patch
+    gives it."""
+    value = c.get("value") if isinstance(c.get("value"), dict) else {}
+    if c.get("edit") == "SpawnEntity":
+        host = value.get("entity")
+        id_ = host.get("id") if isinstance(host, dict) else None
+    elif c.get("edit") == "ModifyEntity":
+        host, id_ = value.get("patch"), value.get("id")
+    else:
+        return
+    block = host.get("ext-cast") if isinstance(host, dict) else None
+    relationships = block.get("relationships") if isinstance(block, dict) else None
+    if not isinstance(relationships, list) or not _is_num(id_):
+        return
+    for n, r in enumerate(relationships):
+        if isinstance(r, dict) and _is_cast_id(r.get("to")) and r["to"] == id_:
+            raise _invalid(f"/ext-cast/relationships/{n}/to: a relationship to the entity itself")
+
+
+def _cast_warnings(before: dict, after: dict) -> list:
+    """What a batch's deletes left dangling (spec/extensions/cast.md,
+    "Intake": warned of on that batch): a relationship, on an entity the
+    world ``after`` still holds, whose ``to`` names an entity the world
+    ``before`` the batch held and ``after`` does not. Read from the two
+    worlds alone, so a later batch does not repeat it, and a relationship
+    whose holder went too warns of nothing. Warnings never refuse."""
+    out: list = []
+    for entity in after["entities"]:
+        block = entity.get("ext-cast") if isinstance(entity, dict) else None
+        relationships = block.get("relationships") if isinstance(block, dict) else None
+        for r in relationships if isinstance(relationships, list) else []:
+            if not isinstance(r, dict) or not _is_cast_id(r.get("to")):
+                continue
+            to = r["to"]
+            if to in after["by_id"] or to not in before["by_id"]:
+                continue
+            out.append(
+                f"Entity '{entity.get('name')}' has an ext-cast relationship to entity "
+                f"{_cast_id_text(to)}, which this batch deleted "
+                "(it names nothing until repointed or dropped)"
+            )
+    return out
+
+
+def _cast_id_text(v) -> str:
+    """An id as the receipt writes it: ``2``, not ``2.0``."""
+    return str(int(v)) if isinstance(v, float) else str(v)
+
+
 def _strict_op(op: dict) -> None:
     """Refuse keys the format would drop, with a path to each — the
     authoring side of must-ignore: a tolerant fold would silently lose
@@ -1301,6 +1448,7 @@ def _strict_op(op: dict) -> None:
         if isinstance(entity, dict):
             _validate_cinematography_track(entity.get("ext-cinematography"))
         _validate_about_entity(entity, "")
+        _validate_cast_entity(entity, "", False)
 
     kind = next(iter(op))
     body = op[kind]
@@ -1337,6 +1485,7 @@ def _strict_op(op: dict) -> None:
                 parts = creation.get("parts") if isinstance(creation, dict) else None
                 for j, part in enumerate(parts if isinstance(parts, list) else []):
                     _validate_about_entity(part, f"/creations/{i}/parts/{j}")
+                    _validate_cast_entity(part, f"/creations/{i}/parts/{j}", True)
     if unknown:
         raise WorldFormatError(
             "; ".join(f"{p} is not a field of the format" for p in unknown)
@@ -1389,7 +1538,7 @@ def ingest(state: dict, batch) -> dict:
         "ops": committed,
         "spawned": spawned,
         "state": trial,
-        "warnings": _receipt_warnings(trial),
+        "warnings": _receipt_warnings(trial) + _cast_warnings(state, trial),
     }
 
 
@@ -1424,6 +1573,7 @@ def _take_op(trial: dict, op, spawned: dict) -> None:
         if entity is not None:
             _resolve_names(step["state"], entity)
     _bind_committed_refs(step["state"], c)
+    _validate_cast_self(c)
     _commit_trial(trial, step)
 
 
