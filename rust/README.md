@@ -50,16 +50,16 @@ JSON or the typed manifest; `openworldformat::contents` lists a world's
 entities by group, count and size, for a tool that shows what is in a
 world; the `schema` feature generates `world.schema.json`.
 
-## 0.7.0 (unreleased): `meta` and creation definitions keep their extension keys; `ext-about`; `contents`
+## 0.7.0: `meta` and creation definitions keep their extension keys; `ext-about`; `contents`; four authoring fixes; an unaimed camera turns with its parents
 
-Breaking for a consumer that builds `WorldMeta` or `CreationDef` field
-by field: two public types gain a field, `extra`, so a struct literal
-that names every field no longer compiles. Add `extra:
-Default::default()`. A breaking change to the binding takes a minor bump
-(spec/versioning.md, rule 6), so this ships as 0.7.0 when it is released.
-The crate's version is unchanged until then. World schema version 3 and
-package format 2 stay; the generated schema gains the two maps, and no
-fold changes its list of core fields. This is the first step of
+A minor release (2026-12-21), breaking for a consumer that builds
+`WorldMeta` or `CreationDef` field by field: two public types gain a
+field, `extra`, so a struct literal that names every field no longer
+compiles. Add `extra: Default::default()`. A breaking change to the
+binding takes a minor bump (spec/versioning.md, rule 6), so this ships
+as 0.7.0. World schema version 3 and package format 2 stay; the
+generated schema gains the two maps, and no fold changes its list of
+core fields. This is the first step of
 spec/rfcs/descriptions-and-setting.md's landing condition, before
 `ext-about`.
 
@@ -132,8 +132,7 @@ a world's contents: its entities grouped by creation (`instance_of`, else
 `creation_id`), else model file, else shape kind, else light, sound or
 nothing, each group counted, with the group's own size. It is a tool
 convention, not format behaviour, and is additive: one new module and no
-change to any type, fold, schema or other package. The crate's version is
-unchanged until the release.
+change to any type, fold, schema or other package.
 
 - **API**: `group_entities(entities, creations)` returns `Group`s (key,
   label, `declared`, size, members in id order), most members first, then
@@ -164,10 +163,9 @@ unchanged until the release.
   groups and members come in order, `declared` and the sizes match their
   members, and every size prints.
 
-## Unreleased: a merge patch loses its nulls where the world has nothing to merge into; a `Batch`'s inner ops are taken in order; a name binds to the entity that holds it when the op is taken; an unknown key on an entity refuses at intake
-
-`merge_patch` and `authoring::ingest` now follow RFC 7396 at every
-depth (spec/session.md, "Authoring", step 2). An object merged into a
+Then four fixes to authoring. `merge_patch` and `authoring::ingest`
+now follow RFC 7396 at every depth (spec/session.md, "Authoring", step
+2). An object merged into a
 value that is not one — a member the current value lacks, or no current
 value at all — merges into an empty object, so its `null` members are
 stripped at every depth; arrays are still replaced whole. Before, such a
@@ -267,6 +265,14 @@ patch's `ext-*` keys too, while a key in an override patch that is no
 extension name is kept by the other four and refused by this crate, as
 before, since its patch type holds only `ext-*` keys beside its fields.
 The fold, the schema and the generated schema are unchanged.
+
+`cinematography::view_in` now turns an unaimed camera's −Z, +X and +Y
+by its own rotation and then each parent's, scale left out, as proposed
+for `ext-cinematography` 0.5 (spec/rfcs/camera-parents.md), so a camera
+on a turned rig, or on a tracked rig in a manifest from
+`sample_world_at`, turns with it; `view_of`, which has no world, stays
+local. Before, `view_in` looked down the camera's local −Z, its frame
+carried by the entity's own rotation, whatever its parents' rotations.
 
 ## 0.6.1: `ext-npc` in strict mode
 
