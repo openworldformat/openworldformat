@@ -1117,7 +1117,7 @@ Refers to [Color](#color-ext-atmosphere).
 
 ### ext-cast
 
-The ext-cast extension, version 0.1 (proposed): text records on an entity — a role, a prominence, a list of traits and the entity's relationships to other entities.
+The ext-cast extension, version 0.1 (experimental): text records on an entity — a role, a prominence, a list of traits and the entity's relationships to other entities.
 
 From [`ext-cast.schema.json`](../schema/extensions/ext-cast.schema.json).
 
