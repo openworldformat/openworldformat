@@ -76,7 +76,7 @@ const LEGACY_LINEAGE_KEYS: &[&str] = &[
 ];
 
 /// The keys an entity may carry.
-const ENTITY_KEYS: &[&str] = &[
+pub(crate) const ENTITY_KEYS: &[&str] = &[
     "id",
     "name",
     "parent",

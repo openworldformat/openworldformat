@@ -189,7 +189,8 @@ impl State {
             at.clone(),
             &mut unknown,
         );
-        unregistered_meta_extensions(&raw, at, &mut unknown);
+        unregistered_meta_extensions(&raw, at.clone(), &mut unknown);
+        unknown_entity_fields(&raw, at, &mut unknown);
         if !unknown.is_empty() {
             return Err(unknown
                 .iter()
@@ -475,6 +476,49 @@ fn unregistered_meta_extensions(raw: &Value, path: String, out: &mut Vec<String>
     }
 }
 
+/// Keys of the entity a `SpawnEntity` carries, or of the patch a
+/// `ModifyEntity` carries, that are neither a field of the entity nor a
+/// registered `ext-*` name. `WorldEntity` keeps every unknown key in its
+/// `extra` map and `EntityPatch` every `ext-*` one, so the typed read
+/// can't catch them the way it catches any other unknown key
+/// ([`dropped_keys`]); the strict read refuses the same keys on a saved
+/// world's entities ([`crate::strict`]), and the JS, Python, Swift and
+/// Kotlin authorities refuse them here. On a patch the check admits the
+/// entity's fields but `id`; `chunk` and `creation_id`, which
+/// `EntityPatch` does not hold, are left to `dropped_keys`. A key the
+/// typed read dropped, `dropped_keys` has already named. No reference
+/// has this check on a creation's part or on an instance's override
+/// patch: a part's keys are kept by all five, and so is an override
+/// patch's `ext-*` key, while a key in an override patch that is no
+/// extension name is kept by the other four and refused here, as it
+/// always was, since `EntityPatch` holds only `ext-*` keys beside its
+/// fields.
+fn unknown_entity_fields(raw: &Value, path: String, out: &mut Vec<String>) {
+    let Some((kind, body)) = raw.as_object().and_then(|object| object.iter().next()) else {
+        return;
+    };
+    let (slot, with_id) = match kind.as_str() {
+        "SpawnEntity" => ("entity", true),
+        "ModifyEntity" => ("patch", false),
+        _ => return,
+    };
+    let Some(object) = body.get(slot).and_then(Value::as_object) else {
+        return;
+    };
+    for key in object.keys() {
+        let field = crate::strict::ENTITY_KEYS.contains(&key.as_str()) && (with_id || key != "id");
+        let registered =
+            key.starts_with("ext-") && crate::strict::REGISTERED_EXTENSIONS.contains(&key.as_str());
+        if field || registered {
+            continue;
+        }
+        let pointer = format!("{path}/{kind}/{slot}/{key}");
+        if !out.contains(&pointer) {
+            out.push(pointer);
+        }
+    }
+}
+
 /// Keys in `raw` the typed value didn't keep — fields every reader would
 /// drop. Explicit nulls are fine (they clear).
 fn dropped_keys(raw: &Value, back: &Value, path: String, out: &mut Vec<String>) {
@@ -739,6 +783,140 @@ mod tests {
                 "op 0: /Batch/ops/0/Batch/ops/0/ModifyWorld/patch/meta/ext-gmae is not a field of the format",
                 "op 1: /Batch/ops/1/ModifyWorld/patch/meta/ext-gmae is not a field of the format",
             ]
+        );
+    }
+
+    #[test]
+    fn unregistered_and_unknown_entity_keys_refuse_with_their_pointers() {
+        let refused = ingest(
+            &yard(),
+            &json!([
+                {"SpawnEntity": {"entity": {"name": "crowd", "ext-crowds": {"count": 3}}}},
+                {"ModifyEntity": {"id": "crate", "patch": {"ext-crowds": {"count": 3}}}},
+                {"SpawnEntity": {"entity": {"name": "flag", "colour": [1.0, 0.0, 0.0, 1.0]}}},
+                {"ModifyEntity": {"id": "crate", "patch": {"colour": [1.0, 0.0, 0.0, 1.0]}}},
+                {"Batch": {"ops": [{"ModifyEntity": {"id": "crate", "patch": {
+                    "ext-crowds": {"count": 3}, "colour": [1.0, 0.0, 0.0, 1.0]
+                }}}]}}
+            ]),
+        )
+        .unwrap_err();
+        assert_eq!(
+            refused.errors,
+            vec![
+                "op 0: /SpawnEntity/entity/ext-crowds is not a field of the format",
+                "op 1: /ModifyEntity/patch/ext-crowds is not a field of the format",
+                "op 2: /SpawnEntity/entity/colour is not a field of the format",
+                "op 3: /ModifyEntity/patch/colour is not a field of the format",
+                "op 4: /Batch/ops/0/ModifyEntity/patch/colour is not a field of the format; \
+                 /Batch/ops/0/ModifyEntity/patch/ext-crowds is not a field of the format",
+            ]
+        );
+        // The registered name commits, and the entity keeps it.
+        let done = ingest(
+            &yard(),
+            &json!([
+                {"SpawnEntity": {"entity": {"name": "crowd", "ext-crowd": {"count": 3}}}},
+                {"ModifyEntity": {"id": "crate", "patch": {"ext-crowd": {"count": 4}}}}
+            ]),
+        )
+        .unwrap();
+        assert_eq!(
+            done.doc.get_by_name("crowd").unwrap().extra["ext-crowd"]["count"],
+            3
+        );
+        assert_eq!(done.doc.get(2).unwrap().extra["ext-crowd"]["count"], 4);
+        // A registered name is still cleared by a null.
+        let cleared = ingest(
+            &done.doc,
+            &json!([{"ModifyEntity": {"id": "crate", "patch": {"ext-crowd": null}}}]),
+        )
+        .unwrap();
+        assert!(!cleared.doc.get(2).unwrap().extra.contains_key("ext-crowd"));
+
+        // A key set to null is a key too: the same pointers.
+        let refused = ingest(
+            &yard(),
+            &json!([
+                {"ModifyEntity": {"id": "crate", "patch": {"ext-crowds": null}}},
+                {"ModifyEntity": {"id": "crate", "patch": {"colour": null}}},
+                {"SpawnEntity": {"entity": {"name": "crowd", "ext-crowds": null}}},
+                {"SpawnEntity": {"entity": {"name": "flag", "colour": null}}},
+                {"ModifyEntity": {"id": "crate", "patch": {"id": null}}}
+            ]),
+        )
+        .unwrap_err();
+        assert_eq!(
+            refused.errors,
+            vec![
+                "op 0: /ModifyEntity/patch/ext-crowds is not a field of the format",
+                "op 1: /ModifyEntity/patch/colour is not a field of the format",
+                "op 2: /SpawnEntity/entity/ext-crowds is not a field of the format",
+                "op 3: /SpawnEntity/entity/colour is not a field of the format",
+                "op 4: /ModifyEntity/patch/id is not a field of the format",
+            ]
+        );
+        // A patch cannot clear such a key on an entity that holds one:
+        // the batch is refused, and a refusal returns no world.
+        let manifest: WorldManifest = serde_json::from_value(json!({
+            "version": 3,
+            "meta": {"name": "yard"},
+            "entities": [{"id": 2, "name": "crate", "ext-crowds": {"count": 3}}],
+            "next_entity_id": 3
+        }))
+        .unwrap();
+        let loaded = manifest.as_base().unwrap();
+        let refused = ingest(
+            &loaded,
+            &json!([{"ModifyEntity": {"id": "crate", "patch": {"ext-crowds": null}}}]),
+        )
+        .unwrap_err();
+        assert_eq!(
+            refused.errors,
+            vec!["op 0: /ModifyEntity/patch/ext-crowds is not a field of the format"]
+        );
+    }
+
+    #[test]
+    fn a_saved_world_keeps_an_unknown_entity_key_and_writes_it_back() {
+        // Only the intake refuses. A reader ignores what it does not
+        // understand and never rejects a package for it: the same keys
+        // load, stay in the entity's `extra`, and are written back —
+        // through the tolerant read, the fold, an edit that does not
+        // touch them, and the text an authority writes.
+        let world = json!({
+            "version": 3,
+            "meta": {"name": "yard"},
+            "entities": [{"id": 1, "name": "crowd", "shape": {"Sphere": {"radius": 0.2}},
+                          "ext-crowds": {"count": 3}, "colour": [1.0, 0.0, 0.0, 1.0]}],
+            "next_entity_id": 2
+        });
+        let keys = |manifest: &WorldManifest| {
+            let entity = serde_json::to_value(&manifest.entities[0]).unwrap();
+            (entity["ext-crowds"].clone(), entity["colour"].clone())
+        };
+        let manifest: WorldManifest = serde_json::from_value(world).unwrap();
+        assert_eq!(
+            keys(&manifest),
+            (json!({"count": 3}), json!([1.0, 0.0, 0.0, 1.0]))
+        );
+        let base = manifest.as_base().unwrap();
+        let folded = crate::fold_log(&base, &[]).unwrap();
+        assert_eq!(
+            keys(&folded.to_manifest()),
+            (json!({"count": 3}), json!([1.0, 0.0, 0.0, 1.0]))
+        );
+        let done = ingest(
+            &folded,
+            &json!([{"ModifyEntity": {"id": "crowd", "patch": {"transform": {"position": [1.0, 0.0, 0.0]}}}}]),
+        )
+        .unwrap();
+        let written = crate::package::manifest_text_of(&done.doc.to_manifest());
+        assert!(written.contains("\"ext-crowds\": {"));
+        assert!(written.contains("\"colour\": ["));
+        assert_eq!(
+            keys(&done.doc.to_manifest()),
+            (json!({"count": 3}), json!([1.0, 0.0, 0.0, 1.0]))
         );
     }
 
