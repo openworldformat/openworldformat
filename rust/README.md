@@ -125,6 +125,7 @@ public item, and changes neither the schema nor any fold.
 (spec/extensions/atmosphere.md, experimental), so strict reads admit the
 name and carry its blocks; nothing in the crate evaluates them.
 It lists `ext-crowd` (spec/extensions/crowd.md, experimental) the same way.
+It lists `ext-cast` (spec/extensions/cast.md, proposed) the same way.
 
 Then `openworldformat::contents`, a read-only helper for a tool that lists
 a world's contents: its entities grouped by creation (`instance_of`, else

@@ -1,0 +1,69 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "ExtCast",
+  "description": "The ext-cast extension, version 0.1 (proposed): text records on an entity — a role, a prominence, a list of traits and the entity's relationships to other entities. Everything rides under the namespaced 'ext-cast' key on any entity; a persona's prose is ext-about's description, and no field here repeats it. The core schema leaves room for the key (unknown fields are allowed and must-ignored); this schema pins the extension's own shape. A relationship's 'to' is an entity reference in the core sense — marked x-entity-ref here, so the generated schema/entity-refs.json carries it. 'schedule' is version 0.2's key and not one of 0.1's: a 0.1 implementing authority refuses a block holding it. Rules a JSON Schema cannot hold — a reader's readings of what it cannot read (an unlisted prominence read as absent, a relationship it cannot read skipped), no relationship to the entity itself, and no 'to' inside a creation's part or an override patch — are the page's. Spec: spec/extensions/cast.md.",
+  "type": "object",
+  "$defs": {
+    "Relationship": {
+      "description": "One directed link: what this entity is to another, or how it stands toward it. A mutual one is written on both sides, and the two may differ.",
+      "type": "object",
+      "properties": {
+        "to": {
+          "description": "The other entity, never the entity itself — an entity reference: the id in a document, a name at intake (bound at ingestion, rewritten at merge, like `parent`). Required.",
+          "oneOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "minLength": 1,
+              "type": "string"
+            }
+          ],
+          "x-entity-ref": "bindable"
+        },
+        "kind": {
+          "description": "What this entity is to it, or how it stands toward it: free text, plain text in one language. Required.",
+          "type": "string"
+        },
+        "note": {
+          "description": "Anything more, plain text in one language.",
+          "type": "string"
+        }
+      },
+      "required": ["to", "kind"],
+      "additionalProperties": false
+    },
+    "Cast": {
+      "description": "The ext-cast block, version 0.1.",
+      "type": "object",
+      "properties": {
+        "role": {
+          "description": "What the entity is in the world, a phrase, plain text in one language.",
+          "type": "string"
+        },
+        "prominence": {
+          "description": "How much it matters to the piece: lead, supporting or background. A reader reads a value it does not list as absent; an implementing authority refuses it.",
+          "enum": ["lead", "supporting", "background"]
+        },
+        "traits": {
+          "description": "Short traits a tool lists and filters by, each plain text in one language.",
+          "type": "array",
+          "items": { "type": "string" },
+          "default": []
+        },
+        "relationships": {
+          "description": "Links to other entities, directed, each with a free-text kind.",
+          "type": "array",
+          "items": { "$ref": "#/$defs/Relationship" },
+          "default": []
+        }
+      },
+      "additionalProperties": false
+    },
+    "EntityBlock": {
+      "description": "What an entity carries under 'ext-cast'.",
+      "$ref": "#/$defs/Cast"
+    }
+  }
+}

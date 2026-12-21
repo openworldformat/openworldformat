@@ -1115,6 +1115,49 @@ Values at one hour.
 
 Refers to [Color](#color-ext-atmosphere).
 
+### ext-cast
+
+The ext-cast extension, version 0.1 (proposed): text records on an entity — a role, a prominence, a list of traits and the entity's relationships to other entities.
+
+From [`ext-cast.schema.json`](../schema/extensions/ext-cast.schema.json).
+
+#### EntityBlock (ext-cast)
+
+What an entity carries under 'ext-cast'.
+
+```jsonc
+Cast
+```
+
+Refers to [Cast](#cast-ext-cast).
+
+#### Cast (ext-cast)
+
+The ext-cast block, version 0.1.
+
+```jsonc
+{  // no other members
+  "role": string,  // What the entity is in the world, a phrase, plain text in one language.
+  "prominence": string,  // one of "lead", "supporting", "background"; How much it matters to the piece: lead, supporting or background.
+  "traits": [string],  // default []; Short traits a tool lists and filters by, each plain text in one language.
+  "relationships": [Relationship]  // default []; Links to other entities, directed, each with a free-text kind.
+}
+```
+
+Refers to [Relationship](#relationship-ext-cast).
+
+#### Relationship (ext-cast)
+
+One directed link: what this entity is to another, or how it stands toward it.
+
+```jsonc
+{  // no other members
+  "to": integer (≥ 0) | string (at least 1 character),  // required; entity reference: a name is accepted at intake, an id once saved; The other entity, never the entity itself — an entity reference: the id in a document, a name at intake (bound at ingestion, rewritten at merge, like `parent`).
+  "kind": string,  // required; What this entity is to it, or how it stands toward it: free text, plain text in one language.
+  "note": string  // Anything more, plain text in one language.
+}
+```
+
 ### ext-cinematography
 
 The ext-cinematography extension, version 0.4 (experimental).

@@ -93,6 +93,11 @@ pub const ENTITY_REFS: &[EntityRefField] = &[
     },
     EntityRefField {
         scope: EntityRefScope::Entity,
+        path: &["ext-cast", "relationships", "*", "to"],
+        kind: EntityRefKind::Bindable,
+    },
+    EntityRefField {
+        scope: EntityRefScope::Entity,
         path: &["ext-cinematography", "camera", "aim_entity"],
         kind: EntityRefKind::Bindable,
     },
@@ -390,8 +395,10 @@ mod tests {
                 .collect()
         }
 
-        // The extension block every `ext-cinematography` path lands in.
+        // The extension blocks every `ext-cinematography` and `ext-cast`
+        // path lands in.
         let camera_block = serde_json::json!({"camera": {"aim_entity": 2, "focus_entity": 2}});
+        let cast_block = serde_json::json!({"relationships": [{"to": 2, "kind": "brother"}]});
 
         let mut entity = WorldEntity::new(1, "e");
         entity.parent = Some(EntityId(2));
@@ -412,6 +419,7 @@ mod tests {
         entity
             .extra
             .insert("ext-cinematography".into(), camera_block.clone());
+        entity.extra.insert("ext-cast".into(), cast_block.clone());
         for (path, visited) in visits(&mut entity) {
             assert!(visited > 0, "entity path {path} visited nothing");
         }
@@ -437,6 +445,7 @@ mod tests {
         patch
             .extra
             .insert("ext-cinematography".into(), Some(camera_block));
+        patch.extra.insert("ext-cast".into(), Some(cast_block));
         for (path, visited) in visits(&mut patch) {
             assert!(visited > 0, "patch path {path} visited nothing");
         }

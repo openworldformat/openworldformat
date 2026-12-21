@@ -1,6 +1,6 @@
 // The normative schemas the package ships: byte-identical copies of
 // the repository's schema/ (world.schema.json, state.schema.json and
-// the five extension schemas), declared in Package.swift as SwiftPM
+// the six extension schemas), declared in Package.swift as SwiftPM
 // resources — the `.copy` rule is byte-identical by construction — so
 // a consumer validates a .world against its installed dependency
 // instead of a checkout of the format repository.
@@ -18,7 +18,8 @@ import Foundation
 /// `"extensions/ext-cinematography.schema.json"`,
 /// `"extensions/ext-h3.schema.json"`,
 /// `"extensions/ext-atmosphere.schema.json"`,
-/// `"extensions/ext-crowd.schema.json"`): hand the URL to a validator,
+/// `"extensions/ext-crowd.schema.json"`,
+/// `"extensions/ext-cast.schema.json"`): hand the URL to a validator,
 /// or read it and parse it. The name is the schema's path as the
 /// repository's schema/ holds it.
 ///

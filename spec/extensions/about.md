@@ -172,7 +172,9 @@ description, a home address as a `region` — and it travels with every
 copy of the package: a description set by an op lives in the log as
 well as in `manifest.json`. A tool that publishes a package SHOULD warn
 the user that the package's descriptions and setting travel with it
-([Security and Privacy](../security.md)).
+([Security and Privacy](../security.md)). The same warning reaches the
+text of an [`ext-cast`](cast.md) block, its role, traits and
+relationships, and that page states it for its own text.
 
 ## The path to core
 

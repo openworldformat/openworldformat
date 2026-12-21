@@ -105,6 +105,7 @@ jobs:
             "schema/extensions/ext-h3.schema.json",
             "schema/extensions/ext-atmosphere.schema.json",
             "schema/extensions/ext-crowd.schema.json",
+            "schema/extensions/ext-cast.schema.json",
             ...fs.readdirSync("conformance").filter(f => f.endsWith(".json"))
               .map(f => "conformance/" + f),
             "conformance/outcomes/physics.json",
@@ -152,4 +153,6 @@ jobs:
           npx -y ajv-cli@5 compile -s schema/extensions/ext-atmosphere.schema.json \
             --spec=draft2020 --strict=false
           npx -y ajv-cli@5 compile -s schema/extensions/ext-crowd.schema.json \
+            --spec=draft2020 --strict=false
+          npx -y ajv-cli@5 compile -s schema/extensions/ext-cast.schema.json \
             --spec=draft2020 --strict=false

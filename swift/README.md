@@ -131,7 +131,8 @@ if let url = schemaURL("world.schema.json") {
 `"extensions/ext-cinematography.schema.json"`,
 `"extensions/ext-h3.schema.json"`,
 `"extensions/ext-atmosphere.schema.json"`,
-`"extensions/ext-crowd.schema.json"` — byte-identical copies, never
+`"extensions/ext-crowd.schema.json"`,
+`"extensions/ext-cast.schema.json"` — byte-identical copies, never
 hand-edited; `SchemaFilesTests` fails when they drift, so refresh them
 when the schema changes. (The entity-reference list,
 `schema/entity-refs.json`, is already embedded as source:

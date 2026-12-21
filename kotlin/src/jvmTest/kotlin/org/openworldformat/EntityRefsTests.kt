@@ -38,6 +38,7 @@ class EntityRefsTests {
             "entity:parent",
             "entity:behaviors/*/Orbit/center",
             "entity:behaviors/*/LookAt/target",
+            "entity:ext-cast/relationships/*/to",
             "entity:ext-cinematography/camera/aim_entity",
             "entity:ext-cinematography/camera/focus_entity",
             "avatar:model_entity",
