@@ -22,7 +22,7 @@ the LocalGPT web viewer, which rendered the suite in production before
 this repository existed; when this copy becomes upstream, the LocalGPT
 apps consume it from here instead of keeping a second copy.
 
-## Unreleased: a directional light of 0 lux adds no light; a light with no `intensity` is drawn at 1 000 and one below 0 as 0; a `Batch`'s inner ops are taken in order; a name binds to the entity that holds it when the op is taken
+## Unreleased: a directional light of 0 lux adds no light; a light with no `intensity` is drawn at 1 000 and one below 0 as 0; a `Batch`'s inner ops are taken in order; a name binds to the entity that holds it when the op is taken; `ingest` costs what the batch changes, not the world once per edit
 
 The renderer draws a directional light at its lux over `DIRECTIONAL_LUX`
 (10 000 lux is three.js intensity 1) all the way down. Before, it never
@@ -89,6 +89,20 @@ an id never made, so a later op by the name was refused with `no entity
 <id>`, and now binds to the entity holding the name and lists none. A
 spawn inside a refused `Batch` left its name the same way. The
 receipt's `spawned` and the id a spawn gets are unchanged.
+
+`ingest` now costs about the batch's own edits plus the size of the
+world, not the world once per edit: one copy of the world per call,
+each edit applied to it in place and a refusal undone from a journal,
+instead of a fresh deep copy, a rebuild of the three indexes and two
+full atmosphere walks for every edit. Refusal and warning sentences are
+unchanged for batches the format can express. Caller-visible
+differences: one object used in two places of a batch now reads, at
+both places, as the plain JSON text of the batch (so an `ops` array
+carrying a named key loses that key, as JSON text would); the returned
+`state` and the returned `ops` share no object; and `Batch` groups nest
+at most 1 024 deep — a deeper nest is refused with "Batches nest more
+than 1024 deep", replacing the engine-dependent stack-depth refusal a
+deep nest used to meet.
 
 ## Install
 

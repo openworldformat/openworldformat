@@ -733,14 +733,22 @@ function invalid(message) {
  *  @param {number} id
  *  @returns {Set<number>} */
 function subtreeOf(state, id) {
+  /** @type {Map<number, number[]>} */
+  const children = new Map();
+  for (const e of state.entities) {
+    if (e.parent !== undefined && e.parent !== null) {
+      const list = children.get(e.parent);
+      if (list) list.push(e.id);
+      else children.set(e.parent, [e.id]);
+    }
+  }
   const doomed = new Set([id]);
-  let grew = true;
-  while (grew) {
-    grew = false;
-    for (const e of state.entities) {
-      if (e.parent !== undefined && e.parent !== null && doomed.has(e.parent) && !doomed.has(e.id)) {
-        doomed.add(e.id);
-        grew = true;
+  const queue = [id];
+  for (let i = 0; i < queue.length; i++) {
+    for (const child of children.get(queue[i]) ?? []) {
+      if (!doomed.has(child)) {
+        doomed.add(child);
+        queue.push(child);
       }
     }
   }
@@ -1569,8 +1577,18 @@ export function ingest(state, batch) {
     return { ok: false, errors: ['a batch is [op, …] or {"ops": [op, …]}'] };
   }
   if (ops.length === 0) return { ok: false, errors: ["the batch holds no ops"] };
+  // One copy of the world per call: each op applies to it in place, and a
+  // refused op (or refused Batch) undoes its own edits from the journal.
   const trial = freshTrial(state).state;
   trial.appliedEdits = state.appliedEdits;
+  // Unique ids and names stay unique through applyEdit, so the indexes
+  // cannot drift from entities (deleted entities stay in the list until
+  // the call's final compaction, so the two intentionally differ until
+  // then). A base that already holds a duplicate id or name can drift (a
+  // delete drops a shared name); there, as before this change, the indexes
+  // are rebuilt from entities where the per-copy intake rebuilt them.
+  const rebuildIndexes = trial.byId.size !== trial.entities.length
+    || trial.names.size !== trial.entities.length;
   /** @type {Record<string, number>} */
   const spawned = {};
   /** @type {string[]} */
@@ -1581,75 +1599,558 @@ export function ingest(state, batch) {
   // each participant's value before the batch, and the last edit that
   // changed it, with the frame its pointers take in that edit.
   const atmosphereBefore = atmosphereParticipants(state);
+  /** @type {((trial: FoldState) => void)[]} */
+  const undoStack = [];
   /** @type {Intake} */
-  const intake = { spawned, changedBy: new Map(), op: 0, edits: 0 };
+  const intake = {
+    spawned,
+    spawnedHeap: [],
+    spawnedNaN: new Set(),
+    changedBy: new Map(),
+    op: 0,
+    edits: 0,
+    hierarchy: null,
+    rebuildIndexes,
+  };
   ops.forEach((raw, i) => {
     try {
-      const op = structuredClone(raw);
+      const op = ownCopy(raw);
       intake.op = i;
-      takeOp(trial, op, intake);
+      takeOp(trial, op, intake, undoStack);
+      undoStack.length = 0;
       committed.push(op);
     } catch (e) {
+      // The journal holds this top-level op's records alone; unwind it
+      // before the error is noted, so the ops after this one meet the
+      // world as it stood before it.
+      unwind(trial, undoStack);
       errors.push(`op ${i}: ${/** @type {Error} */ (e).message}`);
     }
   });
   if (errors.length > 0) return { ok: false, errors };
+  if (intake.hierarchy && intake.hierarchy.removed.size > 0) {
+    const removed = intake.hierarchy.removed;
+    trial.entities = trial.entities.filter((e) => !removed.has(e));
+    removed.clear();
+  }
   errors.push(...atmosphereCrossFieldErrors(trial, atmosphereBefore, atmosphereParticipants(trial), intake.changedBy));
   if (errors.length > 0) return { ok: false, errors };
   trial.appliedEdits += committed.length;
+  // The trial aliases the last write of each patched field; hand back ops
+  // of their own so the returned state and ops share no object. Each op is
+  // copied separately: a failure for op N refuses the call with op N's
+  // reason instead of throwing (a very deep nest exhausts the stack here).
+  /** @type {any[]} */
+  const opsOut = [];
+  for (let i = 0; i < committed.length; i++) {
+    try {
+      opsOut.push(ownCopy(committed[i]));
+    } catch (e) {
+      // A group copied whole can pass the intake copy at the bottom of the
+      // stack and still fail here on the way out; refuse with op N's
+      // reason instead of throwing.
+      return { ok: false, errors: [`op ${i}: ${/** @type {Error} */ (e).message}`] };
+    }
+  }
   return {
     ok: true,
-    ops: committed,
+    ops: opsOut,
     spawned,
     state: trial,
     warnings: [...receiptWarnings(trial), ...atmosphereWarnings(trial)],
   };
 }
 
-/** What a batch's intake carries from op to op: the names it spawned,
- * and, for ext-atmosphere's cross-field checks, the last edit that changed
- * each participant — the sent op that holds it (`op`), its place among
- * the batch's edits at every depth (`edit`), and the frame its pointers
- * take in that edit.
+/** What a batch's intake carries from op to op: the names it spawned (and
+ * a max-heap of the names' current ids, for the next idless spawn), the
+ * lazily built child index for deletes, and, for ext-atmosphere's
+ * cross-field checks, the last edit that changed each participant — the
+ * sent op that holds it (`op`), its place among the batch's edits at every
+ * depth (`edit`), and the frame its pointers take in that edit.
  * @typedef {{op: number, edit: number, frame: string, kind: string}} AtmosphereChange
- * @typedef {{spawned: Record<string, number>, changedBy: Map<string, AtmosphereChange>, op: number, edits: number}} Intake
+ * @typedef {{children: Map<number, Set<number>>, removed: Set<any>, unique: boolean}} Hierarchy
+ * @typedef {{spawned: Record<string, number>, spawnedHeap: {name: string, id: number}[],
+ *   spawnedNaN: Set<string>, changedBy: Map<string, AtmosphereChange>, op: number, edits: number,
+ *   hierarchy: Hierarchy|null, rebuildIndexes: boolean}} Intake
  */
+
+/** Groups may nest this deep: how many `Batch` groups may enclose one
+ *  edit. The limit is this package's own, not the format's; the owner has
+ *  not decided it. */
+const MAX_GROUP_DEPTH = 1024;
+
+/** Refuse a group that `depth` groups already enclose: the edit inside
+ *  1,024 groups is taken, the 1,025th group refuses.
+ *  @param {number} depth */
+function groupDepthCheck(depth) {
+  if (depth >= MAX_GROUP_DEPTH) throw new Error(`Batches nest more than ${MAX_GROUP_DEPTH} deep`);
+}
+
+/** A copy of one op in which no object is used twice. Only a plain
+ *  JSON-shaped Batch is taken apart — a non-array object with an own
+ *  enumerable `Batch` whose own enumerable `ops` is an array becomes a
+ *  new shell around copies of its inner ops, made the same way — so every
+ *  op's content is copied a fixed number of times, however deep the
+ *  groups nest. Anything else (an array body, an inherited or hidden
+ *  `Batch` or `ops`, a getter) is its own deep copy, as the JSON text of
+ *  the op reads. Groups nested past MAX_GROUP_DEPTH refuse here, before
+ *  the copy runs.
+ *  @param {any} op @param {number} [depth] @returns {any} */
+function ownCopy(op, depth = 0) {
+  /** @param {any} o @param {string} k @returns {boolean} */
+  const own = (o, k) => o !== null && typeof o === "object"
+    && !Array.isArray(o) && Object.prototype.propertyIsEnumerable.call(o, k);
+  if (!own(op, "Batch") || !own(op.Batch, "ops") || !Array.isArray(op.Batch.ops)) return structuredClone(op);
+  groupDepthCheck(depth);
+  const b = op.Batch;
+  const shell = structuredClone({ ...op, Batch: { ...b, ops: [] } });
+  shell.Batch.ops = b.ops.map((/** @type {any} */ each) => ownCopy(each, depth + 1));
+  return shell;
+}
 
 /** Take one op into the trial, in place: bind and merge, read strictly,
  *  apply, then bind the names it wrote — an op is an entry of one. A
- *  `Batch` op is taken the same way inner op by inner op, each against a
- *  trial that already holds the `Batch`'s earlier ops, at every depth; it
- *  reaches the trial whole or not at all. Each edit notes the
- *  ext-atmosphere participants it changed, so an edit inside a `Batch` is
- *  seen as one sent alone is.
- * @param {FoldState} trial @param {any} op @param {Intake} intake */
-function takeOp(trial, op, intake) {
-  if (isBatchOp(op)) {
-    const inner = op.Batch?.ops;
+ *  `Batch` op is taken the same way inner op by inner op, against the same
+ *  trial, at every depth, and groups are walked with an explicit list so
+ *  an edit nested any permissible depth applies at the same call depth as
+ *  one sent alone. Each edit notes the ext-atmosphere participants it
+ *  changed, so an edit inside a `Batch` is seen as one sent alone is. A
+ *  refusal throws to `ingest`, which unwinds the one journal kept for the
+ *  whole top-level op; there are no marks and no catches below this
+ *  function.
+ * @param {FoldState} trial @param {any} op @param {Intake} intake
+ * @param {((trial: FoldState) => void)[]} undoStack */
+function takeOp(trial, op, intake, undoStack) {
+  /** @type {any[]} */
+  const todo = [op];
+  /** @type {number[]} */
+  const depths = [0];
+  while (todo.length > 0) {
+    const each = /** @type {any} */ (todo.pop());
+    const depth = /** @type {number} */ (depths.pop());
+    if (!isBatchOp(each)) {
+      takeEdit(trial, each, intake, undoStack);
+      continue;
+    }
+    const inner = each.Batch?.ops;
     if (!Array.isArray(inner)) throw new Error('Batch needs an "ops" array');
-    const step = freshTrial(trial);
-    for (const each of inner) takeOp(step.state, each, intake);
-    commitTrial(trial, step);
-    return;
+    groupDepthCheck(depth);
+    if (intake.rebuildIndexes) rebuildTrialIndexes(trial, intake, undoStack);
+    // Inner ops arrive as their own copies from ownCopy at intake, so one
+    // object sent in two inner ops is read as the plain JSON text of the
+    // batch, and each op's content is copied a fixed number of times no
+    // matter how deep the groups nest. Push in reverse so the walk meets
+    // them in their sent order; a hole in a holey ops array is met as
+    // undefined, as a for..of met it.
+    for (let i = inner.length - 1; i >= 0; i--) {
+      todo.push(inner[i]);
+      depths.push(depth + 1);
+    }
   }
-  bindOp(trial, op, intake.spawned);
+}
+
+/** Take one edit op into the trial, in place — the whole handling of one
+ *  op that is not a `Batch`. Binds and merges, reads strictly, applies,
+ *  then binds the names it wrote; a refusal throws to `ingest`, which
+ *  unwinds the op's journal.
+ * @param {FoldState} trial @param {any} op @param {Intake} intake
+ * @param {((trial: FoldState) => void)[]} undoStack */
+function takeEdit(trial, op, intake, undoStack) {
+  bindOp(trial, op, intake);
   strictOp(op);
   const c = classifyOp(op);
   if (c.kind !== "edit") throw new Error("only edit ops can be sent");
-  const step = freshTrial(trial);
-  applyEdit(step.state, c.edit, c.value);
-  for (const id of touchedIds([c])) {
-    const entity = step.state.byId.get(id);
-    if (entity) resolveNames(step.state, entity);
+  /** @type {Map<string, string>} */
+  const was = new Map();
+  /** @type {Map<string, string>} */
+  const now = new Map();
+  /** @type {Set<number>|null} */
+  let doomed = null;
+  if (intake.rebuildIndexes) rebuildTrialIndexes(trial, intake, undoStack);
+  const deleting = c.edit === "DeleteEntity" && trial.byId.has(c.value.id);
+  const h = deleting ? hierarchyOf(trial, intake, undoStack) : intake.hierarchy;
+  doomed = !deleting ? null
+    : h && h.unique ? hierarchySubtree(h, c.value.id)
+    : subtreeOf(trial, c.value.id);
+  readEditAtmosphere(trial, c, was, doomed);
+  recordUndo(trial, c, undoStack, doomed, intake);
+  if (c.edit === "DeleteEntity" && h && h.unique && doomed) {
+    const rootParent = trial.byId.get(c.value.id)?.parent ?? null;
+    if (rootParent !== null) h.children.get(rootParent)?.delete(c.value.id);
+    for (const d of doomed) {
+      const e = trial.byId.get(d);
+      h.children.delete(d);
+      trial.byId.delete(d);
+      if (e) {
+        trial.names.delete(e.name);
+        trial.nameToId.delete(e.name);
+        h.removed.add(e);
+      }
+    }
+  } else {
+    const beforeParent = c.edit === "ModifyEntity" ? trial.byId.get(c.value.id)?.parent ?? null : null;
+    applyEdit(trial, c.edit, c.value);
+    if (h && h.unique && c.edit === "SpawnEntity") {
+      const owned = trial.byId.get(c.value.entity.id);
+      if (owned && owned.parent !== undefined && owned.parent !== null) addChild(h, owned.parent, owned.id);
+    } else if (h && h.unique && c.edit === "ModifyEntity") {
+      moveChild(h, c.value.id, beforeParent, trial.byId.get(c.value.id)?.parent ?? null);
+    }
   }
-  bindCommittedRefs(step.state, c);
-  const was = atmosphereParticipants(trial);
-  const now = atmosphereParticipants(step.state);
+  for (const id of touchedIds([c])) {
+    const entity = trial.byId.get(id);
+    if (entity) resolveNames(trial, entity);
+  }
+  bindCommittedRefs(trial, c);
+  readEditAtmosphere(trial, c, now, doomed);
   const edit = intake.edits++;
   for (const key of new Set([...was.keys(), ...now.keys()])) {
     if (was.get(key) !== now.get(key)) intake.changedBy.set(key, { op: intake.op, edit, ...atmosphereFrame(op, key) });
   }
-  commitTrial(trial, step);
+}
+
+/** Rebuild `byId`, `names` and `nameToId` from `entities`, where the
+ *  per-copy intake before this change rebuilt them, journaling the prior
+ *  maps so a refusal keeps the maps the caller had. The record is pushed
+ *  before the maps are replaced: record first, then write.
+ *  @param {FoldState} trial @param {Intake} intake
+ *  @param {((trial: FoldState) => void)[]} undoStack */
+function rebuildTrialIndexes(trial, intake, undoStack) {
+  const prevById = trial.byId;
+  const prevNames = trial.names;
+  const prevNameToId = trial.nameToId;
+  // Record first, then write: an undo that threw would otherwise leave
+  // the prior maps with no record pointing at them.
+  undoStack.push((t) => {
+    t.byId = prevById;
+    t.names = prevNames;
+    t.nameToId = prevNameToId;
+  });
+  trial.byId = new Map(trial.entities.map((e) => [e.id, e]));
+  trial.names = new Set(trial.entities.map((e) => e.name));
+  trial.nameToId = new Map(trial.entities.map((e) => [e.name, e.id]));
+}
+
+/** The child index for a call's deletes, built on its first delete. A
+ *  world with duplicate ids or names (a hand-built or unvalidated base)
+ *  keeps applyEdit's whole-list filter so every entity of a doomed id
+ *  leaves at once. Building the index inside a recorded op journals
+ *  dropping it on unwind: earlier spawns and moves in a refused Batch
+ *  predate the index and are restored on the entities alone. Those spawn
+ *  and move undos read the index when they run, so dropping it is the
+ *  simpler state, not the only correct one.
+ *  @param {FoldState} trial @param {Intake} intake
+ *  @param {((trial: FoldState) => void)[]} undoStack @returns {Hierarchy} */
+function hierarchyOf(trial, intake, undoStack) {
+  if (intake.hierarchy) return intake.hierarchy;
+  const created = (/** @type {Hierarchy} */ h) => {
+    // Record first, then write (see rebuildTrialIndexes).
+    undoStack.push(() => { intake.hierarchy = null; });
+    intake.hierarchy = h;
+    return h;
+  };
+  /** @type {Map<number, Set<number>>} */
+  const children = new Map();
+  if (intake.rebuildIndexes) return created({ children, removed: new Set(), unique: false });
+  const seen = new Set();
+  for (const e of trial.entities) {
+    if (seen.has(e.id)) return created({ children, removed: new Set(), unique: false });
+    seen.add(e.id);
+  }
+  for (const e of trial.entities) {
+    if (e.parent !== undefined && e.parent !== null) addChild({ children }, e.parent, e.id);
+  }
+  return created({ children, removed: new Set(), unique: true });
+}
+
+/** @param {{children: Map<number, Set<number>>}} h @param {number} parent @param {number} id */
+function addChild(h, parent, id) {
+  let set = h.children.get(parent);
+  if (!set) h.children.set(parent, set = new Set());
+  set.add(id);
+}
+
+/** @param {Hierarchy} h @param {number} id @param {number|null} from @param {number|null} to */
+function moveChild(h, id, from, to) {
+  if (from === to) return;
+  if (from !== null) h.children.get(from)?.delete(id);
+  if (to !== null) addChild(h, to, id);
+}
+
+/** The subtree of `id` in the child index: the entity and its descendants.
+ *  A delete removes the root from its parent's child set and drops every
+ *  deleted id's own child set, so no entries of deleted ids remain in it.
+ *  @param {Hierarchy} h @param {number} id @returns {Set<number>} */
+function hierarchySubtree(h, id) {
+  const doomed = new Set([id]);
+  const queue = [id];
+  for (let i = 0; i < queue.length; i++) {
+    for (const child of h.children.get(queue[i]) ?? []) {
+      if (!doomed.has(child)) {
+        doomed.add(child);
+        queue.push(child);
+      }
+    }
+  }
+  return doomed;
+}
+
+/** Run the journal's records in reverse order, each BEFORE its record is
+ *  dropped: an undo that threw after being popped would leave its writes
+ *  in the trial with nothing left to restore them. Only the engine's
+ *  stack ever made an undo throw, and `ingest` unwinds shallowly now, so
+ *  this ordering is the record-first rule applied to the unwind itself.
+ *  @param {FoldState} trial @param {((trial: FoldState) => void)[]} undoStack */
+function unwind(trial, undoStack) {
+  while (undoStack.length > 0) {
+    undoStack[undoStack.length - 1](trial);
+    undoStack.pop();
+  }
+}
+
+/** Journal what one edit writes before it runs. A refusal unwinds the
+ *  whole top-level op's journal, this record included: a rename before a
+ *  bad parent, a spawn or patch whose behavior names nobody. References
+ *  are enough wherever applyEdit replaces a value rather than writing
+ *  through it.
+ * @param {FoldState} trial @param {ClassifiedEdit} c
+ * @param {((trial: FoldState) => void)[]} undoStack @param {Set<number>|null} doomed
+ * @param {Intake} intake */
+function recordUndo(trial, c, undoStack, doomed, intake) {
+  switch (c.edit) {
+    case "SpawnEntity": {
+      const id = c.value?.entity?.id;
+      if (trial.byId.has(id)) return;
+      const nextEntityId = trial.scene.next_entity_id;
+      const parent = c.value.entity.parent ?? null;
+      undoStack.push((t) => {
+        const owned = t.byId.get(id);
+        if (!owned) return;
+        const h = intake.hierarchy;
+        if (h && h.unique && parent !== null) h.children.get(parent)?.delete(id);
+        if (t.entities[t.entities.length - 1] === owned) t.entities.pop();
+        else t.entities = t.entities.filter((e) => e !== owned);
+        t.byId.delete(id);
+        t.names.delete(owned.name);
+        t.nameToId.delete(owned.name);
+        t.scene.next_entity_id = nextEntityId;
+      });
+      return;
+    }
+    case "DeleteEntity": {
+      if (doomed === null) return;
+      const entities = trial.entities;
+      const rootParent = trial.byId.get(c.value.id)?.parent ?? null;
+      const h = intake.hierarchy;
+      /** @type {{id: number, set: Set<number>}[]} */
+      const childSets = [];
+      if (h && h.unique) {
+        for (const d of doomed) {
+          const set = h.children.get(d);
+          if (set) childSets.push({ id: d, set });
+        }
+      }
+      /** @type {{id: number, entity: WorldEntity|undefined, hadName: boolean, namedId: number|undefined}[]} */
+      const removed = [];
+      for (const d of doomed) {
+        const e = trial.byId.get(d);
+        removed.push({
+          id: d,
+          entity: e,
+          hadName: e ? trial.names.has(e.name) : false,
+          namedId: e ? trial.nameToId.get(e.name) : undefined,
+        });
+      }
+      undoStack.push((t) => {
+        if (h && h.unique) {
+          for (const { id: d, set } of childSets) h.children.set(d, set);
+          if (rootParent !== null) addChild(h, rootParent, c.value.id);
+          // Not observable in ingest's result today: compaction reads h.removed
+          // only after the errors early return, and nothing else reads it.
+          // Kept so undo restores the index's removed set exactly.
+          for (const r of removed) if (r.entity) h.removed.delete(r.entity);
+        } else {
+          t.entities = entities;
+        }
+        for (const r of removed) {
+          if (!r.entity) continue;
+          t.byId.set(r.id, r.entity);
+          if (r.hadName) t.names.add(r.entity.name);
+          if (r.namedId !== undefined) t.nameToId.set(r.entity.name, r.namedId);
+        }
+      });
+      return;
+    }
+    case "ModifyEntity": {
+      const target = trial.byId.get(c.value.id);
+      if (target === undefined) return;
+      const backup = structuredClone(target);
+      const origParent = target.parent ?? null;
+      const hadName = trial.names.has(target.name);
+      const namedId = trial.nameToId.get(target.name);
+      undoStack.push((t) => {
+        const rec = /** @type {Record<string, any>} */ (target);
+        const h = intake.hierarchy;
+        if (h && h.unique) moveChild(h, target.id, target.parent ?? null, origParent);
+        if (target.name !== backup.name) {
+          t.names.delete(target.name);
+          t.nameToId.delete(target.name);
+          if (hadName) t.names.add(backup.name);
+          if (namedId !== undefined) t.nameToId.set(backup.name, namedId);
+        }
+        for (const key of Object.keys(rec)) delete rec[key];
+        Object.assign(rec, backup);
+      });
+      return;
+    }
+    case "SetEnvironment": {
+      const prev = trial.environment;
+      undoStack.push((t) => { t.environment = prev; });
+      return;
+    }
+    case "SetCamera": {
+      const prev = trial.camera;
+      undoStack.push((t) => { t.camera = prev; });
+      return;
+    }
+    case "SetAmbience": {
+      const prev = trial.ambience;
+      // Not observable in ingest's result today: undo runs only on a refusal,
+      // which returns errors alone, and no check or warning reads ambience.
+      // Kept so the trial is restored whole if a reader ever inspects it.
+      undoStack.push((t) => { t.ambience = prev; });
+      return;
+    }
+    case "SpawnAudioEmitter":
+    case "RemoveAudioEmitter": {
+      const name = c.value.name;
+      if (typeof name !== "string") return;
+      const had = trial.audioEmitters.has(name);
+      const prev = trial.audioEmitters.get(name);
+      undoStack.push((t) => {
+        if (had) t.audioEmitters.set(name, prev);
+        else t.audioEmitters.delete(name);
+      });
+      return;
+    }
+    case "ModifyWorld": {
+      const scene = trial.scene;
+      const prev = {
+        name: trial.name,
+        meta: scene.meta,
+        environment: trial.environment,
+        camera: trial.camera,
+        ambience: trial.ambience,
+        hadAvatar: Object.hasOwn(scene, "avatar"),
+        avatar: scene.avatar,
+        hadSoundtrack: Object.hasOwn(scene, "soundtrack"),
+        soundtrack: scene.soundtrack,
+        tours: scene.tours,
+        creations: scene.creations,
+      };
+      undoStack.push((t) => {
+        t.name = prev.name;
+        t.scene.meta = prev.meta;
+        t.environment = prev.environment;
+        t.camera = prev.camera;
+        t.ambience = prev.ambience;
+        // Not observable in ingest's result today: undo runs only on a
+        // refusal, which returns errors alone, and nothing a later op can
+        // send re-reads scene.avatar after a merge to produce an error.
+        // Kept so undo restores the scene exactly.
+        if (prev.hadAvatar) t.scene.avatar = prev.avatar;
+        else delete t.scene.avatar;
+        if (prev.hadSoundtrack) t.scene.soundtrack = prev.soundtrack;
+        else delete t.scene.soundtrack;
+        t.scene.tours = prev.tours;
+        t.scene.creations = prev.creations;
+      });
+      return;
+    }
+  }
+}
+
+/** Note the ext-atmosphere participants an edit can change, before or
+ *  after it applies: the environment for SetEnvironment and a ModifyWorld
+ *  carrying `environment`, and the entity (or deleted subtree) for an
+ *  entity edit. A spawn's id is unheld before it and its own after it; a
+ *  delete leaves its doomed ids unheld after it.
+ * @param {FoldState} trial @param {ClassifiedEdit} c
+ * @param {Map<string, string>} out @param {Set<number>|null} doomed */
+function readEditAtmosphere(trial, c, out, doomed) {
+  switch (c.edit) {
+    case "SetEnvironment":
+      environmentAtmosphereParticipants(trial.environment, out);
+      return;
+    case "ModifyWorld": {
+      const patch = c.value?.patch;
+      if (patch !== null && typeof patch === "object" && "environment" in patch) {
+        environmentAtmosphereParticipants(trial.environment, out);
+      }
+      return;
+    }
+    case "SpawnEntity":
+      entityAtmosphereParticipants(trial.byId.get(c.value?.entity?.id), out);
+      return;
+    case "ModifyEntity":
+      entityAtmosphereParticipants(trial.byId.get(c.value.id), out);
+      return;
+    case "DeleteEntity":
+      // Not observable in ingest's result today: cross-field rules query only
+      // live entities, and a respawn or later edit notes its own participants.
+      // Kept so changedBy records deletions per the Intake contract.
+      if (doomed !== null) {
+        for (const d of doomed) entityAtmosphereParticipants(trial.byId.get(d), out);
+      }
+      return;
+  }
+}
+
+/** Record a spawn's name → id write in the intake's max-heap, so an idless
+ *  spawn reads the largest id any name in `spawned` currently holds in
+ *  amortized O(log n) instead of scanning every spawned name.
+ * @param {Intake} intake @param {string} name @param {number} id */
+function noteSpawnedId(intake, name, id) {
+  if (Number.isNaN(id)) {
+    intake.spawnedNaN.add(name);
+    return;
+  }
+  intake.spawnedNaN.delete(name);
+  const heap = intake.spawnedHeap;
+  const entry = { name, id };
+  heap.push(entry);
+  let i = heap.length - 1;
+  while (i > 0) {
+    const p = (i - 1) >> 1;
+    if (heap[p].id >= id) break;
+    heap[i] = heap[p];
+    i = p;
+  }
+  heap[i] = entry;
+}
+
+/** The largest id currently held by a name in `spawned` (or -Infinity).
+ * @param {Intake} intake @returns {number} */
+function maxSpawnedId(intake) {
+  if (intake.spawnedNaN.size > 0) return NaN;
+  const heap = intake.spawnedHeap;
+  const spawned = intake.spawned;
+  while (heap.length > 0 && !Object.is(spawned[heap[0].name], heap[0].id)) {
+    const last = heap.pop();
+    if (last === undefined || heap.length === 0) break;
+    let i = 0;
+    while (true) {
+      const l = 2 * i + 1;
+      if (l >= heap.length) break;
+      const r = l + 1;
+      const c = r < heap.length && heap[r].id > heap[l].id ? r : l;
+      if (heap[c].id <= last.id) break;
+      heap[i] = heap[c];
+      i = c;
+    }
+    heap[i] = last;
+  }
+  return heap.length > 0 ? heap[0].id : -Infinity;
 }
 
 /** An op of the one kind `Batch`, as `bindOp` would read it.
@@ -1696,8 +2197,9 @@ function receiptWarnings(state) {
 }
 
 /** Names to ids, ids for spawns, merged struct patches — in place.
- * @param {FoldState} trial @param {any} op @param {Record<string, number>} spawned */
-function bindOp(trial, op, spawned) {
+ * @param {FoldState} trial @param {any} op @param {Intake} intake */
+function bindOp(trial, op, intake) {
+  const spawned = intake.spawned;
   if (op === null || typeof op !== "object" || Array.isArray(op)) {
     throw new Error('an op is an object like {"SpawnEntity": {…}}');
   }
@@ -1728,13 +2230,15 @@ function bindOp(trial, op, spawned) {
       const entity = body?.entity;
       if (entity === null || typeof entity !== "object") throw new Error('SpawnEntity needs an "entity" object');
       if (entity.id === undefined || entity.id === null) {
-        entity.id = Math.max(trial.scene.next_entity_id,
-          ...Object.values(spawned).map((id) => id + 1));
+        entity.id = Math.max(trial.scene.next_entity_id, maxSpawnedId(intake) + 1);
       } else if (typeof entity.id !== "number") {
         throw new Error("a new entity's id is a number, or left out to get one");
       }
       bindTopLevelRefs(entity);
-      if (typeof entity.name === "string") spawned[entity.name] = entity.id;
+      if (typeof entity.name === "string") {
+        spawned[entity.name] = entity.id;
+        noteSpawnedId(intake, entity.name, entity.id);
+      }
       return;
     }
     case "ModifyEntity": {
@@ -1769,10 +2273,16 @@ function bindOp(trial, op, spawned) {
         if (patch.avatar && typeof patch.avatar === "object") {
           eachRef("avatar", patch.avatar, (current, set) => set(resolve(current)));
         }
-        const now = toManifest(trial);
-        for (const field of ["meta", "environment", "camera", "avatar", "soundtrack"]) {
+        // The five merged fields read straight off the trial: toManifest
+        // would clone every entity only for mergePatch to clone these five.
+        for (const field of /** @type {const} */ (["meta", "environment", "camera", "avatar", "soundtrack"])) {
           if (patch[field] && typeof patch[field] === "object" && !Array.isArray(patch[field])) {
-            patch[field] = mergePatch(now[field], patch[field]);
+            const current = field === "meta"
+              ? { ...(trial.scene.meta ?? {}), name: trial.name }
+              : field === "environment" || field === "camera"
+                ? trial[field] ?? undefined
+                : trial.scene[field];
+            patch[field] = mergePatch(current, patch[field]);
           }
         }
       }
@@ -2065,19 +2575,29 @@ const isDirectional = (light) => isPlainObject(light) && (light.light_type ?? "d
 function atmosphereParticipants(state) {
   /** @type {Map<string, string>} */
   const out = new Map();
-  const block = /** @type {any} */ (state.environment)?.["ext-atmosphere"];
+  environmentAtmosphereParticipants(state.environment, out);
+  for (const entity of state.entities) entityAtmosphereParticipants(entity, out);
+  return out;
+}
+
+/** The environment's ext-atmosphere participants (`keys`, `time_of_day`).
+ * @param {any} environment @param {Map<string, string>} out */
+function environmentAtmosphereParticipants(environment, out) {
+  const block = environment?.["ext-atmosphere"];
   if (isPlainObject(block)) {
     if (block.keys !== undefined) out.set("keys", atmosphereText(block.keys));
     if (block.time_of_day !== undefined) out.set("time_of_day", atmosphereText(block.time_of_day));
   }
-  for (const entity of state.entities) {
-    if (!isPlainObject(entity)) continue;
-    const sun = /** @type {any} */ (entity)["ext-atmosphere"]?.sun;
-    if (sun !== undefined) out.set(`sun:${entity.id}`, atmosphereText(sun));
-    const light = /** @type {any} */ (entity).light;
-    out.set(`light:${entity.id}`, isPlainObject(light) ? String(light.light_type ?? "directional") : "none");
-  }
-  return out;
+}
+
+/** One entity's ext-atmosphere participants (`sun:<id>`, `light:<id>`).
+ * @param {any} entity @param {Map<string, string>} out */
+function entityAtmosphereParticipants(entity, out) {
+  if (!isPlainObject(entity)) return;
+  const sun = entity["ext-atmosphere"]?.sun;
+  if (sun !== undefined) out.set(`sun:${entity.id}`, atmosphereText(sun));
+  const light = entity.light;
+  out.set(`light:${entity.id}`, isPlainObject(light) ? String(light.light_type ?? "directional") : "none");
 }
 
 /** The frame an edit gives a participant's pointer: what the edit
