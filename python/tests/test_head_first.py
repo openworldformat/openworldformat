@@ -6,8 +6,10 @@ field and undoes. Python compares 2 and 2.0 as equal, as JSON does."""
 
 import hashlib
 import json
+import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 from openworldformat import (
     BASE_SNAPSHOT,
@@ -77,6 +79,53 @@ class HeadFirstTest(unittest.TestCase):
             self.assertEqual(normalized(to_manifest(state)), normalized(head), d.name)
             sha = hashlib.sha256((d / "manifest.json").read_bytes()).hexdigest()
             self.assertEqual(package["world_sha256"], sha, f"{d.name}: world_sha256")
+
+    def test_read_package_decodes_utf8_with_a_legacy_default_locale(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            world = Path(tmp) / "encoding.world"
+            world.mkdir()
+
+            def write_json(path, value):
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text(json.dumps(value, ensure_ascii=False), encoding="utf-8")
+
+            write_json(world / "snapshots" / "base.json", {
+                "version": 3,
+                "meta": {"name": "base", "description": "base — π"},
+                "entities": [],
+                "next_entity_id": 1,
+            })
+            write_json(world / "manifest.json", {
+                "version": 3,
+                "meta": {"name": "head", "description": "head — π"},
+                "entities": [],
+                "next_entity_id": 1,
+            })
+            write_json(world / "package.json", {
+                "format_version": 2,
+                "name": "package — π",
+            })
+            (world / "ops.jsonl").write_text(
+                json.dumps({"revision": 1, "message": "log — π", "ops": []}, ensure_ascii=False) + "\n",
+                encoding="utf-8",
+            )
+
+            original_read_text = Path.read_text
+
+            def legacy_read_text(path, encoding=None, errors=None):
+                return original_read_text(path, encoding=encoding or "cp1252", errors=errors)
+
+            with mock.patch.object(Path, "read_text", new=legacy_read_text):
+                base, entries, head, package = read_package(world)
+
+            for label, actual, expected in [
+                ("base", base["meta"]["description"], "base — π"),
+                ("log", entries[0]["message"], "log — π"),
+                ("head", head["meta"]["description"], "head — π"),
+                ("package", package["name"], "package — π"),
+            ]:
+                with self.subTest(label=label):
+                    self.assertEqual(actual, expected)
 
     def test_modify_world_reaches_every_scene_field_and_undoes(self):
         manifest = parse_manifest((ROOT / "examples" / "hello-world" / "manifest.json").read_text())

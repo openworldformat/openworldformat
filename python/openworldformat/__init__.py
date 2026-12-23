@@ -1863,14 +1863,14 @@ def read_package(world_dir) -> tuple:
         has no base to fold them from
     """
     world = Path(world_dir)
-    head = parse_manifest((world / "manifest.json").read_text())
+    head = parse_manifest((world / "manifest.json").read_text(encoding="utf-8"))
     log = world / "ops.jsonl"
     entries = [
-        parse_log_line(line) for line in log.read_text().splitlines() if line.strip()
+        parse_log_line(line) for line in log.read_text(encoding="utf-8").splitlines() if line.strip()
     ] if log.exists() else []
     base_path = world / BASE_SNAPSHOT
     if base_path.exists():
-        base = parse_manifest(base_path.read_text())
+        base = parse_manifest(base_path.read_text(encoding="utf-8"))
     elif any(edit_ops(e) for e in entries):
         raise WorldFormatError(
             f"{world.name}: the log holds edits but there is no {BASE_SNAPSHOT} to fold them from"
@@ -1878,7 +1878,7 @@ def read_package(world_dir) -> tuple:
     else:
         base = head
     package_path = world / "package.json"
-    package = json.loads(package_path.read_text()) if package_path.exists() else None
+    package = json.loads(package_path.read_text(encoding="utf-8")) if package_path.exists() else None
     return base, entries, head, package
 
 
