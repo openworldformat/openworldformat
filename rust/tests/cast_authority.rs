@@ -2,9 +2,12 @@
 //! "Intake") through `authoring::ingest`: the block's pointers on every op
 //! that carries it, a relationship to the entity itself however its `to`
 //! names it, any `to` inside a creation's part or an override patch, and
-//! the warning on a `to` a batch's delete left dangling, given on that
-//! batch alone. The suite's cases are in conformance/authoring/cases.json,
-//! run by authoring_outcomes.rs; these are the edges around them.
+//! the two warnings — on a `to` the batch's delete left dangling (an entity
+//! the batch made and deleted again included), and on a relationship an
+//! edit writes to an entity number that no entity holds — each given once,
+//! on that batch alone. The suite's cases are in
+//! conformance/authoring/cases.json, run by authoring_outcomes.rs; these
+//! are the edges around them.
 
 use openworldformat::authoring::{Ingested, ingest};
 use openworldformat::{WorldDoc, WorldManifest};
@@ -50,6 +53,43 @@ fn cast_warnings(done: &Ingested) -> Vec<String> {
         .filter(|w| w.contains("ext-cast relationship"))
         .cloned()
         .collect()
+}
+
+/// The receipt's two ext-cast warnings, in the words every reference gives
+/// them: a `to` the batch deleted, and one an edit wrote to an entity
+/// number that no entity holds (as a `look_at` target written that way is
+/// warned of).
+fn gone(holder: &str, to: u64) -> String {
+    format!(
+        "Entity '{holder}' has an ext-cast relationship to entity {to}, which this batch \
+         deleted (it names nothing until repointed or dropped)"
+    )
+}
+
+fn missing(holder: &str, to: u64) -> String {
+    format!(
+        "Entity '{holder}' has an ext-cast relationship to entity {to}, which is not in the \
+         world (it names nothing until repointed or dropped)"
+    )
+}
+
+/// An entity the batch makes (it takes the next id, 10), an edit that
+/// relates the lamp to it by name, and the delete that takes it again.
+fn make() -> Value {
+    json!({"SpawnEntity": {"entity": {"name": "k"}}})
+}
+
+fn relate() -> Value {
+    json!({"ModifyEntity": {"id": "lamp", "patch": {"ext-cast": {
+        "relationships": [{"to": "k", "kind": "leans on"}]}}}})
+}
+
+fn unmake() -> Value {
+    json!({"DeleteEntity": {"id": "k"}})
+}
+
+fn nudge() -> Value {
+    json!({"ModifyEntity": {"id": "lamp", "patch": {"transform": {"position": [1, 0, 0]}}}})
 }
 
 fn post(parts: Value) -> Value {
@@ -201,14 +241,11 @@ fn a_relationship_to_the_entity_itself_is_refused_however_the_to_names_it() {
 #[test]
 fn a_to_a_delete_left_dangling_is_warned_of_on_that_batch_and_only_there() {
     let doc = yard(&[]);
-    let gone = |id: u64| {
-        format!(
-            "Entity 'keeper' has an ext-cast relationship to entity {id}, which this batch \
-             deleted (it names nothing until repointed or dropped)"
-        )
-    };
     let deleted = committed(&doc, json!([{"DeleteEntity": {"id": "crate"}}]));
-    assert_eq!(cast_warnings(&deleted), vec![gone(2), gone(3)]);
+    assert_eq!(
+        cast_warnings(&deleted),
+        vec![gone("keeper", 2), gone("keeper", 3)]
+    );
     let keeper = serde_json::to_value(deleted.doc.get(5).unwrap()).unwrap();
     assert_eq!(keeper["ext-cast"]["relationships"][0]["to"], json!(2));
     let later = committed(
@@ -223,16 +260,198 @@ fn a_to_a_delete_left_dangling_is_warned_of_on_that_batch_and_only_there() {
         json!([{"DeleteEntity": {"id": "keeper"}}, {"DeleteEntity": {"id": "crate"}}]),
     );
     assert!(cast_warnings(&both).is_empty());
+    // A to by an id no entity held before the batch is the edit's own to
+    // warn of, in the edit's words — not the batch's delete's.
     let unheld = committed(
         &doc,
         modify_lamp(json!({"relationships": [{"to": 99, "kind": "x"}]})),
     );
-    assert!(cast_warnings(&unheld).is_empty());
+    assert_eq!(cast_warnings(&unheld), vec![missing("lamp", 99)]);
     let inner = committed(
         &doc,
         json!([{"Batch": {"ops": [{"DeleteEntity": {"id": "apple"}}]}}]),
     );
-    assert_eq!(cast_warnings(&inner), vec![gone(3)]);
+    assert_eq!(cast_warnings(&inner), vec![gone("keeper", 3)]);
+}
+
+#[test]
+fn a_relationship_written_to_an_entity_number_no_entity_holds_commits_with_one_warning() {
+    let doc = yard(&[]);
+    let written = json!({"relationships": [{"to": 99, "kind": "waits for"}]});
+    // Before, this committed as written and nothing was said. Now the
+    // receipt carries exactly one warning, the only one, naming the holder
+    // and the number — the words the core gives a `look_at` target written
+    // that way — and the relationship commits as written.
+    let first = committed(&doc, modify_lamp(written.clone()));
+    assert_eq!(first.warnings, vec![missing("lamp", 99)]);
+    let lamp = serde_json::to_value(first.doc.get(4).unwrap()).unwrap();
+    assert_eq!(lamp["ext-cast"], written);
+    // The control: written to an entity the world holds, by id or by name,
+    // nothing is said.
+    for to in [json!(2), json!("crate")] {
+        let done = committed(
+            &doc,
+            modify_lamp(json!({"relationships": [{"to": to, "kind": "waits for"}]})),
+        );
+        assert!(done.warnings.is_empty(), "{to}");
+    }
+    // Once: the edit that wrote it belongs to an earlier batch, so a later
+    // batch does not repeat it, though the relationship still dangles.
+    assert!(committed(&first.doc, json!([nudge()])).warnings.is_empty());
+    // One warning for the edit: a relationship beside it that resolves adds
+    // none, here on a spawn, which the warning names by its own name.
+    let spawn = committed(
+        &doc,
+        json!([{"SpawnEntity": {"entity": {"name": "k", "ext-cast": {"relationships": [
+            {"to": 99, "kind": "x"}, {"to": "lamp", "kind": "x"}]}}}}]),
+    );
+    assert_eq!(spawn.warnings, vec![missing("k", 99)]);
+    // Each relationship written to a number no entity holds is warned of
+    // once, as each one a delete leaves dangling is.
+    let both = committed(
+        &doc,
+        modify_lamp(json!({"relationships": [{"to": 98, "kind": "x"}, {"to": 99, "kind": "x"}]})),
+    );
+    assert_eq!(
+        both.warnings,
+        vec![missing("lamp", 98), missing("lamp", 99)]
+    );
+    // Inside a Batch, at every depth, the same, once.
+    let nested = committed(
+        &doc,
+        json!([{"Batch": {"ops": [{"Batch": {"ops": modify_lamp(written.clone())}}]}}]),
+    );
+    assert_eq!(nested.warnings, vec![missing("lamp", 99)]);
+    // What the batch leaves is what is warned of: a later op of the batch
+    // that gives the number an entity resolves the relationship, and
+    // nothing is said — as with a look_at.
+    let resolved = committed(
+        &doc,
+        json!([{"ModifyEntity": {"id": "lamp", "patch": {"ext-cast": {
+            "relationships": [{"to": 10, "kind": "x"}]}}}},
+            {"SpawnEntity": {"entity": {"id": 10, "name": "post"}}}]),
+    );
+    assert!(resolved.warnings.is_empty(), "{:?}", resolved.warnings);
+    // A later edit of the batch that rewrites or clears the block decides:
+    // nothing is left to warn of, and the same relationship sent twice is
+    // warned of once.
+    for (second, expected) in [
+        (modify_lamp(json!({"role": "lamp"})), Vec::new()),
+        (modify_lamp(json!(null)), Vec::new()),
+        (modify_lamp(written.clone()), vec![missing("lamp", 99)]),
+    ] {
+        let mut ops = modify_lamp(written.clone());
+        ops.as_array_mut()
+            .unwrap()
+            .extend(second.as_array().unwrap().iter().cloned());
+        assert_eq!(committed(&doc, ops).warnings, expected);
+    }
+}
+
+#[test]
+fn a_batch_that_makes_relates_and_deletes_warns_once_of_the_relationship_left_over() {
+    let doc = yard(&[]);
+    // Before, the world before the batch never held the entity, so nothing
+    // was said. Now the batch's delete left the relationship dangling, and
+    // the receipt's one warning says so, in the delete's words.
+    let done = committed(&doc, json!([make(), relate(), unmake()]));
+    assert_eq!(done.warnings, vec![gone("lamp", 10)]);
+    let lamp = serde_json::to_value(done.doc.get(4).unwrap()).unwrap();
+    assert_eq!(
+        lamp["ext-cast"]["relationships"],
+        json!([{"to": 10, "kind": "leans on"}])
+    );
+    assert!(!done.doc.contains(10));
+    // The controls: nothing is left over while the entity stands, and an
+    // entity made and deleted with no relationship naming it warns of
+    // nothing.
+    assert!(
+        committed(&doc, json!([make(), relate()]))
+            .warnings
+            .is_empty()
+    );
+    assert!(
+        committed(&doc, json!([make(), unmake()]))
+            .warnings
+            .is_empty()
+    );
+    // On that batch only: a later batch does not repeat it.
+    assert!(committed(&done.doc, json!([nudge()])).warnings.is_empty());
+    // A holder that went too warns of nothing.
+    assert!(
+        committed(
+            &doc,
+            json!([make(), relate(), unmake(), {"DeleteEntity": {"id": "lamp"}}])
+        )
+        .warnings
+        .is_empty()
+    );
+    // Inside a Batch, at every depth, the same, once.
+    for ops in [
+        json!([make(), relate(), unmake()]),
+        json!([{"Batch": {"ops": [make(), relate(), unmake()]}}]),
+    ] {
+        let inner = committed(&doc, json!([{"Batch": {"ops": ops}}]));
+        assert_eq!(inner.warnings, vec![gone("lamp", 10)]);
+    }
+    // By an explicit id, as by the name.
+    let explicit = committed(
+        &doc,
+        json!([{"SpawnEntity": {"entity": {"id": 12, "name": "k"}}},
+            {"ModifyEntity": {"id": "lamp", "patch": {"ext-cast": {"relationships": [{"to": 12, "kind": "x"}]}}}},
+            {"DeleteEntity": {"id": 12}}]),
+    );
+    assert_eq!(explicit.warnings, vec![gone("lamp", 12)]);
+    // One warning where both could apply. A relationship written to the
+    // number after the batch deleted it is the edit's, in the edit's words.
+    let after = committed(
+        &doc,
+        json!([make(), unmake(),
+            {"ModifyEntity": {"id": "lamp", "patch": {"ext-cast": {"relationships": [{"to": 10, "kind": "x"}]}}}}]),
+    );
+    assert_eq!(after.warnings, vec![missing("lamp", 10)]);
+    // One written to a number no entity held, which the batch then gives
+    // an entity and deletes, is still said once, in the edit's words.
+    let before = committed(
+        &doc,
+        json!([{"ModifyEntity": {"id": "lamp", "patch": {"ext-cast": {"relationships": [{"to": 10, "kind": "x"}]}}}},
+            {"SpawnEntity": {"entity": {"id": 10, "name": "k"}}},
+            {"DeleteEntity": {"id": 10}}]),
+    );
+    assert_eq!(before.warnings, vec![missing("lamp", 10)]);
+}
+
+#[test]
+fn a_fault_among_the_edits_that_would_warn_refuses_the_batch_at_the_fault() {
+    let doc = yard(&[]);
+    let fault = modify_lamp(json!({"prominence": "star"}))
+        .as_array()
+        .unwrap()
+        .first()
+        .unwrap()
+        .clone();
+    let at = "op 4: /ext-cast/prominence: expected lead, supporting or background";
+    let mut ops = modify_lamp(json!({"relationships": [{"to": 99, "kind": "x"}]}));
+    ops.as_array_mut()
+        .unwrap()
+        .extend([make(), relate(), unmake(), fault.clone()]);
+    assert_eq!(refused(&doc, ops), vec![at]);
+    // Before them, the fault is still the one named, at its op.
+    assert_eq!(
+        refused(&doc, json!([fault.clone(), make(), relate(), unmake()])),
+        vec!["op 0: /ext-cast/prominence: expected lead, supporting or background"]
+    );
+    // Inside the Batch, after the inner ops that would warn.
+    assert_eq!(
+        refused(
+            &doc,
+            json!([nudge(), {"Batch": {"ops": [make(), relate(), unmake(), fault]}}])
+        ),
+        vec!["op 1: /ext-cast/prominence: expected lead, supporting or background"]
+    );
+    // Nothing changed, and there is no receipt to warn on.
+    assert!(doc.get(4).unwrap().extra.is_empty());
+    assert!(!doc.contains(10));
 }
 
 #[test]

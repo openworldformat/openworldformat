@@ -87,8 +87,19 @@ changes. The new module is `ext_cast`, private, as `ext_about` is.
   commits, and its warnings say `Entity '<holder>' has an ext-cast
   relationship to entity <id>, which this batch deleted`, on that batch
   only: the warning compares the world before the batch with the world
-  it leaves, so a later batch does not repeat it. Before, nothing was
-  said. No length limit is set on the text.
+  it leaves, so a later batch does not repeat it. An entity the batch
+  made and deleted again counts as deleted: a batch that makes one,
+  relates another entity to it and deletes it warns of the relationship
+  left over. Before, nothing was said.
+- **Warned**: an edit that writes a relationship to an entity number that
+  no entity holds commits, and the receipt says once `Entity '<holder>'
+  has an ext-cast relationship to entity <id>, which is not in the
+  world`, as the core's receipt says of a `look_at` target written that
+  way. It is read on the world the batch leaves — a later op of the batch
+  that gives the number an entity leaves nothing to say — and on the
+  batch whose edit wrote it only, so a later batch does not repeat it.
+  Each relationship warns once, whichever of the two it is. Before, it
+  committed silently. No length limit is set on the text.
 - **Kept**: a `null` block clears it and a patch replaces it whole; a
   world that already holds a block the check would refuse still loads,
   and an edit that does not carry the block leaves it; a `to` by name
@@ -97,8 +108,10 @@ changes. The new module is `ext_cast`, private, as `ext_about` is.
   definition or on the environment is carried unread, as before.
 - **Tests**: `tests/cast_authority.rs` and the module's unit tests;
   `conformance/authoring/cases.json` gains the extension's authoring
-  cases, `conformance/extension-keys.json` gives a creation's part and an
-  entity a block, and `conformance/merge/cases/ext-cast-refs.json`
+  cases and a `warnings` member — the receipt's warnings, exactly — which
+  pins each of the two warnings to one, beside a control that warns of
+  nothing; `conformance/extension-keys.json` gives a creation's part and
+  an entity a block, and `conformance/merge/cases/ext-cast-refs.json`
   rewrites a `to` through a colliding id.
 
 ## 0.7.0: `meta` and creation definitions keep their extension keys; `ext-about`; `contents`; four authoring fixes; an unaimed camera turns with its parents

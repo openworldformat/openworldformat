@@ -18,11 +18,17 @@
 //!   (decision 18: ids there are local to the creation);
 //! - a relationship to the entity itself is refused once its `to` has
 //!   bound;
-//! - a `to` a batch's delete left dangling is warned of on that batch's
-//!   receipt, found from the world before the batch and the world it
-//!   leaves, so a later batch does not repeat it.
+//! - a `to` left dangling is warned of once on that batch's receipt: one
+//!   the batch's `DeleteEntity` left — an entity the batch made and
+//!   deleted again included — or one an edit wrote to an entity number
+//!   that no entity holds, as a `look_at` target written that way is
+//!   warned of. Read from the world before the batch, the world it leaves
+//!   and what the batch's edits wrote into the block, so a later batch
+//!   does not repeat it.
 //!
 //! No length limit is set: long text is an authority's policy.
+
+use std::collections::BTreeMap;
 
 use serde_json::Value;
 
@@ -217,31 +223,85 @@ pub(crate) fn validate_self(op: &EditOp) -> Result<(), String> {
     Ok(())
 }
 
-/// What a batch's deletes left dangling (the page's "Intake": warned of on
-/// that batch): a relationship, on an entity the world `after` still
-/// holds, whose `to` names an entity the world `before` the batch held and
-/// `after` does not. Read from the two worlds alone, so a later batch
-/// does not repeat it, and a relationship whose holder went too warns of
-/// nothing. Warnings never refuse.
-pub(crate) fn warnings(before: &WorldDoc, after: &WorldDoc) -> Vec<String> {
+/// What the batch's edits wrote into the block's relationships, for the
+/// warnings: the holder's id, then each relationship's index in the block
+/// the last edit left there, then the entity id it names and whether the
+/// world that edit made held an entity of that id.
+pub(crate) type Written = BTreeMap<u64, BTreeMap<usize, (u64, bool)>>;
+
+/// What an edit wrote into the block's relationships, read once the op's
+/// names have bound and it has applied: the spawn's entity, and a
+/// `ModifyEntity`'s patch when it carries the key (a `null` clears the
+/// block, an object replaces it whole). What stood for the holder is
+/// replaced; an edit that leaves the block alone leaves an earlier
+/// edit's record standing. Read for the warnings alone: nothing here
+/// refuses.
+pub(crate) fn note_edit(op: &EditOp, world: &WorldDoc, written: &mut Written) {
+    let (block, id) = match op {
+        EditOp::SpawnEntity { entity } => (entity.extra.get(EXT_CAST_KEY), entity.id.0),
+        EditOp::ModifyEntity { id, patch } => match patch.extra.get(EXT_CAST_KEY) {
+            Some(block) => (block.as_ref(), id.0),
+            None => return,
+        },
+        _ => return,
+    };
+    let record = block
+        .and_then(|block| block.get("relationships"))
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .enumerate()
+        .filter_map(|(n, relationship)| {
+            let to = relationship.get("to").and_then(id_of)?;
+            Some((n, (to, world.contains(to))))
+        })
+        .collect();
+    written.insert(id, record);
+}
+
+/// What a batch left dangling (the page's "Intake": warned of on that
+/// batch): a relationship, on an entity the world `after` still holds,
+/// whose `to` names an entity `after` does not hold, which the batch
+/// wrote (`written`, from [`note_edit`]) or which named an entity the
+/// world `before` the batch held. One the batch wrote while an entity
+/// held the id, and one that stood before the batch, say the batch
+/// deleted it — an entity the batch made and deleted again is one it
+/// deleted; one the batch wrote to an id no entity held says the id is
+/// not in the world, as a `look_at` target written that way says. A
+/// relationship the batch neither wrote nor left dangling is an earlier
+/// batch's to warn of, so a later batch does not repeat it, and a
+/// relationship whose holder went too warns of nothing. Each warns once,
+/// whatever else the batch did to what it names. Warnings never refuse.
+pub(crate) fn warnings(before: &WorldDoc, after: &WorldDoc, written: &Written) -> Vec<String> {
     let mut out = Vec::new();
     for entity in after.entities() {
+        let record = written.get(&entity.id.0);
         let relationships = entity
             .extra
             .get(EXT_CAST_KEY)
             .and_then(|block| block.get("relationships"))
             .and_then(Value::as_array);
-        for relationship in relationships.into_iter().flatten() {
+        for (n, relationship) in relationships.into_iter().flatten().enumerate() {
             let Some(to) = relationship.get("to").and_then(id_of) else {
                 continue;
             };
-            if after.contains(to) || !before.contains(to) {
+            if after.contains(to) {
                 continue;
             }
+            let deleted = match record.and_then(|record| record.get(&n)) {
+                Some(&(names, held)) if names == to => held,
+                _ if before.contains(to) => true,
+                _ => continue,
+            };
             out.push(format!(
-                "Entity '{}' has an ext-cast relationship to entity {to}, which this batch \
-                 deleted (it names nothing until repointed or dropped)",
-                entity.name.0
+                "Entity '{}' has an ext-cast relationship to entity {to}, {} (it names nothing \
+                 until repointed or dropped)",
+                entity.name.0,
+                if deleted {
+                    "which this batch deleted"
+                } else {
+                    "which is not in the world"
+                }
             ));
         }
     }

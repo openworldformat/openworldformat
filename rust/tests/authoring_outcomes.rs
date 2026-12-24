@@ -3,7 +3,7 @@
 //! what must come back. `manifest` predicates read the world as its
 //! manifest, on the ingested document and on the base folded with the
 //! committed ops; `undo_last` reads the world after the inverse of the
-//! batch's last op.
+//! batch's last op; `warnings` is the receipt's warnings, exactly.
 
 use std::path::PathBuf;
 
@@ -76,6 +76,7 @@ fn implemented(name: &str, expect: &Value) {
     const KNOWN: &[&str] = &[
         "result",
         "errors_contain",
+        "warnings",
         "warnings_contain",
         "spawned",
         "ops",
@@ -101,7 +102,13 @@ fn implemented(name: &str, expect: &Value) {
     let unread: &[&str] = if result == "committed" {
         &["errors_contain"]
     } else {
-        &["ops", "spawned", "warnings_contain", "undo_last"]
+        &[
+            "ops",
+            "spawned",
+            "warnings",
+            "warnings_contain",
+            "undo_last",
+        ]
     };
     for key in unread {
         shape(
@@ -137,6 +144,7 @@ fn implemented(name: &str, expect: &Value) {
         }
     };
     array_of(expect, "errors_contain", "expect.errors_contain", &string);
+    array_of(expect, "warnings", "expect.warnings", &string);
     array_of(
         expect,
         "warnings_contain",
@@ -205,6 +213,13 @@ fn authoring_outcomes_hold() {
             (Ok(done), Some("committed")) => {
                 if let Some(want) = expect["errors_contain"].as_array().and_then(|a| a.first()) {
                     panic!("{name}: committed, but the suite expects an error containing {want}");
+                }
+                if let Some(want) = expect["warnings"].as_array() {
+                    let want: Vec<&str> = want
+                        .iter()
+                        .map(|w| w.as_str().expect("a warning is a string"))
+                        .collect();
+                    assert_eq!(done.warnings, want, "{name}: warnings");
                 }
                 for want in expect["warnings_contain"].as_array().into_iter().flatten() {
                     let want = want.as_str().unwrap();

@@ -91,6 +91,7 @@ pub fn ingest(doc: &WorldDoc, batch: &Value) -> Result<Ingested, Refused> {
         trial: doc.clone(),
         next_id: doc.next_id(),
         spawned: BTreeMap::new(),
+        cast_written: BTreeMap::new(),
     };
     let mut committed = Vec::with_capacity(ops.len());
     let mut errors = Vec::new();
@@ -111,7 +112,11 @@ pub fn ingest(doc: &WorldDoc, batch: &Value) -> Result<Ingested, Refused> {
         // refused above — at bind, at the strict read, or at apply.
         warnings.push(issue.message);
     }
-    warnings.extend(crate::ext_cast::warnings(doc, &state.trial));
+    warnings.extend(crate::ext_cast::warnings(
+        doc,
+        &state.trial,
+        &state.cast_written,
+    ));
     Ok(Ingested {
         ops: committed,
         spawned: state.spawned,
@@ -130,6 +135,9 @@ struct State {
     trial: WorldDoc,
     next_id: u64,
     spawned: BTreeMap<String, u64>,
+    /// What the batch's edits wrote into `ext-cast` blocks
+    /// (`ext_cast::note_edit`), for the receipt's warnings.
+    cast_written: crate::ext_cast::Written,
 }
 
 impl State {
@@ -209,6 +217,7 @@ impl State {
             .bind_committed_refs(&mut op)
             .map_err(|e| format!("doesn't bind: {e}"))?;
         crate::ext_cast::validate_self(&op)?;
+        crate::ext_cast::note_edit(&op, &self.trial, &mut self.cast_written);
         Ok(op)
     }
 
