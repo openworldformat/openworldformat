@@ -91,6 +91,7 @@ pub fn ingest(doc: &WorldDoc, batch: &Value) -> Result<Ingested, Refused> {
         trial: doc.clone(),
         next_id: doc.next_id(),
         spawned: BTreeMap::new(),
+        cast_written: BTreeMap::new(),
     };
     let mut committed = Vec::with_capacity(ops.len());
     let mut errors = Vec::new();
@@ -111,6 +112,11 @@ pub fn ingest(doc: &WorldDoc, batch: &Value) -> Result<Ingested, Refused> {
         // refused above — at bind, at the strict read, or at apply.
         warnings.push(issue.message);
     }
+    warnings.extend(crate::ext_cast::warnings(
+        doc,
+        &state.trial,
+        &state.cast_written,
+    ));
     Ok(Ingested {
         ops: committed,
         spawned: state.spawned,
@@ -129,6 +135,9 @@ struct State {
     trial: WorldDoc,
     next_id: u64,
     spawned: BTreeMap<String, u64>,
+    /// What the batch's edits wrote into `ext-cast` blocks
+    /// (`ext_cast::note_edit`), for the receipt's warnings.
+    cast_written: crate::ext_cast::Written,
 }
 
 impl State {
@@ -207,6 +216,8 @@ impl State {
         self.trial
             .bind_committed_refs(&mut op)
             .map_err(|e| format!("doesn't bind: {e}"))?;
+        crate::ext_cast::validate_self(&op)?;
+        crate::ext_cast::note_edit(&op, &self.trial, &mut self.cast_written);
         Ok(op)
     }
 
@@ -359,8 +370,13 @@ impl State {
 
 /// The extension blocks a strict authority checks inside one op that is
 /// not a `Batch` (`take` reads a `Batch`'s inner ops one by one): an
-/// `ext-cinematography` track and an `ext-about` block. Pointers are
-/// relative to the entity or patch the op carries.
+/// `ext-cinematography` track, an `ext-about` block and an `ext-cast`
+/// block. Pointers are relative to the entity or patch the op carries.
+/// The first fault refuses, in the order every reference reads: on an
+/// entity or a patch, `ext-about` (with its override patches) before
+/// `ext-cast`; on a world patch, place by place — `meta`, then each
+/// creation's definition and each of its parts, a part's `ext-about`
+/// before its `ext-cast`.
 fn validate_blocks(raw: &Value) -> Result<(), String> {
     let Some((kind, body)) = raw.as_object().and_then(|object| object.iter().next()) else {
         return Ok(());
@@ -368,13 +384,18 @@ fn validate_blocks(raw: &Value) -> Result<(), String> {
     match kind.as_str() {
         "SpawnEntity" => {
             validate_entity_track(body.get("entity"))?;
-            crate::ext_about::validate_entity(body.get("entity"))
+            crate::ext_about::validate_entity(body.get("entity"))?;
+            crate::ext_cast::validate_entity(body.get("entity"))
         }
         "ModifyEntity" => {
             validate_entity_track(body.get("patch"))?;
-            crate::ext_about::validate_entity(body.get("patch"))
+            crate::ext_about::validate_entity(body.get("patch"))?;
+            crate::ext_cast::validate_entity(body.get("patch"))
         }
-        "ModifyWorld" => crate::ext_about::validate_world_patch(body.get("patch")),
+        "ModifyWorld" => crate::ext_about::validate_world_patch(
+            body.get("patch"),
+            crate::ext_cast::validate_part,
+        ),
         _ => Ok(()),
     }
 }

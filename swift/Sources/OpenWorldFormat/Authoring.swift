@@ -48,9 +48,11 @@ public struct Ingested: Equatable, Sendable {
     /// The world after the batch.
     public var state: FoldState
     /// What validation warns about in the new world — a behavior whose
-    /// target the batch deleted — in the words the Rust crate's validation
-    /// uses. Warnings never refuse (spec/session.md "Authoring"); an
-    /// authority puts them on the receipt.
+    /// target the batch deleted; an `ext-cast` relationship the batch left
+    /// dangling, an entity it made and deleted again included, or wrote to
+    /// an entity number that no entity holds — in the words the Rust
+    /// crate's validation uses. Warnings never refuse (spec/session.md
+    /// "Authoring"); an authority puts them on the receipt.
     public var warnings: [String]
 }
 
@@ -83,12 +85,14 @@ public func ingest(_ state: FoldState, _ batch: JSONValue) -> IngestResult {
     }
     var trial = state
     var spawned: [String: Int] = [:]
+    // What each edit wrote into an ext-cast block, for the warnings.
+    var castWritten: [Int: [Int: (names: Int, held: Bool)]] = [:]
     var committed: [JSONValue] = []
     var errors: [String] = []
     for (i, raw) in ops.enumerated() {
         do {
             var op = raw
-            try takeOp(&trial, &op, &spawned)
+            try takeOp(&trial, &op, &spawned, &castWritten)
             committed.append(op)
         } catch {
             errors.append("op \(i): \(message(of: error))")
@@ -99,7 +103,8 @@ public func ingest(_ state: FoldState, _ batch: JSONValue) -> IngestResult {
     }
     trial.appliedEdits = state.appliedEdits + committed.count
     return .ingested(Ingested(
-        ops: committed, spawned: spawned, state: trial, warnings: receiptWarnings(trial)
+        ops: committed, spawned: spawned, state: trial,
+        warnings: receiptWarnings(trial) + castWarnings(state, trial, castWritten)
     ))
 }
 
@@ -108,15 +113,18 @@ public func ingest(_ state: FoldState, _ batch: JSONValue) -> IngestResult {
 /// taken the same way inner op by inner op, each against a trial that
 /// already holds the `Batch`'s earlier ops, at every depth; it reaches
 /// the trial whole or not at all (`trial` is changed only on success).
+/// Each edit notes what it wrote into an `ext-cast` block (`castWritten`),
+/// so an edit inside a `Batch` is seen as one sent alone is.
 func takeOp(_ trial: inout FoldState, _ op: inout JSONValue,
-            _ spawned: inout [String: Int]) throws {
+            _ spawned: inout [String: Int],
+            _ castWritten: inout [Int: [Int: (names: Int, held: Bool)]]) throws {
     if case var .object(o) = op, o.count == 1, let body = o["Batch"] {
         guard case var .object(bodyO) = body, case var .array(inner)? = bodyO["ops"] else {
             throw OpenWorldFormatError.invalid("Batch needs an \"ops\" array")
         }
         var step = trial
         for i in inner.indices {
-            try takeOp(&step, &inner[i], &spawned)
+            try takeOp(&step, &inner[i], &spawned, &castWritten)
         }
         bodyO["ops"] = .array(inner)
         o["Batch"] = .object(bodyO)
@@ -139,6 +147,8 @@ func takeOp(_ trial: inout FoldState, _ op: inout JSONValue,
     // The committed op carries ids in every marked field, like the
     // document it just changed.
     try bindCommittedRefs(&op, in: step)
+    try validateCastSelf(op)
+    noteCastEdit(op, step, &castWritten)
     trial = step
 }
 
@@ -375,6 +385,191 @@ private func validateAboutEntity(_ entity: JSONValue?, _ at: String) throws {
     }
 }
 
+// MARK: - ext-cast
+
+// The implementing authority (spec/extensions/cast.md, "Intake"). The
+// block an op carries is read strictly, as the schema pins it; a
+// relationship to the entity itself is refused once its `to` has bound;
+// a `to` left dangling is warned of once on that batch's receipt: one the
+// batch's delete left (an entity the batch made and deleted again
+// included), or one an edit wrote to an entity number that no entity
+// holds, as a `look_at` target written that way is. No length limit is
+// set: long text is an authority's policy.
+
+/// The fields of an `ext-cast` block, and of one of its relationships.
+private let extCastFields: Set<String> = ["role", "prominence", "traits", "relationships"]
+private let extCastRelationshipFields: Set<String> = ["to", "kind", "note"]
+private let extCastProminences: Set<String> = ["lead", "supporting", "background"]
+
+/// An entity id as the schema has it: an integer of 0 or more (a JSON
+/// number with no fraction, `2.0` included).
+private func isCastId(_ value: JSONValue?) -> Bool {
+    guard case let .number(n)? = value else { return false }
+    return n.isFinite && n.rounded() == n && n >= 0
+}
+
+/// Strict authoring for the `ext-cast` block on an entity, an entity
+/// patch or a creation's part at `at` (the frame of the entity or patch
+/// the op carries), and on each override patch its `instance_of` carries.
+/// Absent or `null` (a clear), there is no block to check. Inside a part
+/// or an override patch (`local`) any `to` is refused (decision 18): ids
+/// there are local to the creation.
+private func validateCastEntity(_ entity: JSONValue?, _ at: String, local: Bool) throws {
+    if let block = entity?["ext-cast"] {
+        try validateCastBlock(block, "\(at)/ext-cast", local: local)
+    }
+    for (k, partOverride) in (entity?["instance_of"]?["overrides"]?.array ?? []).enumerated() {
+        try validateCastEntity(partOverride["patch"], "\(at)/instance_of/overrides/\(k)/patch", local: true)
+    }
+}
+
+/// Keys in code-point order, as the other four references sort them:
+/// Swift's own `<` on strings compares by canonical equivalence, which
+/// puts "e" + U+0301 (a decomposed é) after "f".
+private func codePointSorted(_ keys: Dictionary<String, JSONValue>.Keys) -> [String] {
+    keys.sorted { $0.unicodeScalars.lexicographicallyPrecedes($1.unicodeScalars) }
+}
+
+/// One `ext-cast` block at `root`, read in a fixed order: the block's
+/// keys, `role`, `prominence`, `traits`, then each relationship's keys,
+/// `to`, `kind` and `note`. The first fault refuses, at its pointer.
+private func validateCastBlock(_ block: JSONValue, _ root: String, local: Bool) throws {
+    func fail(_ path: String, _ message: String) -> Error {
+        OpenWorldFormatError.invalid("\(path): \(message)")
+    }
+    if case .null = block { return }
+    guard let block = block.object else { throw fail(root, "expected an object") }
+    for key in codePointSorted(block.keys) where !extCastFields.contains(key) {
+        throw fail("\(root)/\(key)", "unknown ext-cast field")
+    }
+    if let role = block["role"], role.string == nil {
+        throw fail("\(root)/role", "expected a string")
+    }
+    if let prominence = block["prominence"], !extCastProminences.contains(prominence.string ?? "") {
+        throw fail("\(root)/prominence", "expected lead, supporting or background")
+    }
+    if let traits = block["traits"] {
+        guard let traits = traits.array else { throw fail("\(root)/traits", "expected a list of strings") }
+        for (n, trait) in traits.enumerated() where trait.string == nil {
+            throw fail("\(root)/traits/\(n)", "expected a string")
+        }
+    }
+    guard let relationships = block["relationships"] else { return }
+    guard let list = relationships.array else {
+        throw fail("\(root)/relationships", "expected a list of relationships")
+    }
+    for (n, value) in list.enumerated() {
+        let path = "\(root)/relationships/\(n)"
+        guard let relationship = value.object else { throw fail(path, "expected an object") }
+        for key in codePointSorted(relationship.keys) where !extCastRelationshipFields.contains(key) {
+            throw fail("\(path)/\(key)", "unknown ext-cast field")
+        }
+        guard let to = relationship["to"], to != .null else { throw fail("\(path)/to", "to is required") }
+        if local { throw fail("\(path)/to", "no to inside a creation's part or an override patch") }
+        if !isCastId(to) && (to.string ?? "").isEmpty {
+            throw fail("\(path)/to", "expected an entity id (an integer of 0 or more) or a name")
+        }
+        guard let kind = relationship["kind"], kind != .null else { throw fail("\(path)/kind", "kind is required") }
+        if kind.string == nil { throw fail("\(path)/kind", "expected a string") }
+        if let note = relationship["note"], note.string == nil {
+            throw fail("\(path)/note", "expected a string")
+        }
+    }
+}
+
+/// A relationship to the entity itself, refused once the op's names have
+/// bound: the `to` of the spawn's entity or of the patch against the id it
+/// spawns or modifies — by id, by the spawn's own name, by a name an
+/// earlier op of the batch gave it, by the name the same patch gives it.
+private func validateCastSelf(_ op: JSONValue) throws {
+    let host: JSONValue?
+    let id: Double?
+    if let body = op["SpawnEntity"] {
+        host = body["entity"]
+        id = host?["id"]?.double
+    } else if let body = op["ModifyEntity"] {
+        host = body["patch"]
+        id = body["id"]?.double
+    } else {
+        return
+    }
+    guard let id, let relationships = host?["ext-cast"]?["relationships"]?.array else { return }
+    for (n, relationship) in relationships.enumerated() {
+        if isCastId(relationship["to"]), relationship["to"]?.double == id {
+            throw OpenWorldFormatError.invalid(
+                "/ext-cast/relationships/\(n)/to: a relationship to the entity itself")
+        }
+    }
+}
+
+/// What an edit wrote into a block's relationships, read once the edit's
+/// names have bound and it has applied: a `SpawnEntity`'s entity, and a
+/// `ModifyEntity`'s patch when it carries the key (a `null` clears the
+/// block, an object replaces it whole) — each relationship's `to` and
+/// whether the world the edit made holds an entity of that id. What stood
+/// for the holder is replaced; an edit that leaves the block alone leaves
+/// an earlier edit's record standing. A `Batch` is reached through its
+/// inner ops. Read for the warnings alone: nothing here refuses.
+private func noteCastEdit(_ op: JSONValue, _ world: FoldState,
+                          _ written: inout [Int: [Int: (names: Int, held: Bool)]]) {
+    let host: JSONValue?
+    let id: Int?
+    if let body = op["SpawnEntity"] {
+        host = body["entity"]
+        id = host?["id"]?.int
+    } else if let body = op["ModifyEntity"] {
+        host = body["patch"]
+        id = body["id"]?.int
+        // A patch that leaves the key out leaves the block as it stands.
+        guard host?.object?["ext-cast"] != nil else { return }
+    } else {
+        return
+    }
+    guard let id else { return }
+    var record: [Int: (names: Int, held: Bool)] = [:]
+    for (n, relationship) in (host?["ext-cast"]?["relationships"]?.array ?? []).enumerated() {
+        guard isCastId(relationship["to"]), let names = relationship["to"]?.int else { continue }
+        record[n] = (names, world.idToIndex[names] != nil)
+    }
+    written[id] = record
+}
+
+/// What a batch left dangling (spec/extensions/cast.md, "Intake": warned
+/// of on that batch): a relationship, on an entity the world `after`
+/// still holds, whose `to` names an entity `after` does not hold, which
+/// the batch wrote (`written`, from `noteCastEdit`) or which named an
+/// entity the world `before` the batch held. One the batch wrote while
+/// an entity held the id, and one that stood before the batch, say the
+/// batch deleted it — an entity the batch made and deleted again is one
+/// it deleted; one the batch wrote to an id no entity held says the id
+/// is not in the world, as a `look_at` target written that way says. A
+/// relationship the batch neither wrote nor left dangling is an earlier
+/// batch's to warn of, so a later batch does not repeat it, and a
+/// relationship whose holder went too warns of nothing. Each warns once,
+/// whatever else the batch did to what it names. Warnings never refuse.
+func castWarnings(_ before: FoldState, _ after: FoldState,
+                  _ written: [Int: [Int: (names: Int, held: Bool)]]) -> [String] {
+    var out: [String] = []
+    for entity in after.entities {
+        for (n, relationship) in (entity.fields["ext-cast"]?["relationships"]?.array ?? []).enumerated() {
+            guard isCastId(relationship["to"]), let to = relationship["to"]?.int else { continue }
+            // A relationship to an entity the batch leaves warns of nothing.
+            guard after.idToIndex[to] == nil else { continue }
+            let warn: (Bool) -> String = { held in
+                "Entity '\(entity.name)' has an ext-cast relationship to entity \(to), "
+                    + (held ? "which this batch deleted" : "which is not in the world")
+                    + " (it names nothing until repointed or dropped)"
+            }
+            if let wrote = written[entity.id]?[n], wrote.names == to {
+                out.append(warn(wrote.held))
+            } else if before.idToIndex[to] != nil {
+                out.append(warn(true))
+            }
+        }
+    }
+    return out
+}
+
 /// Strict authoring for a known ext-cinematography 0.4 track. This is
 /// validation only; it does not advertise or perform track evaluation.
 private func validateCinematographyTrack(_ block: JSONValue?) throws {
@@ -506,11 +701,13 @@ func strictOp(_ op: JSONValue) throws {
         checkEntity(body["entity"], "/\(kind)/entity", isPatch: false)
         try validateCinematographyTrack(body["entity"]?["ext-cinematography"])
         try validateAboutEntity(body["entity"], "")
+        try validateCastEntity(body["entity"], "", local: false)
     case "ModifyEntity":
         check(body, ["id", "patch"], "/\(kind)")
         checkEntity(body["patch"], "/\(kind)/patch", isPatch: true)
         try validateCinematographyTrack(body["patch"]?["ext-cinematography"])
         try validateAboutEntity(body["patch"], "")
+        try validateCastEntity(body["patch"], "", local: false)
     case "DeleteEntity":
         check(body, ["id"], "/\(kind)")
     case "SetEnvironment":
@@ -527,6 +724,7 @@ func strictOp(_ op: JSONValue) throws {
             try validateAbout(creation, extAboutDescriptionFields, "/creations/\(i)")
             for (j, part) in (creation["parts"]?.array ?? []).enumerated() {
                 try validateAboutEntity(part, "/creations/\(i)/parts/\(j)")
+                try validateCastEntity(part, "/creations/\(i)/parts/\(j)", local: true)
             }
         }
     default:

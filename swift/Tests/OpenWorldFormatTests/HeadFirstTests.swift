@@ -66,6 +66,10 @@ final class HeadFirstTests: XCTestCase {
         XCTAssertEqual(folded["creations"]?.array?.first?["parts"]?.array?.first?["ext-about"], raw["creations"]?.array?.first?["parts"]?.array?.first?["ext-about"])
         XCTAssertNotNil(raw["entities"]?.array?[2]["ext-about"])
         XCTAssertEqual(folded["entities"]?.array?[2]["ext-about"], raw["entities"]?.array?[2]["ext-about"])
+        XCTAssertNotNil(raw["creations"]?.array?.first?["parts"]?.array?.first?["ext-cast"])
+        XCTAssertEqual(folded["creations"]?.array?.first?["parts"]?.array?.first?["ext-cast"], raw["creations"]?.array?.first?["parts"]?.array?.first?["ext-cast"])
+        XCTAssertEqual(raw["entities"]?.array?[2]["ext-cast"]?["relationships"]?.array?.count, 1)
+        XCTAssertEqual(folded["entities"]?.array?[2]["ext-cast"], raw["entities"]?.array?[2]["ext-cast"])
     }
 
     func testEveryExampleIsHeadFirstItsManifestIsTheFoldToMain() throws {

@@ -2,7 +2,7 @@
   "version": 3,
   "meta": {
     "name": "conformance-extension-keys",
-    "description": "A world whose meta, whose one creation definition and one of whose entities carry registered extension keys: every reference must fold it back to itself with every block in place. It pins that the keys are carried through a read and the fold.",
+    "description": "A world whose meta, whose one creation definition and its part, and one of whose entities carry registered extension keys (ext-about everywhere; ext-cast on the part, without relationships, and on the entity, with one): every reference must fold it back to itself with every block in place. It pins that the keys are carried through a read and the fold.",
     "tags": [
       "conformance"
     ],
@@ -80,6 +80,14 @@
           },
           "ext-about": {
             "description": "The pole, sunk a hand's width into the ground."
+          },
+          "ext-cast": {
+            "role": "fence pole",
+            "prominence": "background",
+            "traits": [
+              "timber",
+              "weathered"
+            ]
           }
         }
       ],
@@ -141,6 +149,20 @@
       },
       "ext-about": {
         "description": "The post that marks where the path to the landing starts."
+      },
+      "ext-cast": {
+        "role": "the path's first post",
+        "prominence": "supporting",
+        "traits": [
+          "leaning"
+        ],
+        "relationships": [
+          {
+            "to": 2,
+            "kind": "lit first by",
+            "note": "the sun reaches it before the others"
+          }
+        ]
       }
     }
   ],

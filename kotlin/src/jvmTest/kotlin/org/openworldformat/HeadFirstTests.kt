@@ -80,6 +80,11 @@ class HeadFirstTests {
         assertEquals(setting, folded["meta"]?.obj?.get("ext-about"))
         assertEquals(creation, folded["creations"]?.arr?.get(0)?.obj?.get("ext-about"))
         assertEquals(entity, folded["entities"]?.arr?.get(2)?.obj?.get("ext-about"))
+        val castPart = raw["creations"]?.arr?.get(0)?.obj?.get("parts")?.arr?.get(0)?.obj?.get("ext-cast")
+        val castEntity = raw["entities"]?.arr?.get(2)?.obj?.get("ext-cast")
+        assertEquals(true, castPart != null && castEntity?.obj?.get("relationships")?.arr?.size == 1)
+        assertEquals(castPart, folded["creations"]?.arr?.get(0)?.obj?.get("parts")?.arr?.get(0)?.obj?.get("ext-cast"))
+        assertEquals(castEntity, folded["entities"]?.arr?.get(2)?.obj?.get("ext-cast"))
     }
 
     @Test

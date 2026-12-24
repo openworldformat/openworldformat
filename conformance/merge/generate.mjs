@@ -141,6 +141,44 @@ const handwritten = [
       ] },
     ],
   },
+  {
+    name: "extension-refs",
+    description:
+      "An extension’s marked references rewrite like the core’s: main’s camera 4A aims and focuses on maya; the branch spawns kai on the id maya holds, a camera 4B on kai, and re-aims 4A at kai. After the merge kai takes the fresh id and both ext-cinematography refs — in the spawn and in the patch — follow it: schema/entity-refs.json carries the extension schema’s x-entity-ref fields, and the merge walks that one list.",
+    base: { version: 3, meta: { name: "extension-refs" }, entities: [] },
+    main: [
+      { revision: 1, ops: [
+        { SpawnEntity: { entity: { id: 1, name: "maya" } } },
+        { SpawnEntity: { entity: { id: 2, name: "4A", "ext-cinematography": { camera: { focal_length_mm: 50, aim_entity: 1, focus_entity: 1 }, shot: { order: 1 } } } } },
+      ] },
+    ],
+    branch: [
+      { revision: 1, ops: [
+        { SpawnEntity: { entity: { id: 1, name: "kai" } } },
+        { SpawnEntity: { entity: { id: 3, name: "4B", "ext-cinematography": { camera: { focal_length_mm: 85, aim_entity: 1, focus_entity: 1 }, shot: { order: 2 } } } } },
+        { ModifyEntity: { id: 2, patch: { "ext-cinematography": { camera: { focal_length_mm: 50, aim_entity: 1, focus_entity: 1 }, shot: { order: 1 } } } } },
+      ] },
+    ],
+  },
+  {
+    name: "ext-cast-refs",
+    description:
+      "ext-cast's marked to rewrites like the core's references: main's keeper names maya; the branch spawns kai on the id maya holds, a ferryman whose relationships name kai and main's keeper, and re-points main's keeper at kai. After the merge kai takes the fresh id and every to that named the branch's id 1 follows it, in the spawn and in the patch; the to naming main's keeper (2) stays.",
+    base: { version: 3, meta: { name: "ext-cast-refs" }, entities: [] },
+    main: [
+      { revision: 1, ops: [
+        { SpawnEntity: { entity: { id: 1, name: "maya" } } },
+        { SpawnEntity: { entity: { id: 2, name: "keeper", "ext-cast": { role: "yard keeper", relationships: [{ to: 1, kind: "sister" }] } } } },
+      ] },
+    ],
+    branch: [
+      { revision: 1, ops: [
+        { SpawnEntity: { entity: { id: 1, name: "kai" } } },
+        { SpawnEntity: { entity: { id: 3, name: "ferryman", "ext-cast": { relationships: [{ to: 1, kind: "brother" }, { to: 2, kind: "rival" }] } } } },
+        { ModifyEntity: { id: 2, patch: { "ext-cast": { role: "yard keeper", relationships: [{ to: 1, kind: "owes money to" }] } } } },
+      ] },
+    ],
+  },
 ];
 
 // ---------------------------------------------------------------------------

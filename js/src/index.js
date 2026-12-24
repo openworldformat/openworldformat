@@ -1560,8 +1560,9 @@ export function mergePatch(current, change) {
  * @param {any} batch
  * @returns {{ok: true, ops: any[], spawned: Record<string, number>, state: FoldState, warnings: string[]}
  *   | {ok: false, errors: string[]}} — `warnings` is what validation warns
- *   about in the new world (a behavior whose target the batch deleted);
- *   warnings never refuse.
+ *   about in the new world (a behavior whose target the batch deleted; an
+ *   `ext-cast` relationship the batch left dangling or wrote to an entity
+ *   number that no entity holds); warnings never refuse.
  */
 export function ingest(state, batch) {
   const ops = Array.isArray(batch) ? batch : batch?.ops;
@@ -1582,7 +1583,7 @@ export function ingest(state, batch) {
   // changed it, with the frame its pointers take in that edit.
   const atmosphereBefore = atmosphereParticipants(state);
   /** @type {Intake} */
-  const intake = { spawned, changedBy: new Map(), op: 0, edits: 0 };
+  const intake = { spawned, changedBy: new Map(), castWritten: new Map(), op: 0, edits: 0 };
   ops.forEach((raw, i) => {
     try {
       const op = structuredClone(raw);
@@ -1602,7 +1603,7 @@ export function ingest(state, batch) {
     ops: committed,
     spawned,
     state: trial,
-    warnings: [...receiptWarnings(trial), ...atmosphereWarnings(trial)],
+    warnings: [...receiptWarnings(trial), ...atmosphereWarnings(trial), ...castWarnings(state, trial, intake.castWritten)],
   };
 }
 
@@ -1610,9 +1611,13 @@ export function ingest(state, batch) {
  * and, for ext-atmosphere's cross-field checks, the last edit that changed
  * each participant — the sent op that holds it (`op`), its place among
  * the batch's edits at every depth (`edit`), and the frame its pointers
- * take in that edit.
+ * take in that edit — and, for ext-cast's warnings, what each edit wrote
+ * into a block's relationships (`castWritten`: the holder's id, then the
+ * relationship's index, then the entity id it names and whether the
+ * world the edit made held an entity of that id).
  * @typedef {{op: number, edit: number, frame: string, kind: string}} AtmosphereChange
- * @typedef {{spawned: Record<string, number>, changedBy: Map<string, AtmosphereChange>, op: number, edits: number}} Intake
+ * @typedef {{to: number, held: boolean}} CastWrite
+ * @typedef {{spawned: Record<string, number>, changedBy: Map<string, AtmosphereChange>, castWritten: Map<number, Map<number, CastWrite>>, op: number, edits: number}} Intake
  */
 
 /** Take one op into the trial, in place: bind and merge, read strictly,
@@ -1620,8 +1625,9 @@ export function ingest(state, batch) {
  *  `Batch` op is taken the same way inner op by inner op, each against a
  *  trial that already holds the `Batch`'s earlier ops, at every depth; it
  *  reaches the trial whole or not at all. Each edit notes the
- *  ext-atmosphere participants it changed, so an edit inside a `Batch` is
- *  seen as one sent alone is.
+ *  ext-atmosphere participants it changed and what it wrote into an
+ *  `ext-cast` block, so an edit inside a `Batch` is seen as one sent
+ *  alone is.
  * @param {FoldState} trial @param {any} op @param {Intake} intake */
 function takeOp(trial, op, intake) {
   if (isBatchOp(op)) {
@@ -1643,6 +1649,8 @@ function takeOp(trial, op, intake) {
     if (entity) resolveNames(step.state, entity);
   }
   bindCommittedRefs(step.state, c);
+  validateCastSelf(c);
+  noteCastEdit(c, step.state, intake.castWritten);
   const was = atmosphereParticipants(trial);
   const now = atmosphereParticipants(step.state);
   const edit = intake.edits++;
@@ -1906,6 +1914,182 @@ function validateAboutEntity(entity, at) {
   overrides.forEach((/** @type {any} */ o, /** @type {number} */ k) => {
     validateAboutEntity(o?.patch, `${at}/instance_of/overrides/${k}/patch`);
   });
+}
+
+// ---------------------------------------------------------------------------
+// ext-cast: the implementing authority (spec/extensions/cast.md, "Intake").
+// The block an op carries is read strictly, as the schema pins it; a
+// relationship to the entity itself is refused once its `to` has bound; a
+// `to` left dangling is warned of once on that batch's receipt: one the
+// batch's delete left (an entity the batch made and deleted again
+// included), or one an edit wrote to an entity number that no entity
+// holds, as a `look_at` target written that way is. No length limit is
+// set: long text is an authority's policy.
+// ---------------------------------------------------------------------------
+
+/** The fields of an `ext-cast` block, and of one of its relationships. */
+const EXT_CAST_FIELDS = ["role", "prominence", "traits", "relationships"];
+const EXT_CAST_RELATIONSHIP_FIELDS = ["to", "kind", "note"];
+const EXT_CAST_PROMINENCES = ["lead", "supporting", "background"];
+
+/** An entity id as the schema has it: an integer of 0 or more (a JSON
+ * number with no fraction, `2.0` included).
+ * @param {any} v @returns {boolean} */
+const isCastId = (v) => typeof v === "number" && Number.isInteger(v) && v >= 0;
+
+/** Strict authoring for the `ext-cast` block on an entity, an entity
+ * patch or a creation's part at `at` (the frame of the entity or patch
+ * the op carries), and on each override patch its `instance_of` carries.
+ * Absent or `null` (a clear), there is no block to check. Inside a part
+ * or an override patch (`local`) any `to` is refused (decision 18): ids
+ * there are local to the creation.
+ * @param {any} entity @param {string} at @param {boolean} local */
+function validateCastEntity(entity, at, local) {
+  validateCastBlock(entity?.["ext-cast"], `${at}/ext-cast`, local);
+  const overrides = entity?.instance_of?.overrides;
+  if (!Array.isArray(overrides)) return;
+  overrides.forEach((/** @type {any} */ o, /** @type {number} */ k) => {
+    validateCastEntity(o?.patch, `${at}/instance_of/overrides/${k}/patch`, true);
+  });
+}
+
+/** One `ext-cast` block at `root`, read in a fixed order: the block's
+ * keys (the first unknown one in code-point order, as every reference
+ * reports it), `role`, `prominence`, `traits`, then each relationship's
+ * keys, `to`, `kind` and `note`. The first fault refuses, at its pointer.
+ * @param {any} block @param {string} root @param {boolean} local */
+function validateCastBlock(block, root, local) {
+  if (block === undefined || block === null) return;
+  /** @type {(path: string, message: string) => never} */
+  const fail = (path, message) => { throw new Error(`${path}: ${message}`); };
+  if (!isPlainObject(block)) fail(root, "expected an object");
+  for (const key of Object.keys(block).sort(compareByCodePoint)) {
+    if (!EXT_CAST_FIELDS.includes(key)) fail(`${root}/${key}`, "unknown ext-cast field");
+  }
+  if ("role" in block && typeof block.role !== "string") fail(`${root}/role`, "expected a string");
+  if ("prominence" in block && !EXT_CAST_PROMINENCES.includes(block.prominence)) {
+    fail(`${root}/prominence`, "expected lead, supporting or background");
+  }
+  if ("traits" in block) {
+    if (!Array.isArray(block.traits)) fail(`${root}/traits`, "expected a list of strings");
+    block.traits.forEach((/** @type {any} */ t, /** @type {number} */ n) => {
+      if (typeof t !== "string") fail(`${root}/traits/${n}`, "expected a string");
+    });
+  }
+  if (!("relationships" in block)) return;
+  if (!Array.isArray(block.relationships)) fail(`${root}/relationships`, "expected a list of relationships");
+  block.relationships.forEach((/** @type {any} */ r, /** @type {number} */ n) => {
+    const path = `${root}/relationships/${n}`;
+    if (!isPlainObject(r)) fail(path, "expected an object");
+    for (const key of Object.keys(r).sort(compareByCodePoint)) {
+      if (!EXT_CAST_RELATIONSHIP_FIELDS.includes(key)) fail(`${path}/${key}`, "unknown ext-cast field");
+    }
+    if (r.to === undefined || r.to === null) fail(`${path}/to`, "to is required");
+    if (local) fail(`${path}/to`, "no to inside a creation's part or an override patch");
+    if (!isCastId(r.to) && !(typeof r.to === "string" && r.to.length > 0)) {
+      fail(`${path}/to`, "expected an entity id (an integer of 0 or more) or a name");
+    }
+    if (r.kind === undefined || r.kind === null) fail(`${path}/kind`, "kind is required");
+    if (typeof r.kind !== "string") fail(`${path}/kind`, "expected a string");
+    if ("note" in r && typeof r.note !== "string") fail(`${path}/note`, "expected a string");
+  });
+}
+
+/** A relationship to the entity itself, refused once the op's names have
+ * bound: the `to` of the spawn's entity or of the patch against the id it
+ * spawns or modifies — by id, by the spawn's own name, by a name an
+ * earlier op of the batch gave it, by the name the same patch gives it.
+ * @param {ClassifiedEdit} c */
+function validateCastSelf(c) {
+  /** @type {any} */
+  let host;
+  /** @type {any} */
+  let id;
+  if (c.edit === "SpawnEntity") {
+    host = c.value?.entity;
+    id = host?.id;
+  } else if (c.edit === "ModifyEntity") {
+    host = c.value?.patch;
+    id = c.value?.id;
+  } else {
+    return;
+  }
+  const relationships = host?.["ext-cast"]?.relationships;
+  if (!Array.isArray(relationships) || typeof id !== "number") return;
+  relationships.forEach((/** @type {any} */ r, /** @type {number} */ n) => {
+    if (isPlainObject(r) && r.to === id) {
+      throw new Error(`/ext-cast/relationships/${n}/to: a relationship to the entity itself`);
+    }
+  });
+}
+
+/** What an edit wrote into a block's relationships, read once the edit's
+ * names have bound and it has applied: a `SpawnEntity`'s entity, and a
+ * `ModifyEntity`'s patch when it carries the key (a `null` clears the
+ * block, an object replaces it whole) — each relationship's `to` and
+ * whether the world the edit made holds an entity of that id. What stood
+ * for the holder is replaced; an edit that leaves the block alone leaves
+ * an earlier edit's record standing. A `Batch` is reached through its
+ * inner ops. Read for the warnings alone: nothing here refuses.
+ * @param {ClassifiedEdit} c @param {FoldState} world @param {Intake['castWritten']} written */
+function noteCastEdit(c, world, written) {
+  /** @type {any} */
+  let host;
+  /** @type {any} */
+  let id;
+  if (c.edit === "SpawnEntity") {
+    host = c.value?.entity;
+    id = host?.id;
+  } else if (c.edit === "ModifyEntity") {
+    host = c.value?.patch;
+    id = c.value?.id;
+    if (!isPlainObject(host) || !("ext-cast" in host)) return;
+  } else {
+    return;
+  }
+  if (typeof id !== "number") return;
+  /** @type {Map<number, CastWrite>} */
+  const record = new Map();
+  const block = host?.["ext-cast"];
+  const relationships = isPlainObject(block) && Array.isArray(block.relationships) ? block.relationships : [];
+  relationships.forEach((/** @type {any} */ r, /** @type {number} */ n) => {
+    if (isPlainObject(r) && isCastId(r.to)) record.set(n, { to: r.to, held: world.byId.has(r.to) });
+  });
+  written.set(id, record);
+}
+
+/** What a batch left dangling (spec/extensions/cast.md, "Intake": warned
+ * of on that batch): a relationship, on an entity the world `after`
+ * still holds, whose `to` names an entity `after` does not hold, which
+ * the batch wrote (`written`, from `noteCastEdit`) or which named an
+ * entity the world `before` the batch held. One the batch wrote while
+ * an entity held the id, and one that stood before the batch, say the
+ * batch deleted it — an entity the batch made and deleted again is one
+ * it deleted; one the batch wrote to an id no entity held says the id
+ * is not in the world, as a `look_at` target written that way says. A
+ * relationship the batch neither wrote nor left dangling is an earlier
+ * batch's to warn of, so a later batch does not repeat it, and a
+ * relationship whose holder went too warns of nothing. Each warns once,
+ * whatever else the batch did to what it names. Warnings never refuse.
+ * @param {FoldState} before @param {FoldState} after @param {Intake['castWritten']} written @returns {string[]} */
+function castWarnings(before, after, written) {
+  /** @type {string[]} */
+  const out = [];
+  for (const entity of after.entities) {
+    const relationships = /** @type {any} */ (entity)?.["ext-cast"]?.relationships;
+    if (!Array.isArray(relationships)) continue;
+    relationships.forEach((/** @type {any} */ r, /** @type {number} */ n) => {
+      if (!isPlainObject(r) || !isCastId(r.to) || after.byId.has(r.to)) return;
+      /** @param {boolean} held @returns {string} */
+      const warn = (held) => `Entity '${entity.name}' has an ext-cast relationship to entity ${r.to}, `
+        + (held ? "which this batch deleted" : "which is not in the world")
+        + " (it names nothing until repointed or dropped)";
+      const wrote = written.get(entity.id)?.get(n);
+      if (wrote && wrote.to === r.to) out.push(warn(wrote.held));
+      else if (before.byId.has(r.to)) out.push(warn(true));
+    });
+  }
+  return out;
 }
 
 // ---------------------------------------------------------------------------
@@ -2259,6 +2443,7 @@ function strictOp(op) {
     check(entity?.light, LIGHT_KEYS, `${path}/light`);
     validateCinematographyTrack(entity?.["ext-cinematography"]);
     validateAboutEntity(entity, "");
+    validateCastEntity(entity, "", false);
     validateAtmosphereEntity(entity?.["ext-atmosphere"]);
   };
   const [kind] = Object.keys(op);
@@ -2296,6 +2481,7 @@ function strictOp(op) {
             if (Array.isArray(creation.parts)) {
               creation.parts.forEach((/** @type {any} */ part, /** @type {number} */ j) => {
                 validateAboutEntity(part, `/creations/${i}/parts/${j}`);
+                validateCastEntity(part, `/creations/${i}/parts/${j}`, true);
               });
             }
           }

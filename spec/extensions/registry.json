@@ -148,11 +148,23 @@
     },
     "ext-cast": {
       "version": "0.1.0",
-      "status": "proposed",
+      "status": "experimental",
       "spec": "spec/extensions/cast.md",
       "rfc": "spec/rfcs/character-records.md",
       "schema": "schema/extensions/ext-cast.schema.json",
-      "notes": "Character records: a block on any entity holds what it is in the world (a role, a phrase, and a prominence, lead, supporting or background), a list of short traits a tool lists and filters by, and its relationships to other entities, each directed, with a free-text kind, an optional note and a to, an entity reference marked x-entity-ref, so schema/entity-refs.json carries relationships[*].to and binding at intake, merge rewriting and ingestion validation reach it in every reference. A persona's prose is ext-about's description, and no field here repeats it. An implementing authority refuses a key the page does not name (schedule, version 0.2's key, among them), a missing to or kind, a value of the wrong type, an unlisted prominence, a relationship to the entity itself and a to inside a creation's part or an override patch, with a JSON pointer; one that does not admits the registered name and carries the block. Proposed with the page, the schema and its RFC, whose decisions were taken on 2026-12-11, each as recommended; version 0.1 holds the text records and relationships, and the day schedule the RFC decides enters as version 0.2. It becomes experimental with the round-trip test, the 0.1 authoring cases and the merge case that rewrites a to passing in the five references, and leaves experimental when two implementers sign off and a producer ships a package using it."
+      "implementations": [
+        "rust/src/ext_cast.rs (crates.io openworldformat; the checks and the warning authoring::ingest runs)",
+        "js/src/index.js (npm openworldformat; the checks and the warning ingest runs)",
+        "python/openworldformat/__init__.py (PyPI openworldformat; the checks and the warning ingest runs)",
+        "swift/Sources/OpenWorldFormat/Authoring.swift (SwiftPM OpenWorldFormat; the checks and the warning ingest runs)",
+        "kotlin/src/commonMain/kotlin/org/openworldformat/Authoring.kt (Maven org.openworldformat; the checks and the warning ingest runs)"
+      ],
+      "conformance": [
+        "conformance/extension-keys.json",
+        "conformance/authoring/cases.json",
+        "conformance/merge/cases/ext-cast-refs.json"
+      ],
+      "notes": "Character records: a block on any entity holds what it is in the world (a role, a phrase, and a prominence, lead, supporting or background), a list of short traits a tool lists and filters by, and its relationships to other entities, each directed, with a free-text kind, an optional note and a to, an entity reference marked x-entity-ref, so schema/entity-refs.json carries relationships[*].to and binding at intake, merge rewriting and ingestion validation reach it in every reference. A persona's prose is ext-about's description, and no field here repeats it. An implementing authority refuses a key the page does not name (schedule, version 0.2's key, among them), a missing to or kind, a value of the wrong type, an unlisted prominence, a relationship to the entity itself and a to inside a creation's part or an override patch, with a JSON pointer, and warns on the receipt of the batch whose delete left a to dangling; one that does not admits the registered name and carries the block. Its RFC's decisions were taken on 2026-12-11, each as recommended; version 0.1 holds the text records and relationships, and the day schedule the RFC decides enters as version 0.2. Experimental with the five references' implementing authority, which reads the block on entities, entity patches, creation parts and their instance override patches, refuses a relationship to the entity itself once its to has bound and warns on a to the batch's delete left dangling, setting no length limit, and with the round-trip test, the 0.1 authoring cases and the merge case that rewrites a to (the conformance files above), passing in all five; it leaves experimental when two implementers sign off and a producer ships a package using it."
     }
   }
 }

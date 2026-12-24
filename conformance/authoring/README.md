@@ -24,13 +24,18 @@ the batch left after the inverse of its last committed op is applied to
 it as a log entry, the inverse computed against the world before that
 op as [spec/session.md](../../spec/session.md) defines it ("The op
 kinds": every edit has a computable inverse, and undo is appending it).
+`warnings` is the receipt's warnings, exactly: the list a committed
+batch's receipt carries, in order, compared as text. `warnings_contain`
+asks that some warning holds each of its strings; `warnings` asks that
+the receipt hold these and no others, so a case can pin a warning to
+once and a control to nothing.
 A runner fails a case whose `expect` holds a member it does not
 implement, rather than passing it unread; one whose member has the wrong
 shape (a list of predicates or strings that is not an array, `spawned`
 or `undo_last` not an object, a predicate without the `path` and
 `equals` it needs, or a `world` predicate without `entity`); and one
 carrying a member its result never reads (a refused case with `ops`,
-`spawned`, `warnings_contain` or `undo_last`). Every runner reads a path
+`spawned`, `warnings`, `warnings_contain` or `undo_last`). Every runner reads a path
 and equality alike: an array segment is a non-negative integer with no
 sign and no leading zero, a JSON `null` at a path is a value and not a
 path that leads nowhere, and an array equals only an array.
@@ -46,7 +51,11 @@ Runners: every reference's `ingest` — the Rust crate's
 The `warnings_contain` predicate is why every ingest returns `warnings`:
 what validation warns about in the world the batch made (a behavior
 whose target the batch deleted), in the words the Rust crate uses, so a
-receipt reads the same from every reference.
+receipt reads the same from every reference. The `ext-cast` cases use
+`warnings` to pin each of that extension's two warnings to one — a
+relationship an edit writes to an entity number that no entity holds,
+and one a batch's delete left dangling, an entity the batch made and
+deleted again included — each beside a control that warns of nothing.
 The first cases are the class a cold agent run found a live authority
 getting wrong — a behavior target sent by name committed as the name, and
 the package stopped verifying against its own history — which no earlier

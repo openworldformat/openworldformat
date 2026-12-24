@@ -472,6 +472,21 @@ fn meta_a_creation_and_an_entity_keep_their_extension_keys_through_a_strict_read
         raw["entities"][2]["ext-about"]
     );
     assert!(raw["entities"][2]["ext-about"].is_object());
+    assert_eq!(
+        folded["creations"][0]["parts"][0]["ext-cast"],
+        raw["creations"][0]["parts"][0]["ext-cast"]
+    );
+    assert!(raw["creations"][0]["parts"][0]["ext-cast"].is_object());
+    assert_eq!(
+        folded["entities"][2]["ext-cast"],
+        raw["entities"][2]["ext-cast"]
+    );
+    assert_eq!(
+        raw["entities"][2]["ext-cast"]["relationships"]
+            .as_array()
+            .map(Vec::len),
+        Some(1)
+    );
 }
 
 #[test]

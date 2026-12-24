@@ -45,8 +45,10 @@ sealed class IngestResult {
         val state: FoldState,
         /**
          * What validation warns about in the new world — a behavior whose
-         * target the batch deleted — in the words the Rust crate's
-         * validation uses. Warnings never refuse (spec/session.md
+         * target the batch deleted; an `ext-cast` relationship the batch left
+         * dangling, an entity it made and deleted again included, or wrote to
+         * an entity number that no entity holds — in the words the Rust
+         * crate's validation uses. Warnings never refuse (spec/session.md
          * "Authoring"); an authority puts them on the receipt.
          */
         val warnings: List<String> = emptyList(),
@@ -73,11 +75,13 @@ fun ingest(state: FoldState, batch: JsonElement): IngestResult {
     if (ops.isEmpty()) return IngestResult.Refused(listOf("the batch holds no ops"))
     var trial = state
     val spawned = LinkedHashMap<String, Int>()
+    // What each edit wrote into an ext-cast block, for the warnings.
+    val castWritten = HashMap<Int, MutableMap<Int, Pair<Int, Boolean>>>()
     val committed = mutableListOf<JsonElement>()
     val errors = mutableListOf<String>()
     for ((i, raw) in ops.withIndex()) {
         try {
-            val (op, step) = takeOp(trial, raw, spawned)
+            val (op, step) = takeOp(trial, raw, spawned, castWritten)
             committed.add(op)
             trial = step
         } catch (e: WorldFormatException) {
@@ -89,7 +93,7 @@ fun ingest(state: FoldState, batch: JsonElement): IngestResult {
         ops = committed,
         spawned = spawned,
         state = trial.copy(appliedEdits = state.appliedEdits + committed.size),
-        warnings = receiptWarnings(trial),
+        warnings = receiptWarnings(trial) + castWarnings(state, trial, castWritten),
     )
 }
 
@@ -98,7 +102,9 @@ fun ingest(state: FoldState, batch: JsonElement): IngestResult {
  * it wrote — an op is an entry of one. A `Batch` is taken the same way
  * inner op by inner op, each against a trial that already holds the
  * `Batch`'s earlier ops, at every depth; it reaches the trial whole or
- * not at all. Returns the op as committed and the trial after it.
+ * not at all. Each edit notes what it wrote into an `ext-cast` block in
+ * [castWritten], so an edit inside a `Batch` is seen as one sent alone
+ * is. Returns the op as committed and the trial after it.
  *
  * @throws [WorldFormatException] at the first step that fails.
  */
@@ -106,6 +112,7 @@ internal fun takeOp(
     trial: FoldState,
     raw: JsonElement,
     spawned: MutableMap<String, Int>,
+    castWritten: MutableMap<Int, MutableMap<Int, Pair<Int, Boolean>>>,
 ): Pair<JsonElement, FoldState> {
     val o = raw.obj
     if (o != null && o.size == 1 && "Batch" in o) {
@@ -114,7 +121,7 @@ internal fun takeOp(
         val inner = body["ops"]?.arr ?: throw WorldFormatException.invalid(needsOps)
         var step = trial
         val taken = inner.map { each ->
-            val (op, next) = takeOp(step, each, spawned)
+            val (op, next) = takeOp(step, each, spawned, castWritten)
             step = next
             op
         }
@@ -131,7 +138,10 @@ internal fun takeOp(
     }
     // The committed op carries ids in every marked field, like the
     // document it just changed.
-    return bindCommittedRefs(op, step) to step
+    val committed = bindCommittedRefs(op, step)
+    validateCastSelf(committed)
+    noteCastEdit(committed, step, castWritten)
+    return committed to step
 }
 
 /**
@@ -390,6 +400,205 @@ private fun validateAboutEntity(entity: JsonElement?, at: String) {
     }
 }
 
+// ---------------------------------------------------------------------------
+// ext-cast: the implementing authority (spec/extensions/cast.md, "Intake").
+// The block an op carries is read strictly, as the schema pins it; a
+// relationship to the entity itself is refused once its `to` has bound; a
+// `to` left dangling is warned of once on that batch's receipt: one the
+// batch's delete left (an entity the batch made and deleted again
+// included), or one an edit wrote to an entity number that no entity
+// holds, as a `look_at` target written that way is. No length limit is
+// set: long text is an authority's policy.
+// ---------------------------------------------------------------------------
+
+/** The fields of an `ext-cast` block, and of one of its relationships. */
+private val EXT_CAST_FIELDS: Set<String> = setOf("role", "prominence", "traits", "relationships")
+private val EXT_CAST_RELATIONSHIP_FIELDS: Set<String> = setOf("to", "kind", "note")
+private val EXT_CAST_PROMINENCES: Set<String> = setOf("lead", "supporting", "background")
+
+/** The number a JSON number primitive holds (not a string, a bool or null). */
+private val JsonElement.castNumber: Double?
+    get() = (this as? JsonPrimitive)?.takeIf { it !is JsonNull && !it.isString }?.dbl
+
+/** An entity id as the schema has it: an integer of 0 or more (a JSON
+ * number with no fraction, `2.0` included). */
+private fun isCastId(value: JsonElement?): Boolean {
+    val n = value?.castNumber ?: return false
+    return n.isFinite() && n == kotlin.math.floor(n) && n >= 0
+}
+
+/** The id a `to` names, when it is an id an entity could hold. */
+private fun castIdOf(value: JsonElement?): Int? {
+    if (!isCastId(value)) return null
+    val n = value!!.castNumber!!
+    return if (n <= Int.MAX_VALUE) n.toInt() else null
+}
+
+/** Strict authoring for the `ext-cast` block on an entity, an entity
+ * patch or a creation's part at [at] (the frame of the entity or patch the
+ * op carries), and on each override patch its `instance_of` carries.
+ * Absent or `null` (a clear), there is no block to check. Inside a part or
+ * an override patch ([local]) any `to` is refused (decision 18): ids there
+ * are local to the creation. */
+private fun validateCastEntity(entity: JsonElement?, at: String, local: Boolean) {
+    entity?.obj["ext-cast"]?.let { validateCastBlock(it, "$at/ext-cast", local) }
+    entity?.obj["instance_of"]?.obj["overrides"]?.arr?.forEachIndexed { k, partOverride ->
+        validateCastEntity(partOverride.obj["patch"], "$at/instance_of/overrides/$k/patch", true)
+    }
+}
+
+/** Strings in code-point order, as the other four references sort them.
+ * `sorted()` compares UTF-16 units, which puts a character above U+FFFF
+ * (a surrogate pair) before one from U+E000 to U+FFFF; lifting the
+ * surrogates above that range gives code-point order. */
+private val CODE_POINT_ORDER = Comparator<String> { a, b ->
+    fun rank(c: Char): Int = c.code + when {
+        c.code >= 0xE000 -> -0x800
+        c.code >= 0xD800 -> 0x2000
+        else -> 0
+    }
+    for (i in 0 until minOf(a.length, b.length)) {
+        if (a[i] != b[i]) return@Comparator rank(a[i]) - rank(b[i])
+    }
+    a.length - b.length
+}
+
+/** One `ext-cast` block at [root], read in a fixed order: the block's
+ * keys, `role`, `prominence`, `traits`, then each relationship's keys,
+ * `to`, `kind` and `note`. The first fault refuses, at its pointer. */
+private fun validateCastBlock(block: JsonElement, root: String, local: Boolean) {
+    fun fail(path: String, message: String): Nothing =
+        throw WorldFormatException.invalid("$path: $message")
+    if (block is JsonNull) return
+    val o = block.obj ?: fail(root, "expected an object")
+    o.keys.sortedWith(CODE_POINT_ORDER).firstOrNull { it !in EXT_CAST_FIELDS }
+        ?.let { fail("$root/$it", "unknown ext-cast field") }
+    if ("role" in o && o["role"]?.str == null) fail("$root/role", "expected a string")
+    if ("prominence" in o && o["prominence"]?.str !in EXT_CAST_PROMINENCES) {
+        fail("$root/prominence", "expected lead, supporting or background")
+    }
+    if ("traits" in o) {
+        val traits = o["traits"]?.arr ?: fail("$root/traits", "expected a list of strings")
+        traits.forEachIndexed { n, trait -> if (trait.str == null) fail("$root/traits/$n", "expected a string") }
+    }
+    if ("relationships" !in o) return
+    val relationships = o["relationships"]?.arr ?: fail("$root/relationships", "expected a list of relationships")
+    relationships.forEachIndexed { n, value ->
+        val path = "$root/relationships/$n"
+        val r = value.obj ?: fail(path, "expected an object")
+        r.keys.sortedWith(CODE_POINT_ORDER).firstOrNull { it !in EXT_CAST_RELATIONSHIP_FIELDS }
+            ?.let { fail("$path/$it", "unknown ext-cast field") }
+        val to = r["to"]?.takeIf { it !is JsonNull } ?: fail("$path/to", "to is required")
+        if (local) fail("$path/to", "no to inside a creation's part or an override patch")
+        if (!isCastId(to) && to.str.isNullOrEmpty()) {
+            fail("$path/to", "expected an entity id (an integer of 0 or more) or a name")
+        }
+        val kind = r["kind"]?.takeIf { it !is JsonNull } ?: fail("$path/kind", "kind is required")
+        if (kind.str == null) fail("$path/kind", "expected a string")
+        if ("note" in r && r["note"]?.str == null) fail("$path/note", "expected a string")
+    }
+}
+
+/** A relationship to the entity itself, refused once the op's names have
+ * bound: the `to` of the spawn's entity or of the patch against the id it
+ * spawns or modifies — by id, by the spawn's own name, by a name an
+ * earlier op of the batch gave it, by the name the same patch gives it. */
+private fun validateCastSelf(op: JsonElement) {
+    val o = op.obj ?: return
+    val (host, id) = when {
+        "SpawnEntity" in o -> o["SpawnEntity"]?.obj["entity"].let { it to it?.obj["id"]?.castNumber }
+        "ModifyEntity" in o -> o["ModifyEntity"]?.obj.let { it["patch"] to it["id"]?.castNumber }
+        else -> return
+    }
+    if (id == null) return
+    host?.obj["ext-cast"]?.obj["relationships"]?.arr?.forEachIndexed { n, r ->
+        if (isCastId(r.obj["to"]) && r.obj["to"]?.castNumber == id) {
+            throw WorldFormatException.invalid("/ext-cast/relationships/$n/to: a relationship to the entity itself")
+        }
+    }
+}
+
+/** What an edit wrote into a block's relationships, read once the edit's
+ * names have bound and it has applied: a `SpawnEntity`'s entity, and a
+ * `ModifyEntity`'s patch when it carries the key (`null` clears the block,
+ * an object replaces it whole) — each relationship's `to` and whether the
+ * world the edit made holds an entity of that id. What stood for the
+ * holder is replaced; an edit that leaves the block alone leaves an
+ * earlier edit's record standing. A `Batch` is reached through its inner
+ * ops. Read for the warnings alone: nothing here refuses. */
+private fun noteCastEdit(
+    op: JsonElement,
+    world: FoldState,
+    written: MutableMap<Int, MutableMap<Int, Pair<Int, Boolean>>>,
+) {
+    val o = op.obj ?: return
+    val host: JsonObject?
+    val id: Int?
+    when {
+        "SpawnEntity" in o -> {
+            host = o["SpawnEntity"]?.obj["entity"]?.obj
+            id = castIdOf(host?.get("id"))
+        }
+        "ModifyEntity" in o -> {
+            val body = o["ModifyEntity"]?.obj
+            host = body["patch"]?.obj
+            // A patch that leaves the key out leaves the block as it stands.
+            if (host == null || "ext-cast" !in host) return
+            id = castIdOf(body["id"])
+        }
+        else -> return
+    }
+    if (id == null) return
+    val held = world.entities.mapTo(HashSet()) { it.id }
+    val record = HashMap<Int, Pair<Int, Boolean>>()
+    host["ext-cast"]?.obj["relationships"]?.arr?.forEachIndexed { n, r ->
+        val to = castIdOf(r.obj["to"]) ?: return@forEachIndexed
+        record[n] = to to (to in held)
+    }
+    written[id] = record
+}
+
+/** What a batch left dangling (spec/extensions/cast.md, "Intake": warned
+ * of on that batch): a relationship, on an entity the world [after] still
+ * holds, whose `to` names an entity [after] does not hold, which the
+ * batch wrote ([written], from [noteCastEdit]) or which named an entity
+ * the world [before] the batch held. One the batch wrote while an entity
+ * held the id, and one that stood before the batch, say the batch deleted
+ * it — an entity the batch made and deleted again is one it deleted; one
+ * the batch wrote to an id no entity held says the id is not in the
+ * world, as a `look_at` target written that way says. A relationship the
+ * batch neither wrote nor left dangling is an earlier batch's to warn of,
+ * so a later batch does not repeat it, and a relationship whose holder
+ * went too warns of nothing. Each warns once, whatever else the batch did
+ * to what it names. Warnings never refuse. */
+internal fun castWarnings(
+    before: FoldState,
+    after: FoldState,
+    written: Map<Int, Map<Int, Pair<Int, Boolean>>>,
+): List<String> {
+    val held = before.entities.mapTo(HashSet()) { it.id }
+    val holds = after.entities.mapTo(HashSet()) { it.id }
+    val out = mutableListOf<String>()
+    for (entity in after.entities) {
+        val record = written[entity.id]
+        entity.fields["ext-cast"]?.obj["relationships"]?.arr?.forEachIndexed { n, r ->
+            val to = castIdOf(r.obj["to"]) ?: return@forEachIndexed
+            // A relationship to an entity the batch leaves warns of nothing.
+            if (to in holds) return@forEachIndexed
+            fun warn(deleted: Boolean) =
+                "Entity '${entity.name}' has an ext-cast relationship to entity $to, " +
+                    (if (deleted) "which this batch deleted" else "which is not in the world") +
+                    " (it names nothing until repointed or dropped)"
+            val wrote = record?.get(n)
+            when {
+                wrote != null && wrote.first == to -> out += warn(wrote.second)
+                to in held -> out += warn(true)
+            }
+        }
+    }
+    return out
+}
+
 /** Strict authoring for a known 0.4 track, not a track evaluator. */
 private fun validateCinematographyTrack(block: JsonElement?) {
     val blockObject = block?.obj ?: return
@@ -512,12 +721,14 @@ internal fun strictOp(op: JsonElement) {
             checkEntity(b["entity"], "/$kind/entity", isPatch = false)
             validateCinematographyTrack(b["entity"]?.obj["ext-cinematography"])
             validateAboutEntity(b["entity"], "")
+            validateCastEntity(b["entity"], "", false)
         }
         "ModifyEntity" -> {
             check(body, setOf("id", "patch"), "/$kind")
             checkEntity(b["patch"], "/$kind/patch", isPatch = true)
             validateCinematographyTrack(b["patch"]?.obj["ext-cinematography"])
             validateAboutEntity(b["patch"], "")
+            validateCastEntity(b["patch"], "", false)
         }
         "DeleteEntity" -> check(body, setOf("id"), "/$kind")
         "SetEnvironment" -> check(b["env"], ENVIRONMENT_KEYS, "/$kind/env")
@@ -534,6 +745,7 @@ internal fun strictOp(op: JsonElement) {
                 validateAbout(creation, EXT_ABOUT_DESCRIPTION_FIELDS, "/creations/$i")
                 creation.obj["parts"]?.arr?.forEachIndexed { j, part ->
                     validateAboutEntity(part, "/creations/$i/parts/$j")
+                    validateCastEntity(part, "/creations/$i/parts/$j", true)
                 }
             }
         }

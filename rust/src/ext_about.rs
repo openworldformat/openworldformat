@@ -75,8 +75,14 @@ pub(crate) fn validate_entity(entity: Option<&Value>) -> Result<(), String> {
 /// The block on a `ModifyWorld` patch's `meta`, on each of its
 /// `creations`, and on each creation's parts (entities, so the entity's
 /// rule). A creation keeps no key list of its own: only the inside of its
-/// block is checked.
-pub(crate) fn validate_world_patch(patch: Option<&Value>) -> Result<(), String> {
+/// block is checked. `then_part` runs on each part, at its pointer, right
+/// after the part's own block is checked, so another extension's check of
+/// a part comes before the next part's: the order in which every
+/// reference walks a world patch, place by place.
+pub(crate) fn validate_world_patch(
+    patch: Option<&Value>,
+    mut then_part: impl FnMut(&Value, &str) -> Result<(), String>,
+) -> Result<(), String> {
     let Some(patch) = patch else {
         return Ok(());
     };
@@ -97,7 +103,9 @@ pub(crate) fn validate_world_patch(patch: Option<&Value>) -> Result<(), String> 
             .flatten()
             .enumerate()
         {
-            check_entity(Some(part), &format!("{at}/parts/{j}"))?;
+            let at = format!("{at}/parts/{j}");
+            check_entity(Some(part), &at)?;
+            then_part(part, &at)?;
         }
     }
     Ok(())
@@ -128,15 +136,15 @@ mod tests {
             "meta": {"ext-about": {"era": "an age of sail", "notes": null}},
             "creations": [{"id": 1, "ext-about": {"description": "a stall"}}]
         });
-        assert_eq!(validate_world_patch(Some(&patch)), Ok(()));
+        assert_eq!(validate_world_patch(Some(&patch), |_, _| Ok(())), Ok(()));
         let patch = json!({"meta": {"ext-about": {"description": "a summary"}}});
         assert_eq!(
-            validate_world_patch(Some(&patch)),
+            validate_world_patch(Some(&patch), |_, _| Ok(())),
             Err("/meta/ext-about/description: unknown ext-about field".into())
         );
         let patch = json!({"creations": [{"id": 1}, {"id": 2, "ext-about": {"tone": "grim"}}]});
         assert_eq!(
-            validate_world_patch(Some(&patch)),
+            validate_world_patch(Some(&patch), |_, _| Ok(())),
             Err("/creations/1/ext-about/tone: unknown ext-about field".into())
         );
     }
@@ -147,7 +155,7 @@ mod tests {
             {"id": 1, "name": "pole", "ext-about": {"description": "the pole"}},
             {"id": 2, "name": "cap", "ext-about": {"descripton": "the cap"}}]}]});
         assert_eq!(
-            validate_world_patch(Some(&patch)),
+            validate_world_patch(Some(&patch), |_, _| Ok(())),
             Err("/creations/0/parts/1/ext-about/descripton: unknown ext-about field".into())
         );
         let entity = json!({"name": "post-b", "instance_of": {"creation": 1, "overrides": [

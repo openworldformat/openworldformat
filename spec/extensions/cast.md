@@ -1,16 +1,17 @@
 # The cast extension (`ext-cast`), version 0.1
 
-**Status: proposed.** This page reserves the name and states the shape;
+**Status: experimental.**
 [`schema/extensions/ext-cast.schema.json`](../../schema/extensions/ext-cast.schema.json)
-pins the fields. No reference reads the block strictly yet: the five
-admit the name, carry the block through the fold, bind a relationship's
-`to` on an entity written by name at intake (refusing a name no entity
-holds) and rewrite it at a merge, through the generated list of reference fields
-("References and merges"), and nothing more. The extension becomes
-experimental with the round-trip test, the 0.1 authoring cases and the
-merge case that rewrites a `to` passing in the five references
-("Conformance"), and leaves experimental when two implementers sign off
-and a producer ships a package using it
+pins the fields. Five reference implementations — Rust, JS, Python,
+Swift and Kotlin — are implementing authorities: they carry the block
+through the fold, bind a relationship's `to` written by name at intake
+and rewrite it at a merge, through the generated list of reference
+fields ("References and merges"), refuse at their authoring intake what
+"Intake" refuses, warn on a `to` a batch's delete left dangling and on
+one an edit writes to an entity number that no entity holds, and
+run the round-trip test, the 0.1 authoring cases and the merge case that
+rewrites a `to` ("Conformance" below). The extension leaves experimental
+when two implementers sign off and a producer ships a package using it
 ([CONTRIBUTING](../../CONTRIBUTING.md), [the registry](registry.json)).
 The RFC is [`rfcs/character-records.md`](../rfcs/character-records.md).
 
@@ -19,7 +20,10 @@ This page states the RFC's decisions for version 0.1 (decisions 3, 4, 5,
 2026-12-11, and what follows from them; the RFC keeps the alternatives
 that were turned down, with their costs, as the record. The day
 schedule the RFC also decides enters with version 0.2 (decision 1b), and
-this page states none of it.
+this page states none of it. Two warnings more, on a relationship
+written to an entity number that no entity holds and on a batch that
+makes an entity and deletes it again, were decided on 2026-12-24 and
+are stated under "Intake".
 
 A world builder that stages a village, a street or a set wants more of
 the cast than a marker and a walk: what each one is in the world — a
@@ -85,9 +89,15 @@ A relationship:
 | `note` | string | absent | anything more |
 
 The block is document state: `ModifyEntity` with the key in its patch
-replaces the block whole, as `ext-npc` and `ext-about` do; a merge
-rewrites the block's marked references; the records are in
-`manifest.json` and in the log like any entity field (decision 3).
+replaces the block whole, as `ext-npc` and `ext-about` do, and a `null`
+under the key in an edit clears it; a merge rewrites the block's marked
+references; the records are in `manifest.json` and in the log like any
+entity field (decision 3). The page puts the block on an entity, and on
+a creation's part or in an override patch without a `to` ("References
+inside a creation's parts"). Under the key on `meta`, on a creation
+definition or on the environment sits no cast record: nothing on this
+page reads it, and an authority carries it unread, as an authority that
+does not implement the extension carries the block.
 
 ### A persona is `ext-about`'s
 
@@ -121,8 +131,11 @@ Each relationship is `{to, kind, note}` in the list on the entity
   relationship to the entity itself is refused by an implementing
   authority ("Intake"). One to any
   other entity — a character, a boat, a house — is admitted without a
-  warning. A `to` naming a deleted entity is skipped by readers and
-  warned on by an implementing authority ("Intake").
+  warning. One written to an entity number that no entity holds is
+  admitted too, and warned of, as a `look_at` behavior whose target is
+  not in the world is ("Intake"). A `to` naming a deleted entity is
+  skipped by readers and warned on by an implementing authority
+  ("Intake").
 
 Relationships are document state, changed by an edit like any field
 (decision 17). Nothing in play changes them, and no state namespace is
@@ -170,10 +183,11 @@ patch, holding a part-local id would name whatever world entity holds
 that id once the instance expands — a different entity in every world
 the creation is placed in. So an implementing authority refuses a `to`
 inside a creation's part or an override patch ("Intake"); the rest of
-the block — role, prominence, traits — is admitted there. Until an
-authority implements that refusal, a `to` there is carried as it was
-written, a name included: today's references bind no `to` inside a part
-or an override patch.
+the block — role, prominence, traits — is admitted there. The five
+references refuse it ("Reference implementations"), and none of them
+binds a `to` there: the generated list holds a relationship's `to` on an
+entity alone. An authority that does not implement the extension carries
+a `to` there as it was written, a name included.
 
 ## Intake
 
@@ -185,17 +199,31 @@ key this page does not name (`schedule` among them: it is version
 0.2's); a required field missing or `null` (a relationship's `to` or
 `kind`); a value of the wrong type; a `prominence` it does not list; a
 relationship whose `to` is the entity itself; a `to` inside a creation's
-part or an override patch (decision 18). Each refusal carries a JSON
-pointer and refuses the whole batch.
+part or an override patch (decision 18). A block that is not an object
+is a value of the wrong type, and is refused as one. Each refusal
+carries a JSON pointer and refuses the whole batch.
 
-It warns on the receipt, and commits: a `to` that a batch's
-`DeleteEntity` left dangling (on that batch); long text, as for a
-budget.
+It warns on the receipt, and commits:
+
+- a `to` that a batch's `DeleteEntity` left dangling, on that batch. The
+  entity may be one the batch made: a batch that makes an entity,
+  relates another entity to it and deletes it again warns of the
+  relationship left over.
+- a relationship an edit writes to an entity number that no entity
+  holds, as a `look_at` behavior whose target is not in the world is
+  warned of: on the batch that wrote it, and once.
+- long text, where the checker sets a limit.
+
+The first two warn once per relationship, and a receipt reads their
+words the same from every reference. A batch warns of a relationship
+only if it wrote it or deleted the entity it named when the batch
+began: one to an entity number that no entity holds, which an earlier
+batch wrote, is not warned of again.
 
 An authority that does not implement the extension admits the
 registered name and carries the block unchanged
-([profiles](../profiles.md), "Extensions"), as the five references do
-today, binding a `to` on an entity as they bind every marked field.
+([profiles](../profiles.md), "Extensions"), binding a `to` on an entity
+as it binds every marked field.
 
 ## Values a reader cannot read
 
@@ -237,31 +265,51 @@ that wrote it).
 
 ## Conformance
 
-None exists yet. The extension is metadata: it changes nothing a
-renderer draws, so its conformance is a round-trip test
-([profiles](../profiles.md)). To become experimental it needs, passing
-in the five references:
+The extension is metadata: it changes nothing a renderer draws, so its
+conformance is a round-trip test ([profiles](../profiles.md)), with the
+authoring cases and a merge case, passing in the five references:
 
-- **The round trip**: a world whose entities carry the block, folded
-  back to itself by every reference.
-- **Authoring cases** in `conformance/authoring/cases.json` that spawn,
-  modify, replace and clear the block, and refuse a misspelt key, a
-  self-relationship and a `to` inside a creation's part.
-- **A merge case** in `conformance/merge/` that rewrites a `to` through
-  a colliding id.
+- **The round trip**: `conformance/extension-keys.json`, a world whose
+  entity carries the block, with a relationship, and whose creation's
+  part carries one without, folded back to itself by every reference
+  ("The fold is total" in
+  [`conformance/README.md`](../../conformance/README.md)).
+- **Authoring cases**: the `ext-cast` cases in
+  `conformance/authoring/cases.json`, run by every reference's
+  `ingest`, which spawn, modify, replace and clear the block, bind a
+  `to` written by name, carry the block on a creation's part and in an
+  override patch, and refuse — at a JSON pointer, the batch's earlier
+  ops leaving nothing — a misspelt key and `schedule`, a missing `to`
+  or `kind`, a value of the wrong type, an unlisted `prominence`, a
+  self-relationship by id and by name, and a `to` inside a creation's
+  part or an override patch; one commits a delete that leaves a `to`
+  dangling, with the receipt's warning. The receipt's warnings are
+  pinned whole, through the suite's `warnings` member, for a `to` an
+  edit writes to an entity number that no entity holds, and for a batch
+  that makes an entity, relates another to it and deletes it again —
+  each once, outside a `Batch` and inside one at every depth, beside a
+  control that warns of nothing — and a fault before, after or inside
+  the edits that would warn refuses the batch at the fault's pointer.
+- **A merge case**: `conformance/merge/cases/ext-cast-refs.json`, which
+  rewrites a `to` through a colliding id, in a spawn and in a patch.
 
 ## Reference implementations
 
-None yet. The five references admit the name in strict mode and carry
-the block through the fold; on an entity they bind a `to`
-written by name at intake, refusing a name no entity holds, and rewrite
-it at a merge, through the generated list, as they do every marked
-field. None reads the block strictly: none refuses a key this page does
-not name, a missing `to` or `kind`, an unlisted `prominence`, a
-self-relationship or a `to` inside a creation's part or an override
-patch, and none warns on a `to` that a delete left dangling. A `to`
-inside a creation's part or an override patch is carried as written, a
-name included.
+The five references (Rust, JS, Python, Swift and Kotlin) admit the name
+in strict mode, carry the block through the fold, bind a `to` written
+by name at intake on an entity, refusing a name no entity holds, and
+rewrite it at a merge, through the generated list, as they do every
+marked field. Each is an implementing authority: its `ingest` refuses,
+with a JSON pointer relative to the entity or patch the op carries, a
+key this page does not name, a missing or `null` `to` or `kind`, a
+value of the wrong type, an unlisted `prominence`, a block that is not
+an object, a relationship whose `to`, once bound, is the entity itself,
+and any `to` inside a creation's part or an override patch; and it
+warns on the receipt of the batch whose `DeleteEntity` left a `to`
+dangling — an entity the batch made and deleted again included — and of
+the relationship its own edit wrote to an entity number that no entity
+holds, each once and on that batch only. None sets a length limit on
+the text, so none warns on long text. None shows the text.
 
 ## What is not here
 

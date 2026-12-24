@@ -4,7 +4,8 @@
 // runner. `ops[].path` is a JSON pointer into the committed op,
 // `world[].path` one into the named entity, `manifest[].path` one into the
 // world as its manifest; `undo_last` checks the world after the inverse of
-// the batch's last op; numbers compare by value.
+// the batch's last op; `warnings` is the receipt's warnings, exactly;
+// numbers compare by value.
 
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -81,10 +82,10 @@ function implemented(name, expect) {
   /** @param {boolean} ok @param {string} what */
   const shape = (ok, what) => assert.ok(ok, `${name}: ${what}`);
   shape(isObject(expect), "expect is not an object");
-  const known = ["result", "errors_contain", "warnings_contain", "spawned", "ops", "world", "manifest", "undo_last"];
+  const known = ["result", "errors_contain", "warnings", "warnings_contain", "spawned", "ops", "world", "manifest", "undo_last"];
   for (const key of Object.keys(expect)) shape(known.includes(key), `expect.${key} is not a member this runner implements`);
   shape(expect.result === "committed" || expect.result === "refused", "expect.result is neither committed nor refused");
-  const unread = expect.result === "committed" ? ["errors_contain"] : ["ops", "spawned", "warnings_contain", "undo_last"];
+  const unread = expect.result === "committed" ? ["errors_contain"] : ["ops", "spawned", "warnings", "warnings_contain", "undo_last"];
   for (const key of unread) shape(!(key in expect), `expect.${key} is never read on a ${expect.result} case`);
   /** @param {any} p */
   const pointer = (p) => typeof p === "string" && (p === "" || p.startsWith("/"));
@@ -100,6 +101,7 @@ function implemented(name, expect) {
   /** @param {any} p */
   const manifestPredicate = (p) => isObject(p) && pointer(p.path) && "equals" in p;
   arrayOf(expect.errors_contain, "expect.errors_contain", (p) => typeof p === "string");
+  arrayOf(expect.warnings, "expect.warnings", (p) => typeof p === "string");
   arrayOf(expect.warnings_contain, "expect.warnings_contain", (p) => typeof p === "string");
   arrayOf(expect.world, "expect.world", worldPredicate);
   arrayOf(expect.manifest, "expect.manifest", manifestPredicate);
@@ -138,6 +140,7 @@ for (const { file, suite } of suites) test(`the authoring outcomes hold: ${file}
       assert.equal(done.ok, true, `${name}: refused: ${JSON.stringify(/** @type {any} */ (done).errors)}`);
       if (!done.ok) continue;
       assert.equal(expect.errors_contain, undefined, `${name}: committed, but the suite expects an error`);
+      if ("warnings" in expect) assert.deepEqual(done.warnings, expect.warnings, `${name}: warnings`);
       for (const want of expect.warnings_contain ?? []) {
         assert.ok(done.warnings.some((w) => w.includes(want)), `${name}: no warning contains ${JSON.stringify(want)}: ${JSON.stringify(done.warnings)}`);
       }

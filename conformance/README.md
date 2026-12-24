@@ -26,7 +26,7 @@ the same scene, within the tolerance the format's conventions allow
 | `motion.json` | the motion behaviors' harder cases: a look-at under a turned parent aiming at a moving target listed after it, behaviors composed in array order, an orbit naming both centres (deliberately against the writer rule, to pin the reader), non-Y orbit axes, negative speeds, bounces on a path and on the defaults, paths too short to follow, vertical look-ats, an oriented ping-pong, look-at targets under an aiming turret and in a mutual pair, a bob along a non-unit axis on a turned entity, an orbit about an axis of no length; its outcomes pair with it |
 | `crowd.json` | the `ext-crowd` extension: the page's campfire crowd and stall queue, an inward ring on an entity turned, offset and scaled unevenly, an outward ring under a carousel that orbits and spins, a crowd of one, a closed procession whose first segment is vertical, a backward line on an open route with vertical segments, and a post, a route of one point; a reader without the extension draws each body once, at its entity's origin; its outcomes pair with it |
 | `cinematography-motion.json` | `ext-cinematography` cameras under the motion behaviors, which turn their −Z (proposed for the extension's 0.5): aiming at a moving target, on an oriented loop, straight down, and at a target on their own origin; the extension's outcomes pair with it, and a renderer without the extension draws the set |
-| `extension-keys.json` | `ext-*` keys on `meta` (an `ext-game` declaration and an `ext-about` setting), on a creation definition, its part and an entity (an `ext-about` description on each): it pins that every key is carried through a read and the fold ("The fold is total", below). With the `ext-about` cases in `authoring/cases.json`, it is that extension's round-trip test |
+| `extension-keys.json` | `ext-*` keys on `meta` (an `ext-game` declaration and an `ext-about` setting), on a creation definition, its part and an entity (an `ext-about` description on each; an `ext-cast` block on the part, without relationships, and on the entity, with a relationship): it pins that every key is carried through a read and the fold ("The fold is total", below). With the `ext-about` cases in `authoring/cases.json`, it is that extension's round-trip test, and with the `ext-cast` cases there, `ext-cast`'s |
 | `atmosphere.json` | the `ext-atmosphere` sketch's world: a sunset sky with both stops, a day from 17:00 running at 60, four keys, a sun in the hour form at latitude 30, and every covered at-rest copy written unrounded; a reader without the extension draws it at 17:00, at rest; its outcomes pair with it |
 | `atmosphere-day.json` | an `ext-atmosphere` equatorial day: a sun at latitude 0, declination 0, illuminance 10 000, no keys, the day from midnight at 60; its outcomes fold the variants (a day held still, a fixed sun, wrapping days, edits to the rate) over it |
 | `atmosphere-keys.json` | `ext-atmosphere` values by hour: a sky with both stops, keys carrying the fog density, the horizon colour and the ambient colour on different hours, no sun; its outcomes pair with it |
@@ -295,7 +295,11 @@ Expected results come from the JS reference: `node merge/generate.mjs`
 regenerates the corpus (seeded; same code, same cases), and every
 reference runs every case in its own test suite. A reference that
 disagrees fails its own CI, which makes the corpus a differential test
-without a cross-language harness.
+without a cross-language harness. The hand-written cases, one per rule,
+include `extension-refs.json` (an `ext-cinematography` camera's
+references) and `ext-cast-refs.json` (an `ext-cast` relationship's `to`,
+in a spawn and in a patch): an extension's marked field rewrites through
+a colliding id like the core's.
 
 ## Adding a case
 
@@ -372,6 +376,20 @@ folder adds no binary file. The Rust reference runs every section
 ## Authoring outcomes
 
 `authoring/cases.json`: batches an author sends to an authority over a base world, and what must come back — names bound to ids in every marked field, merged patches carried whole, refusals with a reason per op, warnings on the receipt. Any ingest can run it; see `authoring/README.md`.
+The `ext-cast` cases, after the `ext-about` ones, are that extension's
+authoring cases ([spec/extensions/cast.md](../spec/extensions/cast.md),
+"Intake"): they spawn, modify, replace and clear the block, carry it on a
+creation's part and in an override patch, and refuse, at a JSON pointer
+and with an earlier op of the batch leaving nothing, a key the page does
+not name, a missing `to` or `kind`, a value of the wrong type, an
+unlisted `prominence`, a relationship to the entity itself and any `to`
+inside a creation's part or an override patch; one commits a delete that
+leaves a `to` dangling and checks the receipt's warning; and the receipt's
+warnings are pinned whole, through the suite's `warnings` member, for the
+two warnings of the page's "Intake" — a relationship an edit writes to an
+entity number that no entity holds, and a batch that makes an entity,
+relates another to it and deletes it again — each once, outside a `Batch`
+and inside one, beside a control that warns of nothing.
 
 ## The string forms
 
