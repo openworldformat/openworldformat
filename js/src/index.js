@@ -1560,8 +1560,9 @@ export function mergePatch(current, change) {
  * @param {any} batch
  * @returns {{ok: true, ops: any[], spawned: Record<string, number>, state: FoldState, warnings: string[]}
  *   | {ok: false, errors: string[]}} — `warnings` is what validation warns
- *   about in the new world (a behavior whose target the batch deleted);
- *   warnings never refuse.
+ *   about in the new world (a behavior whose target the batch deleted; an
+ *   `ext-cast` relationship the batch left dangling or wrote to an entity
+ *   number that no entity holds); warnings never refuse.
  */
 export function ingest(state, batch) {
   const ops = Array.isArray(batch) ? batch : batch?.ops;
@@ -1582,7 +1583,7 @@ export function ingest(state, batch) {
   // changed it, with the frame its pointers take in that edit.
   const atmosphereBefore = atmosphereParticipants(state);
   /** @type {Intake} */
-  const intake = { spawned, changedBy: new Map(), op: 0, edits: 0 };
+  const intake = { spawned, changedBy: new Map(), castWritten: new Map(), op: 0, edits: 0 };
   ops.forEach((raw, i) => {
     try {
       const op = structuredClone(raw);
@@ -1602,7 +1603,7 @@ export function ingest(state, batch) {
     ops: committed,
     spawned,
     state: trial,
-    warnings: [...receiptWarnings(trial), ...atmosphereWarnings(trial), ...castWarnings(state, trial)],
+    warnings: [...receiptWarnings(trial), ...atmosphereWarnings(trial), ...castWarnings(state, trial, intake.castWritten)],
   };
 }
 
@@ -1610,9 +1611,13 @@ export function ingest(state, batch) {
  * and, for ext-atmosphere's cross-field checks, the last edit that changed
  * each participant — the sent op that holds it (`op`), its place among
  * the batch's edits at every depth (`edit`), and the frame its pointers
- * take in that edit.
+ * take in that edit — and, for ext-cast's warnings, what each edit wrote
+ * into a block's relationships (`castWritten`: the holder's id, then the
+ * relationship's index, then the entity id it names and whether the
+ * world the edit made held an entity of that id).
  * @typedef {{op: number, edit: number, frame: string, kind: string}} AtmosphereChange
- * @typedef {{spawned: Record<string, number>, changedBy: Map<string, AtmosphereChange>, op: number, edits: number}} Intake
+ * @typedef {{to: number, held: boolean}} CastWrite
+ * @typedef {{spawned: Record<string, number>, changedBy: Map<string, AtmosphereChange>, castWritten: Map<number, Map<number, CastWrite>>, op: number, edits: number}} Intake
  */
 
 /** Take one op into the trial, in place: bind and merge, read strictly,
@@ -1620,8 +1625,9 @@ export function ingest(state, batch) {
  *  `Batch` op is taken the same way inner op by inner op, each against a
  *  trial that already holds the `Batch`'s earlier ops, at every depth; it
  *  reaches the trial whole or not at all. Each edit notes the
- *  ext-atmosphere participants it changed, so an edit inside a `Batch` is
- *  seen as one sent alone is.
+ *  ext-atmosphere participants it changed and what it wrote into an
+ *  `ext-cast` block, so an edit inside a `Batch` is seen as one sent
+ *  alone is.
  * @param {FoldState} trial @param {any} op @param {Intake} intake */
 function takeOp(trial, op, intake) {
   if (isBatchOp(op)) {
@@ -1644,6 +1650,7 @@ function takeOp(trial, op, intake) {
   }
   bindCommittedRefs(step.state, c);
   validateCastSelf(c);
+  noteCastEdit(c, step.state, intake.castWritten);
   const was = atmosphereParticipants(trial);
   const now = atmosphereParticipants(step.state);
   const edit = intake.edits++;
@@ -1913,8 +1920,11 @@ function validateAboutEntity(entity, at) {
 // ext-cast: the implementing authority (spec/extensions/cast.md, "Intake").
 // The block an op carries is read strictly, as the schema pins it; a
 // relationship to the entity itself is refused once its `to` has bound; a
-// `to` a batch's delete left dangling is warned of on that batch's receipt.
-// No length limit is set: long text is an authority's policy.
+// `to` left dangling is warned of once on that batch's receipt: one the
+// batch's delete left (an entity the batch made and deleted again
+// included), or one an edit wrote to an entity number that no entity
+// holds, as a `look_at` target written that way is. No length limit is
+// set: long text is an authority's policy.
 // ---------------------------------------------------------------------------
 
 /** The fields of an `ext-cast` block, and of one of its relationships. */
@@ -2013,26 +2023,71 @@ function validateCastSelf(c) {
   });
 }
 
-/** What a batch's deletes left dangling (spec/extensions/cast.md,
- * "Intake": warned of on that batch): a relationship, on an entity the
- * world `after` still holds, whose `to` names an entity the world
- * `before` the batch held and `after` does not. Read from the two worlds
- * alone, so a later batch does not repeat it, and a relationship whose
- * holder went too warns of nothing. Warnings never refuse.
- * @param {FoldState} before @param {FoldState} after @returns {string[]} */
-function castWarnings(before, after) {
+/** What an edit wrote into a block's relationships, read once the edit's
+ * names have bound and it has applied: a `SpawnEntity`'s entity, and a
+ * `ModifyEntity`'s patch when it carries the key (a `null` clears the
+ * block, an object replaces it whole) — each relationship's `to` and
+ * whether the world the edit made holds an entity of that id. What stood
+ * for the holder is replaced; an edit that leaves the block alone leaves
+ * an earlier edit's record standing. A `Batch` is reached through its
+ * inner ops. Read for the warnings alone: nothing here refuses.
+ * @param {ClassifiedEdit} c @param {FoldState} world @param {Intake['castWritten']} written */
+function noteCastEdit(c, world, written) {
+  /** @type {any} */
+  let host;
+  /** @type {any} */
+  let id;
+  if (c.edit === "SpawnEntity") {
+    host = c.value?.entity;
+    id = host?.id;
+  } else if (c.edit === "ModifyEntity") {
+    host = c.value?.patch;
+    id = c.value?.id;
+    if (!isPlainObject(host) || !("ext-cast" in host)) return;
+  } else {
+    return;
+  }
+  if (typeof id !== "number") return;
+  /** @type {Map<number, CastWrite>} */
+  const record = new Map();
+  const block = host?.["ext-cast"];
+  const relationships = isPlainObject(block) && Array.isArray(block.relationships) ? block.relationships : [];
+  relationships.forEach((/** @type {any} */ r, /** @type {number} */ n) => {
+    if (isPlainObject(r) && isCastId(r.to)) record.set(n, { to: r.to, held: world.byId.has(r.to) });
+  });
+  written.set(id, record);
+}
+
+/** What a batch left dangling (spec/extensions/cast.md, "Intake": warned
+ * of on that batch): a relationship, on an entity the world `after`
+ * still holds, whose `to` names an entity `after` does not hold, which
+ * the batch wrote (`written`, from `noteCastEdit`) or which named an
+ * entity the world `before` the batch held. One the batch wrote while
+ * an entity held the id, and one that stood before the batch, say the
+ * batch deleted it — an entity the batch made and deleted again is one
+ * it deleted; one the batch wrote to an id no entity held says the id
+ * is not in the world, as a `look_at` target written that way says. A
+ * relationship the batch neither wrote nor left dangling is an earlier
+ * batch's to warn of, so a later batch does not repeat it, and a
+ * relationship whose holder went too warns of nothing. Each warns once,
+ * whatever else the batch did to what it names. Warnings never refuse.
+ * @param {FoldState} before @param {FoldState} after @param {Intake['castWritten']} written @returns {string[]} */
+function castWarnings(before, after, written) {
   /** @type {string[]} */
   const out = [];
   for (const entity of after.entities) {
     const relationships = /** @type {any} */ (entity)?.["ext-cast"]?.relationships;
     if (!Array.isArray(relationships)) continue;
-    for (const r of relationships) {
-      if (!isPlainObject(r) || !isCastId(r.to)) continue;
-      if (after.byId.has(r.to) || !before.byId.has(r.to)) continue;
-      out.push(
-        `Entity '${entity.name}' has an ext-cast relationship to entity ${r.to}, which this batch deleted (it names nothing until repointed or dropped)`,
-      );
-    }
+    relationships.forEach((/** @type {any} */ r, /** @type {number} */ n) => {
+      if (!isPlainObject(r) || !isCastId(r.to) || after.byId.has(r.to)) return;
+      /** @param {boolean} held @returns {string} */
+      const warn = (held) => `Entity '${entity.name}' has an ext-cast relationship to entity ${r.to}, `
+        + (held ? "which this batch deleted" : "which is not in the world")
+        + " (it names nothing until repointed or dropped)";
+      const wrote = written.get(entity.id)?.get(n);
+      if (wrote && wrote.to === r.to) out.push(warn(wrote.held));
+      else if (before.byId.has(r.to)) out.push(warn(true));
+    });
   }
   return out;
 }

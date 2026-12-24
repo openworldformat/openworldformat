@@ -1,9 +1,12 @@
 // The ext-cast implementing authority (spec/extensions/cast.md, "Intake"):
 // the block read as the extension schema pins it, a relationship to the
 // entity itself, a `to` inside a creation's part or an override patch, and
-// the warning on a `to` a batch's delete left dangling, given on that
-// batch alone. The suite's cases are in conformance/authoring/cases.json,
-// run by authoring-outcomes.test.mjs; these are the edges around them.
+// the two warnings — on a `to` the batch's delete left dangling (an entity
+// the batch made and deleted again included), and on a relationship an
+// edit writes to an entity number that no entity holds — each given once,
+// on that batch alone. The suite's cases are in
+// conformance/authoring/cases.json, run by authoring-outcomes.test.mjs;
+// these are the edges around them.
 
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -36,6 +39,18 @@ function yard(extra = []) {
 const castWarnings = (warnings) => warnings.filter((w) => w.includes("ext-cast relationship"));
 /** @param {any} block */
 const modifyLamp = (block) => [{ ModifyEntity: { id: "lamp", patch: { "ext-cast": block } } }];
+/** The receipt's two ext-cast warnings, in the words every reference
+ *  gives them: a `to` the batch deleted, and one written to an entity
+ *  number that no entity holds (as a `look_at` target written that way is
+ *  warned of). */
+const gone = (holder, to) => `Entity '${holder}' has an ext-cast relationship to entity ${to}, which this batch deleted (it names nothing until repointed or dropped)`;
+const missing = (holder, to) => `Entity '${holder}' has an ext-cast relationship to entity ${to}, which is not in the world (it names nothing until repointed or dropped)`;
+/** An entity the batch makes (it takes the next id, 10), an edit that
+ *  relates the lamp to it by name, and the delete that takes it again. */
+const make = { SpawnEntity: { entity: { name: "k" } } };
+const relate = { ModifyEntity: { id: "lamp", patch: { "ext-cast": { relationships: [{ to: "k", kind: "leans on" }] } } } };
+const unmake = { DeleteEntity: { id: "k" } };
+const nudge = { ModifyEntity: { id: "lamp", patch: { transform: { position: [1, 0, 0] } } } };
 
 // What the schema's Cast and Relationship definitions admit and refuse,
 // and the pointer of the refusal (relative to the patch).
@@ -166,13 +181,114 @@ test("ext-cast: a to a batch's delete left dangling is warned of on that batch, 
   // Deleting the holder warns of nothing; nor does deleting both ends.
   assert.deepEqual(castWarnings(/** @type {any} */ (ingest(world, [{ DeleteEntity: { id: "keeper" } }])).warnings), []);
   assert.deepEqual(castWarnings(/** @type {any} */ (ingest(world, [{ DeleteEntity: { id: "keeper" } }, { DeleteEntity: { id: "crate" } }])).warnings), []);
-  // A to by an id no entity held before the batch is not the batch's delete's.
-  assert.deepEqual(castWarnings(/** @type {any} */ (ingest(world, modifyLamp({ relationships: [{ to: 99, kind: "x" }] }))).warnings), []);
+  // A to by an id no entity held before the batch is the edit's own to
+  // warn of, in the edit's words — not the batch's delete's.
+  assert.deepEqual(castWarnings(/** @type {any} */ (ingest(world, modifyLamp({ relationships: [{ to: 99, kind: "x" }] }))).warnings), [missing("lamp", 99)]);
   // Inside a Batch op, the same.
   const inner = /** @type {any} */ (ingest(world, [{ Batch: { ops: [{ DeleteEntity: { id: "apple" } }] } }]));
   assert.deepEqual(castWarnings(inner.warnings), [
     "Entity 'keeper' has an ext-cast relationship to entity 3, which this batch deleted (it names nothing until repointed or dropped)",
   ]);
+});
+
+test("ext-cast: a relationship an edit writes to an entity number that no entity holds commits, with one warning on that batch alone", () => {
+  const world = yard();
+  const written = { relationships: [{ to: 99, kind: "waits for" }] };
+  // Before, this committed as written and nothing was said. Now the
+  // receipt carries exactly one warning, the only one, naming the holder
+  // and the number — the words the core gives a look_at target written
+  // that way — and the relationship commits as written.
+  const done = /** @type {any} */ (ingest(world, modifyLamp(written)));
+  assert.equal(done.ok, true);
+  assert.deepEqual(done.warnings, [missing("lamp", 99)]);
+  assert.deepEqual(done.state.byId.get(4)["ext-cast"], written);
+  // The control: written to an entity the world holds, by id or by name,
+  // nothing is said.
+  for (const to of [2, "crate"]) {
+    assert.deepEqual(/** @type {any} */ (ingest(world, modifyLamp({ relationships: [{ to, kind: "waits for" }] }))).warnings, [], `${to}`);
+  }
+  // Once: the edit that wrote it belongs to an earlier batch, so a later
+  // batch does not repeat it, though the relationship still dangles.
+  assert.deepEqual(/** @type {any} */ (ingest(done.state, [nudge])).warnings, []);
+  // One warning for the edit: a relationship beside it that resolves adds
+  // none, here on a spawn, which the warning names by its own name.
+  const spawn = /** @type {any} */ (ingest(world, [{ SpawnEntity: { entity: { name: "k", "ext-cast": { relationships: [{ to: 99, kind: "x" }, { to: "lamp", kind: "x" }] } } } }]));
+  assert.deepEqual(spawn.warnings, [missing("k", 99)]);
+  // Each relationship written to a number no entity holds is warned of
+  // once, as each one a delete leaves dangling is.
+  assert.deepEqual(/** @type {any} */ (ingest(world, modifyLamp({ relationships: [{ to: 98, kind: "x" }, { to: 99, kind: "x" }] }))).warnings, [missing("lamp", 98), missing("lamp", 99)]);
+  // Inside a Batch, at every depth, the same, once.
+  const nested = /** @type {any} */ (ingest(world, [{ Batch: { ops: [{ Batch: { ops: modifyLamp(written) } }] } }]));
+  assert.deepEqual(nested.warnings, [missing("lamp", 99)]);
+  // What the batch leaves is what is warned of: a later op of the batch
+  // that gives the number an entity resolves the relationship, and
+  // nothing is said — as with a look_at.
+  const later = /** @type {any} */ (ingest(world, [...modifyLamp({ relationships: [{ to: 10, kind: "x" }] }), { SpawnEntity: { entity: { id: 10, name: "post" } } }]));
+  assert.equal(later.ok, true);
+  assert.deepEqual(later.warnings, []);
+  // A later edit of the batch that rewrites or clears the block decides:
+  // nothing is left to warn of, and the same relationship sent twice is
+  // warned of once.
+  assert.deepEqual(/** @type {any} */ (ingest(world, [...modifyLamp(written), ...modifyLamp({ role: "lamp" })])).warnings, []);
+  assert.deepEqual(/** @type {any} */ (ingest(world, [...modifyLamp(written), ...modifyLamp(null)])).warnings, []);
+  assert.deepEqual(/** @type {any} */ (ingest(world, [...modifyLamp(written), ...modifyLamp(written)])).warnings, [missing("lamp", 99)]);
+});
+
+test("ext-cast: a batch that makes an entity, relates another to it and deletes it again warns once of the relationship left over", () => {
+  const world = yard();
+  // Before, the world before the batch never held the entity, so nothing
+  // was said. Now the batch's delete left the relationship dangling, and
+  // the receipt's one warning says so, in the delete's words.
+  const done = /** @type {any} */ (ingest(world, [make, relate, unmake]));
+  assert.equal(done.ok, true);
+  assert.deepEqual(done.warnings, [gone("lamp", 10)]);
+  assert.deepEqual(done.state.byId.get(4)["ext-cast"].relationships, [{ to: 10, kind: "leans on" }]);
+  assert.equal(done.state.byId.has(10), false);
+  // The controls: nothing is left over while the entity stands, and an
+  // entity made and deleted with no relationship naming it warns of nothing.
+  assert.deepEqual(/** @type {any} */ (ingest(world, [make, relate])).warnings, []);
+  assert.deepEqual(/** @type {any} */ (ingest(world, [make, unmake])).warnings, []);
+  // On that batch only: a later batch does not repeat it.
+  assert.deepEqual(/** @type {any} */ (ingest(done.state, [nudge])).warnings, []);
+  // A holder that went too warns of nothing.
+  assert.deepEqual(/** @type {any} */ (ingest(world, [make, relate, unmake, { DeleteEntity: { id: "lamp" } }])).warnings, []);
+  // Inside a Batch, at every depth, the same, once.
+  for (const ops of [[make, relate, unmake], [{ Batch: { ops: [make, relate, unmake] } }]]) {
+    assert.deepEqual(/** @type {any} */ (ingest(world, [{ Batch: { ops } }])).warnings, [gone("lamp", 10)]);
+  }
+  // By an explicit id, as by the name.
+  assert.deepEqual(/** @type {any} */ (ingest(world, [
+    { SpawnEntity: { entity: { id: 12, name: "k" } } },
+    modifyLamp({ relationships: [{ to: 12, kind: "x" }] })[0],
+    { DeleteEntity: { id: 12 } },
+  ])).warnings, [gone("lamp", 12)]);
+  // One warning where both could apply. A relationship written to the
+  // number after the batch deleted it is the edit's, in the edit's words.
+  assert.deepEqual(/** @type {any} */ (ingest(world, [make, unmake, modifyLamp({ relationships: [{ to: 10, kind: "x" }] })[0]])).warnings, [missing("lamp", 10)]);
+  // One written to a number no entity held, which the batch then gives
+  // an entity and deletes, is still said once, in the edit's words.
+  assert.deepEqual(/** @type {any} */ (ingest(world, [
+    ...modifyLamp({ relationships: [{ to: 10, kind: "x" }] }),
+    { SpawnEntity: { entity: { id: 10, name: "k" } } },
+    { DeleteEntity: { id: 10 } },
+  ])).warnings, [missing("lamp", 10)]);
+});
+
+test("ext-cast: a fault among the edits that would warn refuses the batch at the fault, exactly as before, and nothing is warned", () => {
+  const world = yard();
+  const fault = modifyLamp({ prominence: "star" })[0];
+  const at = "op 4: /ext-cast/prominence: expected lead, supporting or background";
+  const after = /** @type {any} */ (ingest(world, [...modifyLamp({ relationships: [{ to: 99, kind: "x" }] }), make, relate, unmake, fault]));
+  assert.deepEqual(after.errors, [at]);
+  // Before them, the fault is still the one named, at its op.
+  assert.deepEqual(/** @type {any} */ (ingest(world, [fault, make, relate, unmake])).errors, ["op 0: /ext-cast/prominence: expected lead, supporting or background"]);
+  // Inside the Batch, after the inner ops that would warn.
+  const inner = /** @type {any} */ (ingest(world, [nudge, { Batch: { ops: [make, relate, unmake, fault] } }]));
+  assert.deepEqual(inner.errors, ["op 1: /ext-cast/prominence: expected lead, supporting or background"]);
+  // Nothing changed, and there is no receipt to warn on.
+  assert.equal(world.byId.get(4)["ext-cast"], undefined);
+  assert.equal(world.byId.get(4).transform, undefined);
+  assert.equal(world.nameToId.has("k"), false);
 });
 
 test("ext-cast: a world holding a block the authority would refuse loads, and an edit that does not carry the block leaves it", () => {
