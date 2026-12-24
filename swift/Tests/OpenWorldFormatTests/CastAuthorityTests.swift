@@ -2,9 +2,12 @@
 // through this reference's `ingest`: the block read as the extension
 // schema pins it, a relationship to the entity itself however its `to`
 // names it, any `to` inside a creation's part or an override patch, and
-// the warning on a `to` a batch's delete left dangling, given on that
-// batch alone. The suite's cases are in conformance/authoring/cases.json,
-// run by AuthoringOutcomesTests; these are the edges around them.
+// the two warnings — on a `to` the batch's delete left dangling (an entity
+// the batch made and deleted again included), and on a relationship an
+// edit writes to an entity number that no entity holds — each given once,
+// on that batch alone. The suite's cases are in
+// conformance/authoring/cases.json, run by AuthoringOutcomesTests; these
+// are the edges around them.
 
 import Foundation
 import XCTest
@@ -56,6 +59,36 @@ final class CastAuthorityTests: XCTestCase {
     private func castWarnings(_ done: Ingested?) -> [String] {
         (done?.warnings ?? []).filter { $0.contains("ext-cast relationship") }
     }
+
+    /// The receipt's two ext-cast warnings, in the words every reference
+    /// gives them: a `to` the batch deleted, and one an edit wrote to an
+    /// entity number that no entity holds (as a `look_at` target written
+    /// that way is warned of).
+    private func gone(_ holder: String, _ to: Int) -> String {
+        "Entity '\(holder)' has an ext-cast relationship to entity \(to), which this batch deleted (it names nothing until repointed or dropped)"
+    }
+
+    private func missing(_ holder: String, _ to: Int) -> String {
+        "Entity '\(holder)' has an ext-cast relationship to entity \(to), which is not in the world (it names nothing until repointed or dropped)"
+    }
+
+    /// An entity the batch makes (it takes the next id, 10), an edit that
+    /// relates the lamp to it by name, the delete that takes it again, and
+    /// an edit of the lamp that carries no block.
+    private var make: String { "{\"SpawnEntity\": {\"entity\": {\"name\": \"k\"}}}" }
+    private var relate: String {
+        "{\"ModifyEntity\": {\"id\": \"lamp\", \"patch\": {\"ext-cast\": {\"relationships\": [{\"to\": \"k\", \"kind\": \"leans on\"}]}}}}"
+    }
+    private var unmake: String { "{\"DeleteEntity\": {\"id\": \"k\"}}" }
+    private var nudge: String {
+        "{\"ModifyEntity\": {\"id\": \"lamp\", \"patch\": {\"transform\": {\"position\": [1, 0, 0]}}}}"
+    }
+
+    /// A batch: the ops' text in one array.
+    private func batch(_ ops: [String]) -> String { "[\(ops.joined(separator: ", "))]" }
+
+    /// The one op `modifyLamp` wraps, on its own.
+    private func lamp(_ block: String) -> String { String(modifyLamp(block).dropFirst().dropLast()) }
 
     func testTheBlockIsAdmittedAndRefusedAsTheSchemaPinsIt() throws {
         let world = try yard()
@@ -161,11 +194,8 @@ final class CastAuthorityTests: XCTestCase {
 
     func testAToADeleteLeftDanglingIsWarnedOfOnThatBatchAndOnlyThere() throws {
         let world = try yard()
-        func gone(_ id: Int) -> String {
-            "Entity 'keeper' has an ext-cast relationship to entity \(id), which this batch deleted (it names nothing until repointed or dropped)"
-        }
         let deleted = done(world, "[{\"DeleteEntity\": {\"id\": \"crate\"}}]")
-        XCTAssertEqual(castWarnings(deleted), [gone(2), gone(3)])
+        XCTAssertEqual(castWarnings(deleted), [gone("keeper", 2), gone("keeper", 3)])
         let keeper = deleted?.state.entities.first { $0.id == 5 }
         XCTAssertEqual(keeper?.fields["ext-cast"]?["relationships"]?.array?.first?["to"], .number(2))
         if let after = deleted?.state {
@@ -174,8 +204,128 @@ final class CastAuthorityTests: XCTestCase {
         }
         XCTAssertEqual(castWarnings(done(world, "[{\"DeleteEntity\": {\"id\": \"keeper\"}}]")), [])
         XCTAssertEqual(castWarnings(done(world, "[{\"DeleteEntity\": {\"id\": \"keeper\"}}, {\"DeleteEntity\": {\"id\": \"crate\"}}]")), [])
-        XCTAssertEqual(castWarnings(done(world, modifyLamp("{\"relationships\": [{\"to\": 99, \"kind\": \"x\"}]}"))), [])
-        XCTAssertEqual(castWarnings(done(world, "[{\"Batch\": {\"ops\": [{\"DeleteEntity\": {\"id\": \"apple\"}}]}}]")), [gone(3)])
+        // A to by an id no entity held before the batch is the edit's own
+        // to warn of, in the edit's words — not the batch's delete's.
+        XCTAssertEqual(castWarnings(done(world, modifyLamp("{\"relationships\": [{\"to\": 99, \"kind\": \"x\"}]}"))), [missing("lamp", 99)])
+        XCTAssertEqual(castWarnings(done(world, "[{\"Batch\": {\"ops\": [{\"DeleteEntity\": {\"id\": \"apple\"}}]}}]")), [gone("keeper", 3)])
+    }
+
+    func testARelationshipWrittenToAnEntityNumberNoEntityHoldsCommitsWithOneWarning() throws {
+        let world = try yard()
+        let written = lamp("{\"relationships\": [{\"to\": 99, \"kind\": \"waits for\"}]}")
+        // Before, this committed as written and nothing was said. Now the
+        // receipt carries exactly one warning, the only one, naming the
+        // holder and the number — the words the core gives a look_at target
+        // written that way — and the relationship commits as written.
+        let first = done(world, batch([written]))
+        XCTAssertEqual(first?.warnings, [missing("lamp", 99)])
+        XCTAssertEqual(first?.state.entities.first { $0.id == 4 }?.fields["ext-cast"],
+                       json("{\"relationships\": [{\"to\": 99, \"kind\": \"waits for\"}]}"))
+        // The control: written to an entity the world holds, by id or by
+        // name, nothing is said.
+        for to in ["2", "\"crate\""] {
+            let held = done(world, modifyLamp("{\"relationships\": [{\"to\": \(to), \"kind\": \"waits for\"}]}"))
+            XCTAssertEqual(held?.warnings, [], to)
+        }
+        // Once: the edit that wrote it belongs to an earlier batch, so a
+        // later batch does not repeat it, though the relationship still
+        // dangles.
+        if let after = first?.state {
+            XCTAssertEqual(done(after, batch([nudge]))?.warnings, [])
+        }
+        // One warning for the edit: a relationship beside it that resolves
+        // adds none, here on a spawn, which the warning names by its name.
+        let spawn = done(world, batch(["{\"SpawnEntity\": {\"entity\": {\"name\": \"k\", \"ext-cast\": {\"relationships\": [{\"to\": 99, \"kind\": \"x\"}, {\"to\": \"lamp\", \"kind\": \"x\"}]}}}}"]))
+        XCTAssertEqual(spawn?.warnings, [missing("k", 99)])
+        // Each relationship written to a number no entity holds is warned
+        // of once, as each one a delete leaves dangling is.
+        let both = done(world, modifyLamp("{\"relationships\": [{\"to\": 98, \"kind\": \"x\"}, {\"to\": 99, \"kind\": \"x\"}]}"))
+        XCTAssertEqual(both?.warnings, [missing("lamp", 98), missing("lamp", 99)])
+        // Inside a Batch, at every depth, the same, once.
+        let inBatch = "{\"Batch\": {\"ops\": \(batch([written]))}}"
+        XCTAssertEqual(done(world, batch([inBatch]))?.warnings, [missing("lamp", 99)])
+        let inNestedBatch = "{\"Batch\": {\"ops\": \(batch([inBatch]))}}"
+        XCTAssertEqual(done(world, batch([inNestedBatch]))?.warnings, [missing("lamp", 99)])
+        // What the batch leaves is what is warned of: a later op of the
+        // batch that gives the number an entity resolves the relationship,
+        // and nothing is said — as with a look_at.
+        let resolved = done(world, batch([lamp("{\"relationships\": [{\"to\": 10, \"kind\": \"x\"}]}"),
+                                          "{\"SpawnEntity\": {\"entity\": {\"id\": 10, \"name\": \"post\"}}}"]))
+        XCTAssertEqual(resolved?.warnings, [])
+        // A later edit of the batch that rewrites or clears the block
+        // decides: nothing is left to warn of, and the same relationship
+        // sent twice is warned of once.
+        let rewritings: [(String, [String])] = [
+            (lamp("{\"role\": \"lamp\"}"), []),
+            (lamp("null"), []),
+            (written, [missing("lamp", 99)]),
+        ]
+        for (second, expected) in rewritings {
+            XCTAssertEqual(done(world, batch([written, second]))?.warnings, expected)
+        }
+    }
+
+    func testABatchThatMakesRelatesAndDeletesWarnsOnceOfTheRelationshipLeftOver() throws {
+        let world = try yard()
+        // Before, the world before the batch never held the entity, so
+        // nothing was said. Now the batch's delete left the relationship
+        // dangling, and the receipt's one warning says so, in the delete's
+        // words.
+        let unmade = done(world, batch([make, relate, unmake]))
+        XCTAssertEqual(unmade?.warnings, [gone("lamp", 10)])
+        XCTAssertEqual(unmade?.state.entities.first { $0.id == 4 }?.fields["ext-cast"],
+                       json("{\"relationships\": [{\"to\": 10, \"kind\": \"leans on\"}]}"))
+        XCTAssertEqual(unmade?.state.nameToId["k"], nil)
+        // The controls: nothing is left over while the entity stands, and
+        // an entity made and deleted with no relationship naming it warns
+        // of nothing.
+        XCTAssertEqual(done(world, batch([make, relate]))?.warnings, [])
+        XCTAssertEqual(done(world, batch([make, unmake]))?.warnings, [])
+        // On that batch only: a later batch does not repeat it.
+        if let after = unmade?.state {
+            XCTAssertEqual(done(after, batch([nudge]))?.warnings, [])
+        }
+        // A holder that went too warns of nothing.
+        XCTAssertEqual(done(world, batch([make, relate, unmake, "{\"DeleteEntity\": {\"id\": \"lamp\"}}"]))?.warnings, [])
+        // Inside a Batch, at every depth, the same, once.
+        let inBatch = "{\"Batch\": {\"ops\": \(batch([make, relate, unmake]))}}"
+        XCTAssertEqual(done(world, batch([inBatch]))?.warnings, [gone("lamp", 10)])
+        let inNestedBatch = "{\"Batch\": {\"ops\": \(batch([inBatch]))}}"
+        XCTAssertEqual(done(world, batch([inNestedBatch]))?.warnings, [gone("lamp", 10)])
+        // By an explicit id, as by the name.
+        let explicit = done(world, batch(["{\"SpawnEntity\": {\"entity\": {\"id\": 12, \"name\": \"k\"}}}",
+                                          lamp("{\"relationships\": [{\"to\": 12, \"kind\": \"x\"}]}"),
+                                          "{\"DeleteEntity\": {\"id\": 12}}"]))
+        XCTAssertEqual(explicit?.warnings, [gone("lamp", 12)])
+        // One warning where both could apply. A relationship written to
+        // the number after the batch deleted it is the edit's, in the
+        // edit's words.
+        let after = done(world, batch([make, unmake, lamp("{\"relationships\": [{\"to\": 10, \"kind\": \"x\"}]}")]))
+        XCTAssertEqual(after?.warnings, [missing("lamp", 10)])
+        // One written to a number no entity held, which the batch then
+        // gives an entity and deletes, is still said once, in the edit's
+        // words.
+        let before = done(world, batch([lamp("{\"relationships\": [{\"to\": 10, \"kind\": \"x\"}]}"),
+                                        "{\"SpawnEntity\": {\"entity\": {\"id\": 10, \"name\": \"k\"}}}",
+                                        "{\"DeleteEntity\": {\"id\": 10}}"]))
+        XCTAssertEqual(before?.warnings, [missing("lamp", 10)])
+    }
+
+    func testAFaultAmongTheEditsThatWouldWarnRefusesTheBatchAtTheFault() throws {
+        let world = try yard()
+        let fault = lamp("{\"prominence\": \"star\"}")
+        let at = "op 4: /ext-cast/prominence: expected lead, supporting or background"
+        XCTAssertEqual(errors(world, batch([lamp("{\"relationships\": [{\"to\": 99, \"kind\": \"x\"}]}"), make, relate, unmake, fault])), [at])
+        // Before them, the fault is still the one named, at its op.
+        XCTAssertEqual(errors(world, batch([fault, make, relate, unmake])), ["op 0: /ext-cast/prominence: expected lead, supporting or background"])
+        // Inside the Batch, after the inner ops that would warn.
+        XCTAssertEqual(errors(world, batch([nudge, "{\"Batch\": {\"ops\": \(batch([make, relate, unmake, fault]))}}"])),
+                       ["op 1: /ext-cast/prominence: expected lead, supporting or background"])
+        // Nothing changed, and there is no receipt to warn on.
+        let lampEntity = world.entities.first { $0.id == 4 }
+        XCTAssertEqual(lampEntity?.fields.keys.contains("ext-cast"), false)
+        XCTAssertEqual(lampEntity?.fields.keys.contains("transform"), false)
+        XCTAssertEqual(world.nameToId["k"], nil)
     }
 
     func testAHeldBlockTheAuthorityWouldRefuseLoadsAndAnEditWithoutItLeavesIt() throws {

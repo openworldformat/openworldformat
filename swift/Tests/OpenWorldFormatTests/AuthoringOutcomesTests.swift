@@ -4,7 +4,8 @@
 // runner. `ops[].path` is a JSON pointer into the committed op,
 // `world[].path` one into the named entity, `manifest[].path` one into the
 // world as its manifest; `undo_last` checks the world after the inverse of
-// the batch's last op; numbers compare by value.
+// the batch's last op; `warnings` is the receipt's warnings, exactly;
+// numbers compare by value.
 
 import Foundation
 import XCTest
@@ -49,7 +50,7 @@ private func same(_ a: JSONValue, _ b: JSONValue) -> Bool {
 
 /// The `expect` members this runner implements: a case with any other fails.
 private let known: Set<String> = [
-    "result", "errors_contain", "warnings_contain", "spawned", "ops", "world", "manifest", "undo_last",
+    "result", "errors_contain", "warnings", "warnings_contain", "spawned", "ops", "world", "manifest", "undo_last",
 ]
 
 final class AuthoringOutcomesTests: XCTestCase {
@@ -74,7 +75,7 @@ final class AuthoringOutcomesTests: XCTestCase {
         }
         let result = expect["result"]?.string ?? ""
         shape(result == "committed" || result == "refused", "expect.result is neither committed nor refused")
-        let unread = result == "committed" ? ["errors_contain"] : ["ops", "spawned", "warnings_contain", "undo_last"]
+        let unread = result == "committed" ? ["errors_contain"] : ["ops", "spawned", "warnings", "warnings_contain", "undo_last"]
         for key in unread {
             shape(members[key] == nil, "expect.\(key) is never read on a \(result) case")
         }
@@ -106,6 +107,7 @@ final class AuthoringOutcomesTests: XCTestCase {
             }
         }
         arrayOf(members, "errors_contain", "expect.errors_contain") { $0.string != nil }
+        arrayOf(members, "warnings", "expect.warnings") { $0.string != nil }
         arrayOf(members, "warnings_contain", "expect.warnings_contain") { $0.string != nil }
         arrayOf(members, "world", "expect.world", world)
         arrayOf(members, "manifest", "expect.manifest", manifest)
@@ -180,6 +182,9 @@ final class AuthoringOutcomesTests: XCTestCase {
             switch (ingest(base, c["batch"] ?? .null), expect["result"]?.string) {
             case (.ingested(let done), "committed"?):
                 XCTAssertNil(expect["errors_contain"], "\(name): committed, but the suite expects an error")
+                if let want = expect["warnings"]?.array {
+                    XCTAssertEqual(done.warnings, want.compactMap(\.string), "\(name): warnings")
+                }
                 for want in expect["warnings_contain"]?.array ?? [] {
                     let want = want.string ?? ""
                     XCTAssertTrue(
