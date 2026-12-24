@@ -45,8 +45,10 @@ sealed class IngestResult {
         val state: FoldState,
         /**
          * What validation warns about in the new world — a behavior whose
-         * target the batch deleted — in the words the Rust crate's
-         * validation uses. Warnings never refuse (spec/session.md
+         * target the batch deleted; an `ext-cast` relationship the batch left
+         * dangling, an entity it made and deleted again included, or wrote to
+         * an entity number that no entity holds — in the words the Rust
+         * crate's validation uses. Warnings never refuse (spec/session.md
          * "Authoring"); an authority puts them on the receipt.
          */
         val warnings: List<String> = emptyList(),
@@ -73,11 +75,13 @@ fun ingest(state: FoldState, batch: JsonElement): IngestResult {
     if (ops.isEmpty()) return IngestResult.Refused(listOf("the batch holds no ops"))
     var trial = state
     val spawned = LinkedHashMap<String, Int>()
+    // What each edit wrote into an ext-cast block, for the warnings.
+    val castWritten = HashMap<Int, MutableMap<Int, Pair<Int, Boolean>>>()
     val committed = mutableListOf<JsonElement>()
     val errors = mutableListOf<String>()
     for ((i, raw) in ops.withIndex()) {
         try {
-            val (op, step) = takeOp(trial, raw, spawned)
+            val (op, step) = takeOp(trial, raw, spawned, castWritten)
             committed.add(op)
             trial = step
         } catch (e: WorldFormatException) {
@@ -89,7 +93,7 @@ fun ingest(state: FoldState, batch: JsonElement): IngestResult {
         ops = committed,
         spawned = spawned,
         state = trial.copy(appliedEdits = state.appliedEdits + committed.size),
-        warnings = receiptWarnings(trial) + castWarnings(state, trial),
+        warnings = receiptWarnings(trial) + castWarnings(state, trial, castWritten),
     )
 }
 
@@ -98,7 +102,9 @@ fun ingest(state: FoldState, batch: JsonElement): IngestResult {
  * it wrote — an op is an entry of one. A `Batch` is taken the same way
  * inner op by inner op, each against a trial that already holds the
  * `Batch`'s earlier ops, at every depth; it reaches the trial whole or
- * not at all. Returns the op as committed and the trial after it.
+ * not at all. Each edit notes what it wrote into an `ext-cast` block in
+ * [castWritten], so an edit inside a `Batch` is seen as one sent alone
+ * is. Returns the op as committed and the trial after it.
  *
  * @throws [WorldFormatException] at the first step that fails.
  */
@@ -106,6 +112,7 @@ internal fun takeOp(
     trial: FoldState,
     raw: JsonElement,
     spawned: MutableMap<String, Int>,
+    castWritten: MutableMap<Int, MutableMap<Int, Pair<Int, Boolean>>>,
 ): Pair<JsonElement, FoldState> {
     val o = raw.obj
     if (o != null && o.size == 1 && "Batch" in o) {
@@ -114,7 +121,7 @@ internal fun takeOp(
         val inner = body["ops"]?.arr ?: throw WorldFormatException.invalid(needsOps)
         var step = trial
         val taken = inner.map { each ->
-            val (op, next) = takeOp(step, each, spawned)
+            val (op, next) = takeOp(step, each, spawned, castWritten)
             step = next
             op
         }
@@ -133,6 +140,7 @@ internal fun takeOp(
     // document it just changed.
     val committed = bindCommittedRefs(op, step)
     validateCastSelf(committed)
+    noteCastEdit(committed, step, castWritten)
     return committed to step
 }
 
@@ -396,8 +404,11 @@ private fun validateAboutEntity(entity: JsonElement?, at: String) {
 // ext-cast: the implementing authority (spec/extensions/cast.md, "Intake").
 // The block an op carries is read strictly, as the schema pins it; a
 // relationship to the entity itself is refused once its `to` has bound; a
-// `to` a batch's delete left dangling is warned of on that batch's receipt.
-// No length limit is set: long text is an authority's policy.
+// `to` left dangling is warned of once on that batch's receipt: one the
+// batch's delete left (an entity the batch made and deleted again
+// included), or one an edit wrote to an entity number that no entity
+// holds, as a `look_at` target written that way is. No length limit is
+// set: long text is an authority's policy.
 // ---------------------------------------------------------------------------
 
 /** The fields of an `ext-cast` block, and of one of its relationships. */
@@ -507,22 +518,82 @@ private fun validateCastSelf(op: JsonElement) {
     }
 }
 
-/** What a batch's deletes left dangling (spec/extensions/cast.md,
- * "Intake": warned of on that batch): a relationship, on an entity the
- * world [after] still holds, whose `to` names an entity the world
- * [before] the batch held and [after] does not. Read from the two worlds
- * alone, so a later batch does not repeat it, and a relationship whose
- * holder went too warns of nothing. Warnings never refuse. */
-internal fun castWarnings(before: FoldState, after: FoldState): List<String> {
+/** What an edit wrote into a block's relationships, read once the edit's
+ * names have bound and it has applied: a `SpawnEntity`'s entity, and a
+ * `ModifyEntity`'s patch when it carries the key (`null` clears the block,
+ * an object replaces it whole) — each relationship's `to` and whether the
+ * world the edit made holds an entity of that id. What stood for the
+ * holder is replaced; an edit that leaves the block alone leaves an
+ * earlier edit's record standing. A `Batch` is reached through its inner
+ * ops. Read for the warnings alone: nothing here refuses. */
+private fun noteCastEdit(
+    op: JsonElement,
+    world: FoldState,
+    written: MutableMap<Int, MutableMap<Int, Pair<Int, Boolean>>>,
+) {
+    val o = op.obj ?: return
+    val host: JsonObject?
+    val id: Int?
+    when {
+        "SpawnEntity" in o -> {
+            host = o["SpawnEntity"]?.obj["entity"]?.obj
+            id = castIdOf(host?.get("id"))
+        }
+        "ModifyEntity" in o -> {
+            val body = o["ModifyEntity"]?.obj
+            host = body["patch"]?.obj
+            // A patch that leaves the key out leaves the block as it stands.
+            if (host == null || "ext-cast" !in host) return
+            id = castIdOf(body["id"])
+        }
+        else -> return
+    }
+    if (id == null) return
+    val held = world.entities.mapTo(HashSet()) { it.id }
+    val record = HashMap<Int, Pair<Int, Boolean>>()
+    host["ext-cast"]?.obj["relationships"]?.arr?.forEachIndexed { n, r ->
+        val to = castIdOf(r.obj["to"]) ?: return@forEachIndexed
+        record[n] = to to (to in held)
+    }
+    written[id] = record
+}
+
+/** What a batch left dangling (spec/extensions/cast.md, "Intake": warned
+ * of on that batch): a relationship, on an entity the world [after] still
+ * holds, whose `to` names an entity [after] does not hold, which the
+ * batch wrote ([written], from [noteCastEdit]) or which named an entity
+ * the world [before] the batch held. One the batch wrote while an entity
+ * held the id, and one that stood before the batch, say the batch deleted
+ * it — an entity the batch made and deleted again is one it deleted; one
+ * the batch wrote to an id no entity held says the id is not in the
+ * world, as a `look_at` target written that way says. A relationship the
+ * batch neither wrote nor left dangling is an earlier batch's to warn of,
+ * so a later batch does not repeat it, and a relationship whose holder
+ * went too warns of nothing. Each warns once, whatever else the batch did
+ * to what it names. Warnings never refuse. */
+internal fun castWarnings(
+    before: FoldState,
+    after: FoldState,
+    written: Map<Int, Map<Int, Pair<Int, Boolean>>>,
+): List<String> {
     val held = before.entities.mapTo(HashSet()) { it.id }
     val holds = after.entities.mapTo(HashSet()) { it.id }
     val out = mutableListOf<String>()
     for (entity in after.entities) {
-        for (r in entity.fields["ext-cast"]?.obj["relationships"]?.arr ?: continue) {
-            val to = castIdOf(r.obj["to"]) ?: continue
-            if (to in holds || to !in held) continue
-            out += "Entity '${entity.name}' has an ext-cast relationship to entity $to, " +
-                "which this batch deleted (it names nothing until repointed or dropped)"
+        val record = written[entity.id]
+        entity.fields["ext-cast"]?.obj["relationships"]?.arr?.forEachIndexed { n, r ->
+            val to = castIdOf(r.obj["to"]) ?: return@forEachIndexed
+            // A relationship to an entity the batch leaves warns of nothing.
+            if (to in holds) return@forEachIndexed
+            fun warn(deleted: Boolean) =
+                "Entity '${entity.name}' has an ext-cast relationship to entity $to, " +
+                    (if (deleted) "which this batch deleted" else "which is not in the world") +
+                    " (it names nothing until repointed or dropped)"
+            val wrote = record?.get(n)
+            when {
+                wrote != null && wrote.first == to -> out += warn(wrote.second)
+                to in held -> out += warn(true)
+            }
         }
     }
     return out

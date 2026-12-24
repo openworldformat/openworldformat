@@ -4,7 +4,8 @@
 // normative runner. `ops[].path` is a JSON pointer into the committed
 // op, `world[].path` one into the named entity, `manifest[].path` one into
 // the world as its manifest; `undo_last` checks the world after the
-// inverse of the batch's last op; numbers compare by value.
+// inverse of the batch's last op; `warnings` is the receipt's warnings,
+// exactly; numbers compare by value.
 
 package org.openworldformat
 
@@ -53,7 +54,8 @@ private fun same(a: JsonElement, b: JsonElement): Boolean {
 }
 
 /** The `expect` members this runner implements: a case with any other fails. */
-private val KNOWN = setOf("result", "errors_contain", "warnings_contain", "spawned", "ops", "world", "manifest", "undo_last")
+private val KNOWN = setOf(
+    "result", "errors_contain", "warnings", "warnings_contain", "spawned", "ops", "world", "manifest", "undo_last")
 
 class AuthoringOutcomesTests {
     /** The `expect` members this runner implements, and their shapes: a case
@@ -64,7 +66,8 @@ class AuthoringOutcomesTests {
         for (key in expect.keys) shape(key in KNOWN, "expect.$key is not a member this runner implements")
         val result = expect["result"]?.str
         shape(result == "committed" || result == "refused", "expect.result is neither committed nor refused")
-        val unread = if (result == "committed") listOf("errors_contain") else listOf("ops", "spawned", "warnings_contain", "undo_last")
+        val unread = if (result == "committed") listOf("errors_contain")
+        else listOf("ops", "spawned", "warnings", "warnings_contain", "undo_last")
         for (key in unread) shape(key !in expect, "expect.$key is never read on a $result case")
         fun pointer(p: JsonElement?): Boolean = p?.str?.let { it.isEmpty() || it.startsWith("/") } == true
         fun count(p: JsonElement?): Boolean = p is JsonPrimitive && !p.isString && (p.int ?: -1) >= 0
@@ -85,6 +88,7 @@ class AuthoringOutcomesTests {
             list.forEachIndexed { i, p -> shape(predicate(p), "$where[$i] is not of its shape") }
         }
         arrayOf(expect, "errors_contain", "expect.errors_contain") { it.str != null }
+        arrayOf(expect, "warnings", "expect.warnings") { it.str != null }
         arrayOf(expect, "warnings_contain", "expect.warnings_contain") { it.str != null }
         arrayOf(expect, "world", "expect.world", ::world)
         arrayOf(expect, "manifest", "expect.manifest", ::manifest)
@@ -149,6 +153,9 @@ class AuthoringOutcomesTests {
                     val done = result as? IngestResult.Ingested
                         ?: fail("$name: refused: ${(result as IngestResult.Refused).errors}")
                     assertNull(expect["errors_contain"], "$name: committed, but the suite expects an error")
+                    expect["warnings"]?.arr?.let { want ->
+                        assertEquals(want.map { it.str!! }, done.warnings, "$name: warnings")
+                    }
                     for (want in expect["warnings_contain"]?.arr ?: emptyList()) {
                         val w = want.str!!
                         assertTrue(done.warnings.any { it.contains(w) }, "$name: no warning contains \"$w\": ${done.warnings}")
