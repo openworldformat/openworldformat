@@ -384,7 +384,12 @@ and with an earlier op of the batch leaving nothing, a key the page does
 not name, a missing `to` or `kind`, a value of the wrong type, an
 unlisted `prominence`, a relationship to the entity itself and any `to`
 inside a creation's part or an override patch; one commits a delete that
-leaves a `to` dangling and checks the receipt's warning.
+leaves a `to` dangling and checks the receipt's warning; and the receipt's
+warnings are pinned whole, through the suite's `warnings` member, for the
+two warnings of the page's "Intake" — a relationship an edit writes to an
+entity number that no entity holds, and a batch that makes an entity,
+relates another to it and deletes it again — each once, outside a `Batch`
+and inside one, beside a control that warns of nothing.
 
 ## The string forms
 
