@@ -24,7 +24,8 @@ below is met: the extension entered the registry as proposed, version
 carries `relationships[*].to`; it is experimental with the five
 references as implementing authorities — each refuses what the page's
 "Intake" refuses, with a JSON pointer, and warns on the receipt of the
-batch whose delete left a `to` dangling — and with the round-trip test,
+batch whose delete left a `to` dangling or whose edit wrote one to an
+entity number no entity holds — and with the round-trip test,
 the 0.1 authoring cases and the merge case that rewrites a `to` passing
 in all five. Nothing of `ext-cast` 0.2, the schedule, is normative yet,
 and the status stays "proposed" until its landing condition is met.
@@ -643,6 +644,13 @@ entity.
   only for characters, and a warning on a fair use is noise.
 
 **Decided (2026-12-11): directed, free-text kind, marked reference.**
+Two points the review of the five authorities left open, the maintainer
+decided on 2026-12-24, and the page's "Intake" states: a relationship
+written to an entity number that no entity holds is admitted with one
+warning, on the batch whose edit wrote it — as a `look_at` target
+written that way is — neither silently admitted nor refused; and an
+entity the batch made and deleted again is a deleted entity, so the
+batch warns of the relationship it left.
 
 **17. Relationships that change, and their state.** Options: (a) none:
 the list is document state, changed by an edit like any field; (b) a

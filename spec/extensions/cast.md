@@ -7,7 +7,8 @@ Swift and Kotlin — are implementing authorities: they carry the block
 through the fold, bind a relationship's `to` written by name at intake
 and rewrite it at a merge, through the generated list of reference
 fields ("References and merges"), refuse at their authoring intake what
-"Intake" refuses, warn on a `to` a batch's delete left dangling, and
+"Intake" refuses, warn on a `to` a batch's delete left dangling and on
+one an edit writes to an entity number that no entity holds, and
 run the round-trip test, the 0.1 authoring cases and the merge case that
 rewrites a `to` ("Conformance" below). The extension leaves experimental
 when two implementers sign off and a producer ships a package using it
@@ -19,7 +20,10 @@ This page states the RFC's decisions for version 0.1 (decisions 3, 4, 5,
 2026-12-11, and what follows from them; the RFC keeps the alternatives
 that were turned down, with their costs, as the record. The day
 schedule the RFC also decides enters with version 0.2 (decision 1b), and
-this page states none of it.
+this page states none of it. Two warnings more, on a relationship
+written to an entity number that no entity holds and on a batch that
+makes an entity and deletes it again, were decided on 2026-12-24 and
+are stated under "Intake".
 
 A world builder that stages a village, a street or a set wants more of
 the cast than a marker and a walk: what each one is in the world — a
@@ -85,9 +89,15 @@ A relationship:
 | `note` | string | absent | anything more |
 
 The block is document state: `ModifyEntity` with the key in its patch
-replaces the block whole, as `ext-npc` and `ext-about` do; a merge
-rewrites the block's marked references; the records are in
-`manifest.json` and in the log like any entity field (decision 3).
+replaces the block whole, as `ext-npc` and `ext-about` do, and a `null`
+under the key in an edit clears it; a merge rewrites the block's marked
+references; the records are in `manifest.json` and in the log like any
+entity field (decision 3). The page puts the block on an entity, and on
+a creation's part or in an override patch without a `to` ("References
+inside a creation's parts"). Under the key on `meta`, on a creation
+definition or on the environment sits no cast record: nothing on this
+page reads it, and an authority carries it unread, as an authority that
+does not implement the extension carries the block.
 
 ### A persona is `ext-about`'s
 
@@ -121,8 +131,11 @@ Each relationship is `{to, kind, note}` in the list on the entity
   relationship to the entity itself is refused by an implementing
   authority ("Intake"). One to any
   other entity — a character, a boat, a house — is admitted without a
-  warning. A `to` naming a deleted entity is skipped by readers and
-  warned on by an implementing authority ("Intake").
+  warning. One written to an entity number that no entity holds is
+  admitted too, and warned of, as a `look_at` behavior whose target is
+  not in the world is ("Intake"). A `to` naming a deleted entity is
+  skipped by readers and warned on by an implementing authority
+  ("Intake").
 
 Relationships are document state, changed by an edit like any field
 (decision 17). Nothing in play changes them, and no state namespace is
@@ -186,12 +199,26 @@ key this page does not name (`schedule` among them: it is version
 0.2's); a required field missing or `null` (a relationship's `to` or
 `kind`); a value of the wrong type; a `prominence` it does not list; a
 relationship whose `to` is the entity itself; a `to` inside a creation's
-part or an override patch (decision 18). Each refusal carries a JSON
-pointer and refuses the whole batch.
+part or an override patch (decision 18). A block that is not an object
+is a value of the wrong type, and is refused as one. Each refusal
+carries a JSON pointer and refuses the whole batch.
 
-It warns on the receipt, and commits: a `to` that a batch's
-`DeleteEntity` left dangling (on that batch); long text, as for a
-budget.
+It warns on the receipt, and commits:
+
+- a `to` that a batch's `DeleteEntity` left dangling, on that batch. The
+  entity may be one the batch made: a batch that makes an entity,
+  relates another entity to it and deletes it again warns of the
+  relationship left over.
+- a relationship an edit writes to an entity number that no entity
+  holds, as a `look_at` behavior whose target is not in the world is
+  warned of: on the batch that wrote it, and once.
+- long text, where the checker sets a limit.
+
+The first two warn once per relationship, and a receipt reads their
+words the same from every reference. A batch warns of a relationship
+only if it wrote it or deleted the entity it named when the batch
+began: one to an entity number that no entity holds, which an earlier
+batch wrote, is not warned of again.
 
 An authority that does not implement the extension admits the
 registered name and carries the block unchanged
@@ -256,7 +283,13 @@ authoring cases and a merge case, passing in the five references:
   or `kind`, a value of the wrong type, an unlisted `prominence`, a
   self-relationship by id and by name, and a `to` inside a creation's
   part or an override patch; one commits a delete that leaves a `to`
-  dangling, with the receipt's warning.
+  dangling, with the receipt's warning. The receipt's warnings are
+  pinned whole, through the suite's `warnings` member, for a `to` an
+  edit writes to an entity number that no entity holds, and for a batch
+  that makes an entity, relates another to it and deletes it again —
+  each once, outside a `Batch` and inside one at every depth, beside a
+  control that warns of nothing — and a fault before, after or inside
+  the edits that would warn refuses the batch at the fault's pointer.
 - **A merge case**: `conformance/merge/cases/ext-cast-refs.json`, which
   rewrites a `to` through a colliding id, in a spawn and in a patch.
 
@@ -273,8 +306,10 @@ value of the wrong type, an unlisted `prominence`, a block that is not
 an object, a relationship whose `to`, once bound, is the entity itself,
 and any `to` inside a creation's part or an override patch; and it
 warns on the receipt of the batch whose `DeleteEntity` left a `to`
-dangling, on that batch only. None sets a length limit on the text, so
-none warns on long text. None shows the text.
+dangling — an entity the batch made and deleted again included — and of
+the relationship its own edit wrote to an entity number that no entity
+holds, each once and on that batch only. None sets a length limit on
+the text, so none warns on long text. None shows the text.
 
 ## What is not here
 
