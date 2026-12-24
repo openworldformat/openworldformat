@@ -54,7 +54,7 @@ def same(a, b) -> bool:
     return a == b
 
 
-KNOWN = {"result", "errors_contain", "warnings_contain", "spawned", "ops", "world", "manifest", "undo_last"}
+KNOWN = {"result", "errors_contain", "warnings", "warnings_contain", "spawned", "ops", "world", "manifest", "undo_last"}
 
 
 def entry(revision: int, ops: list) -> dict:
@@ -99,10 +99,12 @@ class AuthoringOutcomesTest(unittest.TestCase):
         for key in expect:
             shape(key in KNOWN, f"expect.{key} is not a member this runner implements")
         shape(expect.get("result") in ("committed", "refused"), "expect.result is neither committed nor refused")
-        unread = ["errors_contain"] if expect["result"] == "committed" else ["ops", "spawned", "warnings_contain", "undo_last"]
+        unread = ["errors_contain"] if expect["result"] == "committed" else [
+            "ops", "spawned", "warnings", "warnings_contain", "undo_last"]
         for key in unread:
             shape(key not in expect, f"expect.{key} is never read on a {expect['result']} case")
         array_of("expect.errors_contain", expect.get("errors_contain", MISSING), lambda p: isinstance(p, str))
+        array_of("expect.warnings", expect.get("warnings", MISSING), lambda p: isinstance(p, str))
         array_of("expect.warnings_contain", expect.get("warnings_contain", MISSING), lambda p: isinstance(p, str))
         array_of("expect.world", expect.get("world", MISSING), world_predicate)
         array_of("expect.manifest", expect.get("manifest", MISSING), manifest_predicate)
@@ -158,6 +160,8 @@ class AuthoringOutcomesTest(unittest.TestCase):
             if expect["result"] == "committed":
                 self.assertTrue(done["ok"], f"{name}: refused: {done.get('errors')}")
                 self.assertNotIn("errors_contain", expect, f"{name}: committed, but the suite expects an error")
+                if "warnings" in expect:
+                    self.assertEqual(done["warnings"], expect["warnings"], f"{name}: warnings")
                 for want in expect.get("warnings_contain", []):
                     self.assertTrue(
                         any(want in w for w in done["warnings"]),
