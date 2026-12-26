@@ -62,9 +62,9 @@ pub struct StateFold {
 /// touch entities — and equally tolerant.
 ///
 /// The rules (spec/state.md): a key naming a declared field sets it,
-/// and `null` resets it to its initial; a key *under* a declared `map`
-/// field sets or removes that entry; a key declaring nothing is carried
-/// and reported.
+/// and `null` resets it to its initial; otherwise the longest declared
+/// `map` name followed by a dot claims the key, and the rest sets or
+/// removes that entry; a key declaring nothing is carried and reported.
 pub fn fold_state(state_doc: &StateDoc, entries: &[OpLogEntry]) -> StateFold {
     let mut values: BTreeMap<String, Value> = state_doc
         .fields
@@ -72,6 +72,13 @@ pub fn fold_state(state_doc: &StateDoc, entries: &[OpLogEntry]) -> StateFold {
         .map(|(name, field)| (name.clone(), field.initial_value()))
         .collect();
     let mut undeclared: Vec<String> = Vec::new();
+    let mut map_names: Vec<&String> = state_doc
+        .fields
+        .iter()
+        .filter(|(name, field)| !name.is_empty() && field.kind == "map")
+        .map(|(name, _)| name)
+        .collect();
+    map_names.sort_by_key(|name| std::cmp::Reverse(name.len()));
 
     for entry in entries {
         for op in &entry.ops {
@@ -90,10 +97,12 @@ pub fn fold_state(state_doc: &StateDoc, entries: &[OpLogEntry]) -> StateFold {
                     }
                     continue;
                 }
-                if let Some((base, inner)) = key.split_once('.')
-                    && state_doc.fields.get(base).map(|f| f.kind.as_str()) == Some("map")
-                    && let Some(Value::Object(map)) = values.get_mut(base)
+                if let Some(base) = map_names
+                    .iter()
+                    .find(|name| key.starts_with(&format!("{name}.")))
+                    && let Some(Value::Object(map)) = values.get_mut(*base)
                 {
+                    let inner = &key[base.len() + 1..];
                     match value {
                         Value::Null => {
                             map.remove(inner);

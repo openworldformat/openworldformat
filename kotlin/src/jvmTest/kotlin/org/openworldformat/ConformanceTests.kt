@@ -5,6 +5,7 @@
 
 package org.openworldformat
 
+import kotlinx.serialization.json.JsonObject
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
@@ -69,6 +70,18 @@ class ConformanceTests {
             }
         }
         assertTrue(shapes > 20)  // the suite is a shape museum; sanity that we read them
+    }
+
+    @Test
+    fun dottedMapNamesUseTheLongestDeclaredPrefix() {
+        val fixture = OWF_JSON.parseToJsonElement(
+            readResource("conformance/state/dotted-map-names.json")).obj!!
+        val stateDoc = StateDocument(fixture["state"])
+        val entries = fixture["entries"]!!.arr!!.map { parseLogLine(it.toString()) }
+        val folded = foldState(stateDoc, entries)
+        val expected = fixture["expected"]!!.obj!!
+        assertEquals(expected["values"]!!.obj!!, JsonObject(folded.values))
+        assertEquals(expected["undeclared"]!!.arr!!.map { it.str!! }, folded.undeclared)
     }
 
     /** A bare world (manifest only: no log, no state) loads as a

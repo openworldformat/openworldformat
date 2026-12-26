@@ -67,6 +67,19 @@ final class ConformanceTests: XCTestCase {
         XCTAssertGreaterThan(shapes, 20)  // the suite is a shape museum; sanity that we read them
     }
 
+    func testDottedMapNamesUseTheLongestDeclaredPrefix() throws {
+        let fixture = try JSONValue(parsing: read(
+            root.appendingPathComponent("conformance/state/dotted-map-names.json")))
+        let stateDoc = StateDocument(json: fixture["state"] ?? .null)
+        let entries = try XCTUnwrap(fixture["entries"]?.array).map {
+            try parseLogLine(String(decoding: $0.encoded(), as: UTF8.self))
+        }
+        let folded = foldState(stateDoc, entries)
+        let expected = try XCTUnwrap(fixture["expected"]?.object)
+        XCTAssertEqual(folded.values, try XCTUnwrap(expected["values"]?.object))
+        XCTAssertEqual(folded.undeclared, (try XCTUnwrap(expected["undeclared"]?.array)).compactMap(\.string))
+    }
+
     /// The package loader reads a bare world (manifest only: no log,
     /// no state) as a valid package with an empty history — the fold
     /// over no entries is the base.

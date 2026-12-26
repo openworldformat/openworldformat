@@ -13,7 +13,13 @@ package](../package.md), "`package.json`"), an entry id computed from
 content ([the session log](../session.md), "Entry identity, forks and
 branches") and the form of a state key ([the state document](../state.md),
 "Rules"). This note states the question, the problem, the alternatives
-and the cost, per [CONTRIBUTING](../../CONTRIBUTING.md).
+and the cost, per [CONTRIBUTING](../../CONTRIBUTING.md). Of its open
+questions the maintainer decided the seventh on 2026-12-24: which dot of
+a state key separates a map's name from the key under it. The longest
+declared prefix was taken; it is the state page's rule in all five
+references, pinned by
+[`conformance/state/dotted-map-names.json`](../../conformance/state/dotted-map-names.json),
+and the alternatives stay below as the record.
 
 ## The question
 
@@ -102,7 +108,7 @@ page and the schema without guessing. **In part**: some of it is open.
 | ref and branch names | package.md, "`package.json`", "Git" | not stated | opaque strings |
 | extension name | profiles.md, "Extensions" | in part → proposed | four readers agree, Rust reads more (below) |
 | extension version | registry.json | not stated → proposed | no reference reads it |
-| state field names and dotted keys | state.md, "Rules" | in part → proposed (the form); open (which dot) | all five split at the first dot (below) |
+| state field names and dotted keys | state.md, "Rules" | in part → proposed (the form); decided 2026-12-24 (which dot, below) | all five resolve the longest declared map name followed by a dot (below) |
 | entity name, instance part `<instance>/<part>` | world.md, "Identity", "Reuse" | free text; the part form constrains nothing | no check |
 | H3 cell, body | h3.md; `ext-h3.schema.json` patterns | stated | JS `frameOf` refuses a malformed cell; Rust carries any string; neither checks the body |
 | chess square, Go point | game.md, "chess", "go" | stated (proposed extension) | none implements `ext-game` |
@@ -244,17 +250,29 @@ as a writer rule, and whether it was added.
    follow.
 7. **State keys** ([the state document](../state.md), "Rules"). Open:
    what a field name may hold, and which dot separates a map's name from
-   the key under it. All five references split at the **first** dot, so
-   a key under a map whose own name holds a dot never reaches the map:
-   [`ext-game`](../extensions/game.md) declares `game.position`,
-   `game.captures`, `game.score` and `game.seat` as maps and writes
-   `game.position.40`, `game.captures.<seat>`, `game.score.p1` and
-   `game.seat.<seat>`, which every reference today folds as undeclared
-   keys. Recommended: the state page decides between the first dot (and
-   `ext-game` renames its maps) and the longest declared prefix (and the
-   five folds change). **Not added**: the page that would hold the rule
-   and the extension that relies on it disagree, and the remedy is a
-   decision, not a restatement.
+   the key under it. At the survey all five references split at the
+   **first** dot, so a key under a map whose own name holds a dot never
+   reached the map: [`ext-game`](../extensions/game.md) declares
+   `game.position`, `game.captures`, `game.score` and `game.seat` as
+   maps and writes `game.position.40`, `game.captures.<seat>`,
+   `game.score.p1` and `game.seat.<seat>`, which every reference folded
+   as undeclared keys. Recommended: the state page decides between the
+   first dot (and `ext-game` renames its maps) and the longest declared
+   prefix (and the five folds change). **Not added** at the time: the
+   page that would hold the rule and the extension that relies on it
+   disagreed, and the remedy was a decision, not a restatement.
+
+   **Decided (2026-12-24):** the maintainer took the longest declared
+   prefix and turned down the first dot, so `ext-game` keeps its names
+   and the five folds change: a key under a map whose name holds a dot,
+   carried as undeclared, now sets that entry. The rule: an exactly
+   declared field wins, and otherwise the longest declared non-empty map
+   name followed by a dot claims the key, the rest naming the entry.
+   [The state document](../state.md) states it, all five references
+   resolve it, and
+   [`conformance/state/dotted-map-names.json`](../../conformance/state/dotted-map-names.json)
+   pins it in each reference's own suite: the case fails on each fold as
+   it was and passes as it is.
 
    The **lexical form** of a key does not depend on that answer, and
    **was added**, proposed: *a field's name, and a key of a `state` op,
@@ -262,13 +280,15 @@ as a writer rule, and whether it was added.
    empty.* It is safe under either answer, because neither splits a key
    into an empty part when no segment is empty; and no key in the
    repository's data (every declared field and every `state` op's key in
-   `conformance/` and `examples/`, eight strings) or written on the state
-   and game pages has an empty segment. One more reason a writer keeps
-   segments non-empty: on a key that starts with a dot, the Rust fold
-   splits (`split_once('.')` gives an empty map name), where the JS,
-   Python, Swift and Kotlin folds do not (they need the dot after the
-   first character). It shows only when a field named with the empty
-   string is declared as a map, and no fold changes here.
+   `conformance/` and `examples/`, eight strings at the survey and
+   nineteen with the state fold case) or written on the state and game
+   pages has an empty segment. One more reason a writer keeps segments
+   non-empty was found at the survey: on a key that starts with a dot,
+   the Rust fold split (`split_once('.')` gave an empty map name), where
+   the JS, Python, Swift and Kotlin folds did not (they need the dot
+   after the first character). It showed only when a field named with the
+   empty string was declared as a map; the rule decided above claims a
+   key only under a non-empty map name, so no fold splits there now.
 8. **`result_hash`** ([the session log](../session.md), "The op kinds").
    Not stated beyond the example `"sha256:…"`. The `speedrun-fork`
    example writes `sha256:` and 32 hex characters, `hello-world` 64.

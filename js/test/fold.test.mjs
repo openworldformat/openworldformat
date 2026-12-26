@@ -318,6 +318,15 @@ test("an id past the ceiling refuses", () => {
   assert.ok(foldLog(base, [at]).entities.some((e) => e.id === MAX_ENTITY_ID));
 });
 
+test("state conformance: dotted map names use the longest declared prefix", () => {
+  const fixture = JSON.parse(readFileSync(
+    path.join(root, "conformance/state/dotted-map-names.json"), "utf8"));
+  const entries = fixture.entries.map((entry) => parseLogLine(JSON.stringify(entry)));
+  const folded = foldState(fixture.state, entries);
+  assert.deepEqual(folded.values, fixture.expected.values);
+  assert.deepEqual(folded.undeclared, fixture.expected.undeclared);
+});
+
 test("a declared field always wins over a map sub-key (spec/state.md)", () => {
   const stateDoc = {
     format_version: 1,

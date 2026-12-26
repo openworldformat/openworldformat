@@ -55,9 +55,9 @@ data class StateFoldResult(
  * at the last entry.
  *
  * A declared field is set by its value, or reset to its initial by
- * null. A dotted key under a declared map field ("inventory.rope"
- * under the map "inventory") sets or removes that entry. A key
- * declared by no one is carried — null removes it — and named in
+ * null. Otherwise the longest declared map name followed by a dot claims
+ * the key, and the rest sets or removes that entry. A key declared by no
+ * one is carried — null removes it — and named in
  * [StateFoldResult.undeclared].
  */
 fun foldState(stateDoc: StateDocument?, entries: List<LogEntry>): StateFoldResult {
@@ -67,6 +67,10 @@ fun foldState(stateDoc: StateDocument?, entries: List<LogEntry>): StateFoldResul
         values[key] = field.initial ?: kotlinx.serialization.json.JsonNull
     }
     val undeclared = mutableListOf<String>()
+    val mapNames = fields
+        .filter { (name, field) -> name.isNotEmpty() && field.type == "map" }
+        .keys
+        .sortedByDescending { it.length }
 
     for (entry in entries) {
         val classified = if (entry.classified.isEmpty() && entry.ops.isNotEmpty()) {
@@ -83,17 +87,14 @@ fun foldState(stateDoc: StateDocument?, entries: List<LogEntry>): StateFoldResul
                     values[key] = if (value.isNull) field.initial ?: kotlinx.serialization.json.JsonNull else value
                     continue
                 }
-                // Maybe a subkey of a declared map field.
-                val dot = key.indexOf('.')
-                if (dot > 0) {
-                    val base = key.substring(0, dot)
-                    val inner = key.substring(dot + 1)
-                    if (fields[base]?.type == "map") {
-                        val map = LinkedHashMap((values[base] as? JsonObject)?.toList()?.toMap() ?: emptyMap())
-                        if (value.isNull) map.remove(inner) else map[inner] = value
-                        values[base] = JsonObject(map)
-                        continue
-                    }
+                // The longest declared map name followed by a dot claims the key.
+                val base = mapNames.firstOrNull { key.startsWith("$it.") }
+                if (base != null) {
+                    val inner = key.substring(base.length + 1)
+                    val map = LinkedHashMap((values[base] as? JsonObject)?.toList()?.toMap() ?: emptyMap())
+                    if (value.isNull) map.remove(inner) else map[inner] = value
+                    values[base] = JsonObject(map)
+                    continue
                 }
                 // Declared by no one: carry it, and say so.
                 if (value.isNull) values.remove(key) else values[key] = value

@@ -36,11 +36,16 @@ file:
   fold stays as tolerant as it is.
 - **The log carries deltas.** A `state` op maps dotted keys to values:
   `{"state": {"score.tour": 3}}`. A key naming a declared field sets it,
-  and `null` resets it to its initial value. A key *under* a declared
-  `map` field (`inventory.rope`) sets that entry, and `null` removes it. 
-  If a declared field exactly matches a dotted key (e.g., declaring 
-  `inventory.rope`), the declared field ALWAYS takes precedence over 
-  map sub-keys during resolution.
+  and `null` resets it to its initial value. If a declared field exactly
+  matches a dotted key (e.g., declaring `inventory.rope`), the declared
+  field ALWAYS takes precedence over map sub-keys during resolution.
+  Otherwise, when one or more non-empty declared `map` names followed by
+  a dot are prefixes of the key, the reader MUST resolve the longest such
+  map name. The rest of the key after that dot names the entry: with
+  `game.position` declared as a map, `game.position.40` sets entry `40`,
+  even when `game` is also a declared map. Likewise, when both `a` and
+  `a.b` are declared maps, `a.b.c` sets entry `c` in `a.b`, not entry
+  `b.c` in `a`. A value sets that entry, and `null` removes it.
 - **State folds separately from the document.** `state` ops never touch
   the world document (the fold's rule); folding state is its own pass:
   `foldState(state.json, state ops) → values`. A world renders from the

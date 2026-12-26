@@ -523,7 +523,8 @@ export function extProvenance(manifest) {
  * Fold a session log's `state` ops over a state document: the values at
  * the last entry. Separate from the document fold — state ops never
  * touch entities — and equally tolerant: keys nothing declares are
- * carried, not refused (spec/state.md).
+ * carried, not refused (spec/state.md). An exactly declared field wins;
+ * otherwise the longest declared map name followed by a dot claims a sub-key.
  *
  * @param {StateDocument} stateDoc parsed `state.json` ({format_version, fields})
  * @param {LogEntry[]} entries parsed log entries, in order
@@ -536,6 +537,9 @@ export function foldState(stateDoc, entries) {
     values[key] = structuredClone(field.initial ?? null);
   }
   const undeclared = new Set();
+  const mapNames = Object.keys(fields)
+    .filter((name) => name.length > 0 && fields[name].type === "map")
+    .sort((a, b) => b.length - a.length);
 
   for (const entry of entries) {
     const classified = entry.classified ?? entry.ops.map(classifyOp);
@@ -549,19 +553,15 @@ export function foldState(stateDoc, entries) {
             : structuredClone(value);
           continue;
         }
-        // Maybe a subkey of a declared map field: "inventory.rope" under
-        // the declared map "inventory".
-        const dot = key.indexOf(".");
-        if (dot > 0) {
-          const base = key.slice(0, dot);
-          const inner = key.slice(dot + 1);
-          if (base in fields && fields[base].type === "map") {
-            const map = values[base] ?? {};
-            if (value === null) delete map[inner];
-            else map[inner] = structuredClone(value);
-            values[base] = map;
-            continue;
-          }
+        // The longest declared map name followed by a dot claims the key.
+        const base = mapNames.find((name) => key.startsWith(`${name}.`));
+        if (base !== undefined) {
+          const inner = key.slice(base.length + 1);
+          const map = values[base] ?? {};
+          if (value === null) delete map[inner];
+          else map[inner] = structuredClone(value);
+          values[base] = map;
+          continue;
         }
         // Declared by no one: carry it, and say so.
         if (value === null) delete values[key];
