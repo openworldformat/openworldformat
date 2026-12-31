@@ -108,6 +108,16 @@ pub const ENTITY_REFS: &[EntityRefField] = &[
     },
     EntityRefField {
         scope: EntityRefScope::Entity,
+        path: &["ext-generator", "kept", "*"],
+        kind: EntityRefKind::Bindable,
+    },
+    EntityRefField {
+        scope: EntityRefScope::Entity,
+        path: &["ext-generator", "made", "*"],
+        kind: EntityRefKind::Bindable,
+    },
+    EntityRefField {
+        scope: EntityRefScope::Entity,
         path: &["parent"],
         kind: EntityRefKind::Bindable,
     },
@@ -395,10 +405,11 @@ mod tests {
                 .collect()
         }
 
-        // The extension blocks every `ext-cinematography` and `ext-cast`
-        // path lands in.
+        // The extension blocks every `ext-cinematography`, `ext-cast` and
+        // `ext-generator` path lands in.
         let camera_block = serde_json::json!({"camera": {"aim_entity": 2, "focus_entity": 2}});
         let cast_block = serde_json::json!({"relationships": [{"to": 2, "kind": "brother"}]});
+        let run_block = serde_json::json!({"kept": [2], "made": [null, 2]});
 
         let mut entity = WorldEntity::new(1, "e");
         entity.parent = Some(EntityId(2));
@@ -420,6 +431,9 @@ mod tests {
             .extra
             .insert("ext-cinematography".into(), camera_block.clone());
         entity.extra.insert("ext-cast".into(), cast_block.clone());
+        entity
+            .extra
+            .insert("ext-generator".into(), run_block.clone());
         for (path, visited) in visits(&mut entity) {
             assert!(visited > 0, "entity path {path} visited nothing");
         }
@@ -446,6 +460,7 @@ mod tests {
             .extra
             .insert("ext-cinematography".into(), Some(camera_block));
         patch.extra.insert("ext-cast".into(), Some(cast_block));
+        patch.extra.insert("ext-generator".into(), Some(run_block));
         for (path, visited) in visits(&mut patch) {
             assert!(visited > 0, "patch path {path} visited nothing");
         }

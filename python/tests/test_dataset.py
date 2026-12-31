@@ -19,7 +19,8 @@ class DatasetTest(unittest.TestCase):
 
     def test_every_example_package_is_a_row(self):
         self.assertEqual(sorted(self.rows),
-                         ["forked-exploration", "hello-world", "speedrun-fork", "the-drop-test"])
+                         ["forked-exploration", "hello-world", "riverside-hamlet",
+                          "speedrun-fork", "the-drop-test"])
 
     def test_the_rows_measure_what_the_folds_pinned(self):
         self.assertEqual(self.rows["hello-world"]["entities"], 14)  # base + the lantern

@@ -1,0 +1,21 @@
+{
+  "format_version": 2,
+  "name": "riverside-hamlet",
+  "profiles": [
+    "viewer",
+    "player",
+    "session"
+  ],
+  "extensions": [
+    "ext-generator"
+  ],
+  "base_revision": 0,
+  "head_revision": 3,
+  "refs": {
+    "main": "sha256:e0d90e218654b2eb2b3f95c814627b262c053edf3b1421922e9ee18b483f3a59"
+  },
+  "seed": null,
+  "updated_ms": 1790259200000,
+  "world_sha256": "f7ef2613da52b98bfef33cf3eeeed14356f13ce4d6efbf510c3e27491d584be1",
+  "log_sha256": "49486c26ef6ac45044e260008339a8ea99945a2285246ee4e9ddd6c42cd965a9"
+}

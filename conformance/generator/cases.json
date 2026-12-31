@@ -1,0 +1,27 @@
+{
+  "comment": "Runs of the example generator riverside, version 1 (spec/extensions/generator.md, \"The example generator\"). Each run's made_sha256 is the digest of the made world's canonical text; each refused one must not run. Any implementation of the generator, in any language, gives these.",
+  "runs": [
+    {"name": "the example's first run", "seed": 1307, "params": {"wind": 3}, "program": "river -600 500\nbridge 600\nhouses 7 400 700\n", "made": 19, "made_sha256": "8b4f42e85786dfcd1da4d6ddedf927add7ee6cfd4fc1b431f9424577dd3cb340"},
+    {"name": "the example's second run", "seed": 1307, "params": {"wind": 6}, "program": "river -600 500\nbridge 600\nhouses 5 400 900\n", "made": 15, "made_sha256": "6429d60dccc6b9e35183fefa6c8d3a62cb6840d114441937266774d1c3ab85ec"},
+    {"name": "another seed", "seed": 1308, "params": {"wind": 3}, "program": "river -600 500\nbridge 600\nhouses 7 400 700\n", "made": 19, "made_sha256": "fcd88c44f483c9db054f1a56d5c8a4f7bd443e7514ca2c7ce5ef64487afa263b"},
+    {"name": "seed 0, no settings, an empty program: only the air", "seed": 0, "program": "", "made": 1, "made_sha256": "86b78e225d3107593d169f66b6b9def41ea03125c006f7dc49f344acb7edde5f"},
+    {"name": "the largest seed and the widest numbers, lines in another order", "seed": 9007199254740991, "params": {"wind": 10}, "program": "houses 64 -5000 3000\n\nbridge -3000\nriver 5000 2000", "made": 133, "made_sha256": "5ca65ef3b2874c0c0558a5880474b81d678e63a98b095a9d43453cdad555df89"},
+    {"name": "houses with no bridge have no inn", "seed": 5, "params": {}, "program": "river 0 100\nhouses 1 5000 500", "made": 5, "made_sha256": "c6b36226dba4d0c33e20a7a100d4347c52bfb50c38893c9fa6afa23fe561e777"},
+    {"name": "a tie goes to the lower house", "seed": 85, "program": "river 0 100\nbridge 0\nhouses 2 1000 500", "made": 9, "made_sha256": "de47f00619e629a5efd10e18f40196b5b1043fd5d93ef8b4ef7fed2696834dab"}
+  ],
+  "refused": [
+    {"name": "no program", "seed": 1},
+    {"name": "a setting it does not have", "seed": 1, "params": {"wnd": 3}, "program": ""},
+    {"name": "a setting out of range", "seed": 1, "params": {"wind": 11}, "program": ""},
+    {"name": "a setting that is no whole number", "seed": 1, "params": {"wind": 2.5}, "program": ""},
+    {"name": "a word it does not know", "seed": 1, "program": "castle 0 0"},
+    {"name": "a leading zero", "seed": 1, "program": "river 0 0500"},
+    {"name": "minus zero", "seed": 1, "program": "river -0 500"},
+    {"name": "65 houses", "seed": 1, "program": "houses 65 0 500"},
+    {"name": "a number missing", "seed": 1, "program": "houses 5 0"},
+    {"name": "two rivers", "seed": 1, "program": "river 0 500\nriver 900 500"},
+    {"name": "a bridge with no river", "seed": 1, "program": "bridge 0"},
+    {"name": "a carriage return", "seed": 1, "program": "river 0 500\r\n"},
+    {"name": "two spaces", "seed": 1, "program": "river  0 500"}
+  ]
+}

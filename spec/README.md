@@ -199,7 +199,7 @@ those shapes rather than more shapes, so the prism is not a one-off.
   entity of its own — a head count, an activity, and an area or a route
   the members fill
   ([`rfcs/character-records.md`](rfcs/character-records.md), its
-  decisions taken on 2026-12-11); and seven proposed ones:
+  decisions taken on 2026-12-11); and eight proposed ones:
   [`ext-strict-determinism`](extensions/strict-determinism.md),
   [`ext-visibility`](extensions/visibility.md),
   [`ext-provenance`](extensions/provenance.md),
@@ -209,10 +209,13 @@ those shapes rather than more shapes, so the prism is not a one-off.
   [`ext-npc`](extensions/npc.md), which marks an entity as a non-player
   character and holds its walk and its dialogue
   ([`rfcs/ext-npc.md`](rfcs/ext-npc.md), its decisions taken on
-  2026-12-04), and [`ext-cast`](extensions/cast.md), which holds an
+  2026-12-04), [`ext-cast`](extensions/cast.md), which holds an
   entity's role, prominence, traits and relationships to other entities
   ([`rfcs/character-records.md`](rfcs/character-records.md), its
-  decisions taken on 2026-12-11). A proposed extension reserves its
+  decisions taken on 2026-12-11), and
+  [`ext-generator`](extensions/generator.md), which records the run that
+  made a part of the world and lets it be run again with people's edits
+  kept ([`rfcs/ext-generator.md`](rfcs/ext-generator.md)). A proposed extension reserves its
   name; it becomes experimental with a reference implementation and
   conformance cases, and leaves experimental when a producer ships a
   package using it.

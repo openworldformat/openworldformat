@@ -102,7 +102,7 @@ class ConstantsTest(unittest.TestCase):
         ])])
         self.assertIn(MAX_ENTITY_ID, state["by_id"])
 
-    def test_the_registry_names_the_twelve_registered_extensions(self):
+    def test_the_registry_names_the_thirteen_registered_extensions(self):
         self.assertEqual(REGISTERED_EXTENSIONS, (
             "ext-physics",
             "ext-strict-determinism",
@@ -116,6 +116,7 @@ class ConstantsTest(unittest.TestCase):
             "ext-atmosphere",
             "ext-crowd",
             "ext-cast",
+            "ext-generator",
         ))
 
 

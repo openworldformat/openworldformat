@@ -22,6 +22,8 @@ Additionally, `meta.prompt` (or its equivalent in `ext-provenance`) carries what
 
 The same holds for the free text of [`ext-about`](extensions/about.md): an entity's or a creation's `description`, and the world's setting on `meta`, can carry personal details — a real person's name, a home address as a `region` — and travel with every copy of the package, in the log as well as in `manifest.json`. Tools that publish a package SHOULD warn that its descriptions and setting travel with it.
 
+A program or a module that made part of a world (the proposed [`ext-generator`](extensions/generator.md)) travels with it too. Neither is needed to open, draw or play the package, and a reader MUST NOT run one for that ([the extension's page](extensions/generator.md), "A program is untrusted").
+
 ## 3. Authenticity and Identity
 
 The session log tracks operations via the `author` field, but this is an unauthenticated free-form object. While the package integrity hashes (`log_sha256`) prove the file hasn't been altered since the hash was generated, they do not prove *who* wrote it. Implementations MUST NOT rely on the `author` field for security or authorization decisions unless an external cryptographic layer (e.g., signed commits, multiplayer server authority) validates the identity.

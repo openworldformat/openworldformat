@@ -42,6 +42,8 @@ val ENTITY_REFS: List<EntityRef> = listOf(
     EntityRef("entity", listOf("ext-cast", "relationships", "*", "to"), EntityRefKind.BINDABLE),
     EntityRef("entity", listOf("ext-cinematography", "camera", "aim_entity"), EntityRefKind.BINDABLE),
     EntityRef("entity", listOf("ext-cinematography", "camera", "focus_entity"), EntityRefKind.BINDABLE),
+    EntityRef("entity", listOf("ext-generator", "kept", "*"), EntityRefKind.BINDABLE),
+    EntityRef("entity", listOf("ext-generator", "made", "*"), EntityRefKind.BINDABLE),
     EntityRef("entity", listOf("parent"), EntityRefKind.BINDABLE),
     EntityRef("avatar", listOf("model_entity"), EntityRefKind.BINDABLE),
     EntityRef("creation", listOf("entities", "*"), EntityRefKind.ID),

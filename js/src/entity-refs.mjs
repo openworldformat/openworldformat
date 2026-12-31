@@ -55,6 +55,24 @@ export const ENTITY_REFS = [
   {
     "scope": "entity",
     "path": [
+      "ext-generator",
+      "kept",
+      "*"
+    ],
+    "kind": "bindable"
+  },
+  {
+    "scope": "entity",
+    "path": [
+      "ext-generator",
+      "made",
+      "*"
+    ],
+    "kind": "bindable"
+  },
+  {
+    "scope": "entity",
+    "path": [
       "parent"
     ],
     "kind": "bindable"

@@ -157,6 +157,7 @@ const stateSchema = require.resolve("openworldformat/schema/state.schema.json");
 // openworldformat/schema/extensions/ext-atmosphere.schema.json
 // openworldformat/schema/extensions/ext-crowd.schema.json
 // openworldformat/schema/extensions/ext-cast.schema.json
+// openworldformat/schema/extensions/ext-generator.schema.json
 ```
 
 They are byte-identical copies of the repository's
