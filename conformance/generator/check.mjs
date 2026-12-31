@@ -178,13 +178,17 @@ test("a merge that renumbers a branch's part keeps `made` pointing at it", () =>
   assert.ok(compare(state, part.id, part[KEY], run(part[KEY])).every((x) => x.state === "untouched"));
 });
 
-// A second generator, for the corners. Program: one house a line,
-// "<name> [door] [sign] [tall] [night] [dawn] [bells] [drums]".
+// A second generator, for the corners. Program: "called <name>" for what it
+// makes, and one house a line, "<name> [door] [sign] [tall] [watch] [in] [night]
+// [dawn] [bells] [drums]"; `watch` looks at the first house, `in` stands in it.
 const houses = ({ program }) => {
   const entities = [], world = { version: 3, meta: { name: "houses" }, entities };
   for (const line of program.split("\n").filter(Boolean)) {
     const [name, ...has] = line.split(" ");
+    if (name === "called") { world.meta.name = has.join(" "); continue; }
     const id = entities.push({ id: entities.length + 1, name, shape: { Cuboid: { x: 4, y: has.includes("tall") ? 6 : 3, z: 4 } } });
+    if (has.includes("watch")) entities[id - 1].behaviors = [{ LookAt: { target: 1 } }];
+    if (has.includes("in")) entities[id - 1].parent = 1;
     if (has.includes("door")) entities.push({ id: entities.length + 1, name: `${name}/door`, parent: id, shape: { Cuboid: { x: 1, y: 2, z: 0.1 } } });
     if (has.includes("sign")) entities.push({ id: entities.length + 1, name: `${name}/sign`, parent: id, behaviors: [{ LookAt: { target: id } }] });
     if (has.includes("night")) world.environment = { background_color: [0.1, 0.1, 0.2, 1] };
@@ -248,6 +252,44 @@ test("what a person removed stays away, with what sat under it", () => {
   assert.equal(named(next.state, "inn/sign"), undefined);
   assert.deepEqual(named(next.state, "town")[KEY].made.slice(0, 3), [null, null, null]);
   assert.equal(named(again(next.state, "inn door sign tall\nmill").state, "inn"), undefined);
+});
+
+test("a reference to what a person removed goes to the root, never to nothing", () => {
+  let state = built("inn\nmill watch");
+  state = commit(state, [{ DeleteEntity: { id: "inn" } }]).state;
+  const next = again(state, "inn\nmill watch\nwell watch"), root = named(next.state, "town").id;
+  for (const name of ["mill", "well"]) assert.equal(named(next.state, name).behaviors[0].LookAt.target, root);
+  assert.equal(again(next.state, "inn\nmill watch\nwell watch").ops.length, 1);
+  assert.ok(compare(next.state, root, named(next.state, "town")[KEY], run(named(next.state, "town")[KEY], host)).slice(1).every((x) => x.state === "untouched"));
+});
+
+test("a thing whose new place was removed keeps the one it has, and is nobody's edit", () => {
+  let state = built("inn\nmill");
+  state = commit(state, [{ DeleteEntity: { id: "inn" } }]).state;
+  const next = again(state, "inn\nmill in"), root = named(next.state, "town").id;
+  assert.equal(named(next.state, "mill").parent, root);
+  assert.equal(named(next.state, "town")[KEY].made[1], named(next.state, "mill").id);
+  assert.equal(named(again(next.state, "inn").state, "mill"), undefined);
+});
+
+test("a run that changes nothing but its record is still one edit, the record", () => {
+  let state = built("inn\nmill");
+  state = commit(state, [{ ModifyEntity: { id: "mill", patch: { transform: { scale: [2, 2, 2] } } } }]).state;
+  const next = again(state, "inn");
+  assert.deepEqual(next.ops.map((op) => [Object.keys(op)[0], ...Object.keys(op.ModifyEntity.patch)]), [["ModifyEntity", KEY]]);
+  assert.deepEqual(named(next.state, "town")[KEY].kept, [named(state, "mill").id]);
+});
+
+test("a world takes the name of the run that made it, until somebody names it", () => {
+  const name = (s) => toManifest(s).meta.name;
+  let state = built("called Mill village\ninn night");
+  assert.equal(name(state), "riverside-hamlet");                      // the author's to give, not the run's to take
+  assert.equal(name(again(state, "called Low village\ninn night").state), "riverside-hamlet");
+  state = commit(state, [{ ModifyWorld: { patch: { meta: { name: "Mill village" } } } }]).state;
+  const next = again(state, "called Low village\ninn night").state;
+  assert.equal(name(next), "Low village");
+  assert.equal(toManifest(next).meta.description, base.meta.description);
+  assert.equal(name(again(state, "called Low village\ninn").state), "Mill village");   // no longer a run that sets the scene
 });
 
 test("a moved root, two parts of one kind, a taken name and a renamed thing", () => {

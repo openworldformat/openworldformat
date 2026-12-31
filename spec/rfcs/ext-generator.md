@@ -3,7 +3,7 @@
 **Status:** draft (2026-12-31), its decisions not taken. The page it
 proposes is [`spec/extensions/generator.md`](../extensions/generator.md),
 version 0.1; this note states the problem, the alternatives and the cost,
-per [CONTRIBUTING](../../CONTRIBUTING.md), and lists ten decisions for the
+per [CONTRIBUTING](../../CONTRIBUTING.md), and lists eleven decisions for the
 maintainer under "The decisions", each with its options and a
 recommendation. The page is written as if every recommendation were taken.
 
@@ -98,7 +98,12 @@ about edits and orphans would stand unchanged.
      and a part of a world cannot have one.
    - (b) In the log only, as a new op or inside `tool`. The number and the
      batch it made sit together, which is right; but a viewer of the head, a
-     compacted package and an exported revision all lose it.
+     compacted package and an exported revision all lose it. LocalGPT's own
+     draft of these rules keeps the record there until the format has the
+     key, and shows the rest of the price: the record has to name its root;
+     which run stands is found by walking the path and leaving out what was
+     undone since; and a run that changes nothing but its record has no edit
+     to ride on, so it writes one that changes nothing.
    - (c) On `meta`. In the head, but one a world, and `meta` is replaced
      whole, so two people's edits to it collide.
    - (d) **On the entity the part hangs from.** In the head and in the fold;
@@ -214,6 +219,21 @@ about edits and orphans would stand unchanged.
       gives a role as a name (`inn` for the house nearest the bridge), so an
       edit to the inn goes to whichever house is the inn next time.
 
+### Limits
+
+11. **What a run does when it reaches one of its limits.** Every version
+    bounds its runs by counts (steps, entities), so a run stops at the same
+    point on every machine, and either answer keeps the digest true.
+    - (a) It always fails, and there is no made world. Nobody takes half a
+      village for a whole one.
+    - (b) **The version says: it fails, or it ends there and what it had
+      made is the made world.** A program with one endless loop still gives
+      a place, the same everywhere, and a tool says that it ended early.
+      LocalGPT's own draft does this.
+    - **Recommended: (b).** The format cannot see the difference, so (a)
+      would be a rule nobody can check; and a tool that writes programs with
+      a model can still refuse to commit a run that ended early.
+
 ## Sound
 
 Sound needed one decision of its own, and the format had made it: an entity
@@ -267,14 +287,19 @@ changes once it is out.
 ## A second user
 
 The house rule is no feature with one implementer and no second user. No
-producer ships a record yet. The nearest one is LocalGPT, whose land,
-planting and song worlds already start from a seed and settings; a second
+producer ships a record yet. The nearest one is LocalGPT. Its land, planting
+and song worlds already start from a seed and settings, and a branch of it
+has most of these rules in a generator and code of its own: a run is one
+entry, the hand's edits are found by running the old inputs, and what is no
+longer made is kept and listed. The page was corrected from it in three
+places: a made world has a name of its own, a reference to a removed thing
+goes to the root, and a version may end a run at a limit. A second producer
 has to come from somebody else. The extension enters as proposed and stays
 there until a producer ships a record that somebody else's tool can check.
 
 ## Landing condition
 
-1. The maintainer takes the ten decisions, and the page follows them.
+1. The maintainer takes the eleven decisions, and the page follows them.
 2. The change carries the page, this note, the schema, the registry entry, the
    entity-reference list with its copies in the five references, the name in
    the five references' lists, and the lines in

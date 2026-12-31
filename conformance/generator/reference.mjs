@@ -74,7 +74,7 @@ export function run(record, host = {}) {
   }
   const extra = Object.keys(made).filter((k) => !["version", "meta", "entities", ...SCENE].includes(k));
   if (extra.length > 0) throw new Error(`a made world holds no ${extra.join(", ")}`);
-  if (made.meta?.name !== record.generator || Object.keys(made.meta).length !== 1) throw new Error("a made world's meta is its generator's name");
+  if (typeof made.meta?.name !== "string" || made.meta.name === "" || Object.keys(made.meta).length !== 1) throw new Error("a made world's meta is a name and nothing else");
   const names = new Set();
   made.entities.forEach((e, i) => {
     if (e.id !== i + 1) throw new Error(`made entity ${i + 1} has the id ${e.id}`);
@@ -122,30 +122,39 @@ export function validate(block) {
 
 // ---- placing -------------------------------------------------------------
 
-/** Every marked reference of `value`, in place, made id n → ids[n − 1]. */
-function mapRefs(scope, value, ids) {
+/** Every marked reference of `value`, in place, made id n → ids[n − 1], or
+ *  → `root` where a hand removed the thing it names. */
+function mapRefs(scope, value, ids, root) {
   const walk = (node, path) => {
     if (node === null || typeof node !== "object") return;
     const [key, ...rest] = path;
     for (const k of key === "*" ? node.keys?.() ?? [] : key in node ? [key] : []) {
       if (rest.length > 0) walk(node[k], rest);
-      else if (typeof node[k] === "number") node[k] = ids[node[k] - 1];
+      else if (typeof node[k] === "number") node[k] = ids[node[k] - 1] ?? root;
     }
   };
   for (const ref of ENTITY_REFS) if (ref.scope === scope) walk(value, ref.path);
   return value;
 }
 
-/** One made entity as it stands once placed, before any collision suffix. */
+/** One made entity as it stands once placed, before any collision suffix.
+ *  Its `parent` is null where a hand removed that. */
 function placed(entity, ids, root, prefix) {
-  const out = mapRefs("entity", structuredClone(entity), ids);
+  const out = mapRefs("entity", structuredClone(entity), ids, root);
   out.id = ids[entity.id - 1];
   out.name = `${prefix}${entity.name}`;
-  if (entity.parent === undefined) out.parent = root;
+  out.parent = entity.parent === undefined ? root : ids[entity.parent - 1];
   return out;
 }
-const placedScene = (made, ids) => Object.fromEntries(SCENE.filter((f) => made[f] !== undefined)
-  .map((f) => [f, f === "avatar" ? mapRefs("avatar", structuredClone(made[f]), ids) : made[f]]));
+/** The same as it stood to be compared with `now`: a thing whose place a
+ *  hand removed kept the one it had, and that is no change of the hand's. */
+function stood(entity, ids, root, prefix, now) {
+  const out = placed(entity, ids, root, prefix);
+  if (out.parent === null) out.parent = now.parent;
+  return out;
+}
+const placedScene = (made, ids, root) => Object.fromEntries(SCENE.filter((f) => made[f] !== undefined)
+  .map((f) => [f, f === "avatar" ? mapRefs("avatar", structuredClone(made[f]), ids, root) : made[f]]));
 
 /** The merge rule's suffix, where a name is taken (spec/session.md). */
 function withFreeName(entity, taken) {
@@ -185,7 +194,7 @@ export function firstRun(state, rootEntity, inputs, { prefix = "", host } = {}) 
   return [
     { SpawnEntity: { entity: { ...rootEntity, id: root, [KEY]: record } } },
     ...made.entities.map((e) => ({ SpawnEntity: { entity: withFreeName(placed(e, ids, root, prefix), taken) } })),
-    ...sceneOps(placedScene(made, ids), state),
+    ...sceneOps(placedScene(made, ids, root), state),
   ];
 }
 
@@ -223,7 +232,7 @@ export function compare(state, rootId, record, made) {
   return made.entities.map((e, i) => {
     const now = record.made[i] === null ? undefined : state.byId.get(record.made[i]);
     if (!now) return { name: e.name, id: record.made[i], state: "removed", changed: [] };
-    const was = placed(e, record.made, rootId, record.prefix ?? "");
+    const was = stood(e, record.made, rootId, record.prefix ?? "", now);
     const changed = changes(was, now).map((p) => p.join("/"));
     if (!named(now.name, was.name)) changed.push("name");
     return { name: e.name, id: now.id, state: changed.length > 0 ? "edited" : "untouched", changed };
@@ -273,7 +282,7 @@ export function runAgain(state, rootId, inputs, { host } = {}) {
     if (!was) { spawn.push({ SpawnEntity: { entity: withFreeName(want, taken) } }); return; }
     const now = state.byId.get(id);
     if (want.parent === null) want.parent = now.parent; // its new place was removed by hand
-    const { value, both } = rebase(placed(old.entities[was.i], record.made, rootId, prefix), want, now);
+    const { value, both } = rebase(stood(old.entities[was.i], record.made, rootId, prefix, now), want, now);
     for (const path of both) notes.push(`${now.name}: ${path} was changed by hand and by the run; the hand's stays`);
     const patch = {};
     for (const k of new Set([...Object.keys(value), ...Object.keys(now)])) {
@@ -300,14 +309,15 @@ export function runAgain(state, rootId, inputs, { host } = {}) {
   validate(record2);
   return {
     notes,
-    ops: [...spawn, ...modify, ...remove, ...sceneAgain(old, record.made, made, ids, state, notes),
+    ops: [...spawn, ...modify, ...remove, ...sceneAgain(old, record.made, made, ids, rootId, state, notes),
       { ModifyEntity: { id: rootId, patch: { [KEY]: record2 } } }],
   };
 }
 
 /** The scene-wide fields, by the same rule; the lists' elements by name. */
-function sceneAgain(old, oldIds, made, ids, state, notes) {
-  const was = placedScene(old, oldIds), want = placedScene(made, ids), now = toManifest(state), out = {};
+function sceneAgain(old, oldIds, made, ids, root, state, notes) {
+  const was = placedScene(old, oldIds, root), want = placedScene(made, ids, root), now = toManifest(state), out = {};
+  if (Object.keys(want).length > 0 && Object.keys(was).length > 0 && now.meta.name === old.meta.name) out.meta = { ...now.meta, name: made.meta.name };
   for (const f of SCENE) {
     if (was[f] === undefined && want[f] === undefined) continue;
     if (!BY_NAME.includes(f)) {

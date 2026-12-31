@@ -93,8 +93,9 @@ The made world is a manifest ([the world document](../world.md)) of its
 own, valid by itself, so a tool can preview it before it goes anywhere:
 
 - `version` is the schema version this version of the generator writes,
-  `meta` holds `name`, the generator's name, and nothing else, and
-  `next_entity_id` is absent;
+  `meta` holds `name` and nothing else, and `next_entity_id` is absent.
+  The name is what the run calls what it made ("Mill village"), or the
+  generator's own when it has nothing to call it;
 - `entities` are numbered 1, 2, 3, … in the order the generator makes
   them, each after its parent, and refer to one another by those ids;
 - it MAY hold `environment`, `camera`, `avatar`, `tours`, `ambience` and
@@ -160,15 +161,18 @@ bit ([the session log](../session.md), "Replay and determinism"). Three
 rules make it:
 
 1. **A version is frozen.** A generator whose output changes, for any
-   input, takes the next `version`. A host that offers a version SHOULD go
-   on offering it.
+   input, takes the next `version`; so does one that starts to take an
+   input it refused. A host that offers a version SHOULD go on offering
+   it.
 2. **Nothing else goes in.** A run reads its inputs and nothing more: no
    clock, no randomness of its own, no file, no network, no setting of the
    machine, no entity of the world it is placed in.
 3. **Limits are counted, never timed.** A run is bounded by counts the
-   version states (steps, depth, entities, bytes), and a run that passes
-   one fails, everywhere, with no made world. A run cut short by a clock
-   gives a fast machine and a slow one two worlds.
+   version states (steps, depth, entities, bytes), since a run cut short by
+   a clock gives a fast machine and a slow one two worlds. What a run does
+   at a limit is the version's to say, and the same everywhere: it fails
+   with no made world, or it ends there and what it had made is the made
+   world. A tool SHOULD tell the person when a run ended early.
 
 Three habits keep it, which a generator SHOULD follow:
 
@@ -252,13 +256,16 @@ model wrote the program or chose the inputs, `author.source` is `ai`.
   id and the name `prefix` followed by its made name; a made entity with no
   parent gets the root as its parent; and every entity reference (the
   marked fields, [the world document](../world.md), "Identity") is
-  rewritten from the made world's id *n* to `made[n − 1]`. A name the
+  rewritten from the made world's id *n* to `made[n − 1]`, or to the root's
+  id where that is `null`: a sign that looked at a house somebody removed
+  has nothing else to look at, and a `null` is no reference. A name the
   world already holds gets the merge rule's suffix, `<name>-<n>` ([the
   session log](../session.md), "The merge rules, exactly"). A `prefix` such
   as `hamlet/` keeps two parts of one kind apart from the start.
 - **The scene-wide fields** are set whole with `ModifyWorld`. An authority
   merges objects at intake, so the batch carries `null` for a member the
-  run does not write.
+  run does not write. A producer MAY give the world the name of a run that
+  sets them, the made world's `meta.name`.
 - **The record** goes on the root with the ids the entities got. An author
   that does not know them yet sends the record as the batch's last op, with
   names in `made`; they bind like any reference.
@@ -281,8 +288,11 @@ session log](../session.md), "The op kinds"), then the edits.
 
 `tool` is the generator's name, `args` the other inputs by their names
 above, and `result_hash` the hash of the edits as committed, a JSON array in
-canonical JSON. Such a program reads one thing more than a run does: the
-world at the entry's parent. Running it again elsewhere is a new batch.
+canonical JSON. The entry MAY hold other `tool` ops, one an authority writes
+for itself among them, before this one or after it: a reader goes by `tool`
+and `args`, never by an op's place, and `result_hash` covers the edits
+alone. Such a program reads one thing more than a run does: the world at
+the entry's parent. Running it again elsewhere is a new batch.
 
 ## Checking a run
 
@@ -350,9 +360,13 @@ matched by their name in the made world, and
   under something a hand removed keeps the place it has.
 - **The scene-wide fields** follow the same rule, with their members as the
   units; an `ambience` layer and a tour are things, matched by their
-  `name`. What a hand added stays.
+  `name`. What a hand added stays. A world that has the old run's name takes
+  the new one's; a name somebody gave it stays.
 - **The new record** replaces the old. Its `made` lists the new run's
-  things in order: the id a thing keeps, the id it got, or `null`.
+  things in order: the id a thing keeps, the id it got, or `null`. It is
+  written also when nothing else changes, because everything the new run
+  would take away is an orphan: the record is on the root, so writing it is
+  an edit like any other.
 - **It is one batch**, sent with `expected_revision`, and undone as one.
 
 ### Orphans
@@ -557,8 +571,8 @@ holds:
 - **`check.mjs`**: the cases, through the module too; the example package,
   its hashes and its chain; the hand's edits found; the third entry worked
   out again to the op, and undone; an orphan taken back; and the corners of
-  "Running it again" on a second generator that nests, points and sets the
-  scene.
+  "Running it again" on a second generator that nests, points, names and
+  sets the scene.
 
 A reader claims the extension when it reads the block by this page's
 tables, and says which generators it runs, and whether it runs modules. An
