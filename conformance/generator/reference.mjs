@@ -137,20 +137,12 @@ function mapRefs(scope, value, ids, root) {
   return value;
 }
 
-/** One made entity as it stands once placed, before any collision suffix.
- *  Its `parent` is null where a hand removed that. */
+/** One made entity as it stands once placed, before any collision suffix. */
 function placed(entity, ids, root, prefix) {
   const out = mapRefs("entity", structuredClone(entity), ids, root);
   out.id = ids[entity.id - 1];
   out.name = `${prefix}${entity.name}`;
-  out.parent = entity.parent === undefined ? root : ids[entity.parent - 1];
-  return out;
-}
-/** The same as it stood to be compared with `now`: a thing whose place a
- *  hand removed kept the one it had, and that is no change of the hand's. */
-function stood(entity, ids, root, prefix, now) {
-  const out = placed(entity, ids, root, prefix);
-  if (out.parent === null) out.parent = now.parent;
+  if (entity.parent === undefined) out.parent = root;
   return out;
 }
 const placedScene = (made, ids, root) => Object.fromEntries(SCENE.filter((f) => made[f] !== undefined)
@@ -166,7 +158,7 @@ function withFreeName(entity, taken) {
   taken.add(entity.name);
   return entity;
 }
-const named = (held, made) => held === made || (held.startsWith(`${made}-`) && /^[0-9]+$/.test(held.slice(made.length + 1)));
+const named = (held, made) => held === made || (held.startsWith(`${made}-`) && /^([2-9]|[1-9][0-9]+)$/.test(held.slice(made.length + 1)));
 
 /** The merge patch that leaves `want` and nothing else: an authority merges
  *  an object into what stands, so a member that must go is a null. */
@@ -232,7 +224,7 @@ export function compare(state, rootId, record, made) {
   return made.entities.map((e, i) => {
     const now = record.made[i] === null ? undefined : state.byId.get(record.made[i]);
     if (!now) return { name: e.name, id: record.made[i], state: "removed", changed: [] };
-    const was = stood(e, record.made, rootId, record.prefix ?? "", now);
+    const was = placed(e, record.made, rootId, record.prefix ?? "");
     const changed = changes(was, now).map((p) => p.join("/"));
     if (!named(now.name, was.name)) changed.push("name");
     return { name: e.name, id: now.id, state: changed.length > 0 ? "edited" : "untouched", changed };
@@ -251,38 +243,48 @@ export function runAgain(state, rootId, inputs, { host } = {}) {
   const old = before.made, made = run(inputs, host), notes = [];
   const at = new Map(compare(state, rootId, record, old).map((x, i) => [x.name, { ...x, i }]));
 
-  // Held: edited, or with something below it that is edited or that this run
-  // did not make. A held thing is never deleted.
-  const untouched = new Set([...at.values()].filter((x) => x.state === "untouched").map((x) => x.id));
-  const held = new Set([...at.values()].filter((x) => x.state === "edited").map((x) => x.id));
-  for (const e of state.entities) {
-    if (untouched.has(e.id)) continue;
-    for (let p = e.parent; p !== undefined && p !== null && p !== rootId && !held.has(p); p = state.byId.get(p)?.parent) held.add(p);
-  }
-
   // The id of each thing in the new run: its own; an orphan's, taken back;
-  // null where a hand removed it, or what it sat under; else a fresh one.
+  // null where a hand removed it, or what it sat under; else a fresh one. A
+  // thing that stands and has lost its new place that way stays where it is.
   const orphans = (record.kept ?? []).filter((id) => state.byId.has(id));
   let next = toManifest(state).next_entity_id;
-  const ids = [], back = new Set();
+  const ids = [], back = new Set(), stays = new Set();
   for (const e of made.entities) {
     const was = at.get(e.name);
+    if (was && was.state !== "removed" && e.parent !== undefined && ids[e.parent - 1] === null) stays.add(was.id);
     const orphan = was ? undefined : orphans.find((id) => !back.has(id) && named(state.byId.get(id).name, prefix + e.name));
     if (was) ids.push(was.state === "removed" ? null : was.id);
     else if (orphan !== undefined) { back.add(orphan); ids.push(orphan); }
     else ids.push(e.parent !== undefined && ids[e.parent - 1] === null ? null : next++);
   }
 
+  // Held: edited, or with something below it that is edited, that this run did
+  // not make, or that stays where it is. A held thing is never deleted.
+  const untouched = new Set([...at.values()].filter((x) => x.state === "untouched").map((x) => x.id));
+  const held = new Set([...at.values()].filter((x) => x.state === "edited").map((x) => x.id));
+  for (const e of state.entities) {
+    if (untouched.has(e.id) && !stays.has(e.id)) continue;
+    for (let p = e.parent; p !== undefined && p !== null && p !== rootId && !held.has(p); p = state.byId.get(p)?.parent) held.add(p);
+  }
+
+  // What each thing is under as the batch goes on, in the made world's order.
+  const above = new Map(state.entities.map((e) => [e.id, e.parent]));
+  const isUnder = (id, top) => { for (let p = id; p !== undefined && p !== null; p = above.get(p)) if (p === top) return true; return false; };
   const spawn = [], modify = [], remove = [], taken = new Set(state.names);
+  made.entities.forEach((e, j) => { if (ids[j] !== null && !state.byId.has(ids[j])) above.set(ids[j], placed(e, ids, rootId, prefix).parent); });
   made.entities.forEach((e, j) => {
     const id = ids[j], was = at.get(e.name);
     if (id === null) { if (was) notes.push(`${prefix}${e.name}: removed by hand, not made again`); return; }
     if (back.has(id)) { notes.push(`${state.byId.get(id).name}: made again, and left as it stands`); return; }
     const want = placed(e, ids, rootId, prefix);
     if (!was) { spawn.push({ SpawnEntity: { entity: withFreeName(want, taken) } }); return; }
-    const now = state.byId.get(id);
-    if (want.parent === null) want.parent = now.parent; // its new place was removed by hand
-    const { value, both } = rebase(stood(old.entities[was.i], record.made, rootId, prefix, now), want, now);
+    const now = state.byId.get(id), base = placed(old.entities[was.i], record.made, rootId, prefix);
+    if (stays.has(id) || (same(now.parent, base.parent) && isUnder(want.parent, id))) {
+      if (!same([want.parent, want.transform], [now.parent, now.transform])) notes.push(`${now.name}: left where it is; its new place ${stays.has(id) ? "was removed by hand" : "is under itself"}`);
+      for (const k of ["parent", "transform"]) if (now[k] === undefined) delete want[k]; else want[k] = now[k];
+    }
+    const { value, both } = rebase(base, want, now);
+    above.set(id, value.parent);
     for (const path of both) notes.push(`${now.name}: ${path} was changed by hand and by the run; the hand's stays`);
     const patch = {};
     for (const k of new Set([...Object.keys(value), ...Object.keys(now)])) {
@@ -292,7 +294,8 @@ export function runAgain(state, rootId, inputs, { host } = {}) {
   });
 
   // An orphan is held and no longer made. It stays whole: what the old run
-  // put under it stays with it. Everything else no longer made goes.
+  // put under it, and the new one doesn't make, stays with it. Everything else
+  // no longer made goes.
   const kept = orphans.filter((id) => !back.has(id)), orphaned = new Set();
   const makes = new Set(made.entities.map((e) => e.name));
   for (const x of at.values()) {                                            // parents come first
@@ -300,7 +303,7 @@ export function runAgain(state, rootId, inputs, { host } = {}) {
     if (!held.has(x.id) && !orphaned.has(state.byId.get(x.id).parent)) { remove.unshift({ DeleteEntity: { id: x.id } }); continue; }
     orphaned.add(x.id);
     kept.push(x.id);
-    if (held.has(x.id)) notes.push(`${state.byId.get(x.id).name}: no longer made; ${x.state === "edited" ? "changed by hand" : "something of yours is on it"}, so it stays`);
+    if (held.has(x.id)) notes.push(`${state.byId.get(x.id).name}: no longer made; ${x.state === "edited" ? "changed by hand" : "something under it stays"}, so it stays`);
   }
 
   const record2 = {

@@ -291,9 +291,10 @@ producer ships a record yet. The nearest one is LocalGPT. Its land, planting
 and song worlds already start from a seed and settings, and a branch of it
 has most of these rules in a generator and code of its own: a run is one
 entry, the hand's edits are found by running the old inputs, and what is no
-longer made is kept and listed. The page was corrected from it in three
+longer made is kept and listed. The page was corrected from it in four
 places: a made world has a name of its own, a reference to a removed thing
-goes to the root, and a version may end a run at a limit. A second producer
+goes to the root, a version may end a run at a limit, and a thing whose new
+place is gone stays where it is, with what it stands under. A second producer
 has to come from somebody else. The extension enters as proposed and stays
 there until a producer ships a record that somebody else's tool can check.
 

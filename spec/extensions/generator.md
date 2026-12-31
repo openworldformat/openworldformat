@@ -335,8 +335,9 @@ is then:
 - **edited**: at least one unit differs, or its name does;
 - **removed**: `made` holds `null`, or an id the world no longer holds.
 
-A thing is **held** when it is edited, or when anything below it is edited
-or was not made by this run.
+A thing is **held** when it is edited, or when anything below it is edited,
+was not made by this run, or stays there because its new place is gone
+("Running it again").
 
 ## Running it again
 
@@ -349,15 +350,21 @@ matched by their name in the made world, and
 | In the old run | In the new run | What happens |
 |---|---|---|
 | yes | yes | it keeps its id and its name; every unit the hand did not change takes the new run's value, and every unit it did change stays the hand's |
-| yes, removed since | yes | it stays removed, and so does whatever the new run would put under it |
+| yes, removed since | yes | it stays removed, and a new thing the run would put under it is not made |
 | yes, not held | no | it is deleted, unless it stands under an orphan |
 | yes, held | no | it becomes an orphan |
 | yes, removed since | no | nothing is left to remember; if a later run makes it, it comes back |
 | no | yes | it is spawned, or, when an orphan has its name, the orphan is taken back as it stands |
 
 - **Both changed one unit.** When the hand and the new run changed the same
-  unit to different values, the hand's stays. A thing whose new place is
-  under something a hand removed keeps the place it has.
+  unit to different values, the hand's stays.
+- **A thing with no new place** stays where it is. Its new place can be gone,
+  under something a hand removed, or be under the thing itself, when a hand
+  has moved its new parent there. It keeps its `parent` and its `transform`,
+  which is measured from that parent. What it stands under is then held, so
+  it stays too, as an orphan, when the new run doesn't make it. From then on
+  the place is the hand's, as any difference is. Things are placed in the
+  made world's order, each against what stands by then.
 - **The scene-wide fields** follow the same rule, with their members as the
   units; an `ambience` layer and a tour are things, matched by their
   `name`. What a hand added stays. A world that has the old run's name takes
@@ -376,13 +383,14 @@ makes: house 7 was painted red, and now there are five houses. An edit is
 never dropped without a word, and neither is the thing it was made to.
 
 - **It stays, whole.** An orphan keeps its place and its values, and
-  everything the old run had put under it stays with it: a red house keeps
-  its door.
+  everything the old run had put under it stays with it, but for what the new
+  run makes and puts elsewhere: a red house keeps its door.
 - **It is listed.** The ids of the orphans, and of what stayed under them,
   go on the record's `kept`, and stay there from run to run.
 - **It is shown.** The receipt names each new orphan among its `warnings`,
-  and so each unit where the hand's value won over the run's, and each
-  thing not made because a hand had removed it. A tool that shows a
+  and so each unit where the hand's value won over the run's, each thing
+  left where it was for want of a new place, and each thing not made because
+  a hand had removed it. A tool that shows a
   generated part SHOULD show its orphans, the topmost of them, for as long
   as `kept` holds any, and offer the two ways out: delete it, or let it go,
   which takes it off the list and makes it an ordinary thing of the world.
@@ -572,7 +580,8 @@ holds:
   its hashes and its chain; the hand's edits found; the third entry worked
   out again to the op, and undone; an orphan taken back; and the corners of
   "Running it again" on a second generator that nests, points, names and
-  sets the scene.
+  sets the scene; and some thousands of random mixes of edits and new plans,
+  after which nothing a hand did is gone and nothing that stands is unlisted.
 
 A reader claims the extension when it reads the block by this page's
 tables, and says which generators it runs, and whether it runs modules. An

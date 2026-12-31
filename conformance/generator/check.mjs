@@ -263,13 +263,91 @@ test("a reference to what a person removed goes to the root, never to nothing", 
   assert.ok(compare(next.state, root, named(next.state, "town")[KEY], run(named(next.state, "town")[KEY], host)).slice(1).every((x) => x.state === "untouched"));
 });
 
-test("a thing whose new place was removed keeps the one it has, and is nobody's edit", () => {
-  let state = built("inn\nmill");
+// A third, for places. Program: "<name> <under, or -> <x> [looks at]" a line.
+const blocks = ({ program }) => {
+  const entities = [], ids = {};
+  for (const line of program.split("\n").filter(Boolean)) {
+    const [name, under, x, target] = line.split(" ");
+    ids[name] = entities.push({
+      id: entities.length + 1, name, transform: { position: [Number(x), 0, 0] }, shape: { Cuboid: { x: 1, y: 1, z: 1 } },
+      ...(under === "-" ? {} : { parent: ids[under] }), ...(target ? { behaviors: [{ LookAt: { target: ids[target] } }] } : {}),
+    });
+  }
+  return { version: 3, meta: { name: "blocks" }, entities };
+};
+const yard = (program) => ({ generator: "blocks", version: 1, seed: 0, program });
+const yardHost = { generators: { blocks: { 1: blocks } } };
+
+test("a thing with no new place stays where it is, and so does what it stands under", () => {
+  let { state } = commit(foldLog(base, []), firstRun(foldLog(base, []), { name: "yard" }, yard("inn - 1\nbarn - 2\ncart barn 3"), { host: yardHost }));
+  const was = (n) => named(state, n), root = was("yard").id;
   state = commit(state, [{ DeleteEntity: { id: "inn" } }]).state;
-  const next = again(state, "inn\nmill in"), root = named(next.state, "town").id;
-  assert.equal(named(next.state, "mill").parent, root);
-  assert.equal(named(next.state, "town")[KEY].made[1], named(next.state, "mill").id);
-  assert.equal(named(again(next.state, "inn").state, "mill"), undefined);
+  // The plan moves the cart into the inn, which is gone, and drops the barn.
+  const next = runAgain(state, root, yard("inn - 1\ncart inn 9"), { host: yardHost });
+  const after = commit(state, next.ops).state;
+  assert.deepEqual([named(after, "cart"), named(after, "barn")], [was("cart"), was("barn")]);
+  assert.deepEqual(named(after, "yard")[KEY].made, [null, was("cart").id]);
+  assert.deepEqual(named(after, "yard")[KEY].kept, [was("barn").id]);
+  assert.equal(next.notes.length, 3);
+});
+
+test("a thing is never put under itself", () => {
+  const start = foldLog(base, []);
+  let { state } = commit(start, firstRun(start, { name: "yard" }, yard("inn - 1\nbarn - 2"), { host: yardHost }));
+  const root = named(state, "yard").id;
+  state = commit(state, [{ ModifyEntity: { id: "inn", patch: { parent: "barn" } } }]).state;
+  const after = commit(state, runAgain(state, root, yard("inn - 1\nbarn inn 5"), { host: yardHost }).ops).state;
+  assert.equal(named(after, "inn").parent, named(after, "barn").id);
+  assert.deepEqual(named(after, "barn"), named(state, "barn"));
+});
+
+test("random edits and new plans: nothing a hand did is gone, and nothing that stands is unlisted", () => {
+  for (let seed = 0; seed < 1500; seed++) {
+    const next = pcg32(seed, 1), d = (n) => next() % n;
+    const plan = () => {
+      const lines = [], names = [], one = () => names[d(names.length)];
+      for (const n of "abcdefgh") {
+        if (d(3) === 0) continue;
+        lines.push(`${n} ${names.length > 0 && d(2) ? one() : "-"} ${1 + d(9)}${names.length > 0 && d(4) === 0 ? ` ${one()}` : ""}`);
+        names.push(n);
+      }
+      return lines.join("\n");
+    };
+    const start = foldLog(base, []);
+    let { state } = commit(start, firstRun(start, { name: "yard" }, yard(plan()), { host: yardHost }));
+    const root = named(state, "yard").id;
+    for (let step = 0; step < 4; step++) {
+      for (let k = d(4); k > 0; k--) {
+        const things = state.entities.filter((e) => e.id > root);
+        if (things.length === 0) break;
+        const { id } = things[d(things.length)];
+        const done = ingest(state, { ops: [[
+          { DeleteEntity: { id } }, { SpawnEntity: { entity: { name: `sign-${step}${k}`, parent: id } } },
+          ...[{ name: `x${step}${k}` }, { transform: { scale: [2, 1, 1] } }, { transform: { position: [50 + d(9), 0, 0] } }, { parent: things[d(things.length)].id }]
+            .map((patch) => ({ ModifyEntity: { id, patch } })),
+        ][d(6)]] });
+        if (done.ok) state = done.state;                                    // not when a hand would put a thing under itself
+      }
+      const record = state.byId.get(root)[KEY], found = compare(state, root, record, run(record, yardHost));
+      const again = runAgain(state, root, yard(plan()), { host: yardHost });
+      const after = commit(state, again.ops).state, now = after.byId.get(root)[KEY], where = `seed ${seed}, step ${step}`;
+      const listed = new Set([...now.made, ...(now.kept ?? [])]), known = new Set([...record.made, ...(record.kept ?? [])]);
+      for (const id of listed) assert.ok(id === null || after.byId.has(id), `${where}: ${id} is listed and gone`);
+      for (const e of state.entities) {
+        if (e.id <= root) continue;
+        if (!known.has(e.id)) assert.ok(after.byId.has(e.id), `${where}: ${e.name} was a hand's`);
+        else assert.equal(listed.has(e.id), after.byId.has(e.id), `${where}: ${e.name} stands unlisted`);
+      }
+      for (const { id, name, changed } of found.filter((x) => x.state === "edited")) {
+        const [had, has] = [state.byId.get(id), after.byId.get(id)];
+        assert.equal(has?.name, had.name, `${where}: ${name}`);
+        for (const [k, m] of changed.map((c) => c.split("/"))) assert.deepEqual(m ? has[k]?.[m] : has[k], m ? had[k]?.[m] : had[k], `${where}: ${name}/${k}`);
+      }
+      const twice = runAgain(after, root, inputsOf(now), { host: yardHost });
+      assert.deepEqual(twice.ops, [{ ModifyEntity: { id: root, patch: { [KEY]: now } } }], `${where}: run twice`);
+      state = after;
+    }
+  }
 });
 
 test("a run that changes nothing but its record is still one edit, the record", () => {
