@@ -1372,6 +1372,41 @@ Refers to [Point](#point-ext-crowd).
 [number, number, number]
 ```
 
+### ext-generator
+
+The ext-generator extension, version 0.1 (proposed): the run that made a part of the world, on the entity the part hangs from — which generator, its version, the seed, the parameters and the program it ran, the entities it made, the digest of what it made, and the things an earlier run made that stayed because a hand had changed them.
+
+From [`ext-generator.schema.json`](../schema/extensions/ext-generator.schema.json).
+
+#### EntityBlock (ext-generator)
+
+What an entity carries under 'ext-generator'.
+
+```jsonc
+Run
+```
+
+Refers to [Run](#run-ext-generator).
+
+#### Run (ext-generator)
+
+The ext-generator block, version 0.1.
+
+```jsonc
+{  // no other members
+  "generator": string,  // required; at least 1 character; The generator's name, an opaque string compared byte for byte.
+  "version": integer,  // required; ≥ 1; The generator's version, as its publisher numbers it.
+  "module_sha256": string,  // pattern ^[0-9a-f]{64}$; The digest of the WebAssembly module that is this version of the generator, by the page's contract.
+  "seed": integer,  // required; 0 to 9007199254740991; The number the run started from, an integer in 0..=2^53-1, drawn or chosen.
+  "params": { … },  // default {}; any members; The generator's settings, in the shape it defines.
+  "program": string,  // The program the run executed, as text in the language this version of the generator defines, at most 65536 bytes of UTF-8.
+  "prefix": string,  // default ""; Put before every made name when the run was placed, so that two parts do not share names: 'hamlet/'.
+  "made": [integer (≥ 0) | string (at least 1 character)],  // required; each may be null; entity reference: a name is accepted at intake, an id once saved; The entities the run made, in the order the made world lists them: an entity reference each (the id in a document, a name at intake; bound at ingestion, rewritten at merge, like `parent`), or null where the thing was removed since and stays removed.
+  "made_sha256": string,  // required; pattern ^[0-9a-f]{64}$; The digest of the made world's canonical text: 64 lowercase hexadecimal characters.
+  "kept": [integer (≥ 0) | string (at least 1 character)]  // default []; entity reference: a name is accepted at intake, an id once saved; Orphans: entities an earlier run made and this one does not, which stayed because a hand had changed them or built on them, with everything the run had put under them.
+}
+```
+
 ### ext-h3
 
 The ext-h3 extension, version 0.1 (proposed): where an entity sits on a globe, as an H3 cell and an integer-only transform in that cell's frame, beside the core transform a reader without the extension draws.

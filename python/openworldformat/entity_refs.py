@@ -20,6 +20,8 @@ ENTITY_REFS = [
     {"scope": "entity", "path": ["ext-cast", "relationships", "*", "to"], "kind": "bindable"},
     {"scope": "entity", "path": ["ext-cinematography", "camera", "aim_entity"], "kind": "bindable"},
     {"scope": "entity", "path": ["ext-cinematography", "camera", "focus_entity"], "kind": "bindable"},
+    {"scope": "entity", "path": ["ext-generator", "kept", "*"], "kind": "bindable"},
+    {"scope": "entity", "path": ["ext-generator", "made", "*"], "kind": "bindable"},
     {"scope": "entity", "path": ["parent"], "kind": "bindable"},
     {"scope": "avatar", "path": ["model_entity"], "kind": "bindable"},
     {"scope": "creation", "path": ["entities", "*"], "kind": "id"},

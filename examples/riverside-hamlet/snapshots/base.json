@@ -1,0 +1,38 @@
+{
+  "entities": [
+    {
+      "id": 1,
+      "material": {
+        "color": [0.42, 0.52, 0.3, 1],
+        "roughness": 1
+      },
+      "name": "ground",
+      "shape": {
+        "Plane": {
+          "x": 60,
+          "z": 40
+        }
+      }
+    },
+    {
+      "id": 2,
+      "light": {
+        "color": [1, 0.96, 0.88, 1],
+        "direction": [-0.4, -1, -0.5],
+        "intensity": 12000,
+        "light_type": "directional"
+      },
+      "name": "sun"
+    }
+  ],
+  "environment": {
+    "ambient_intensity": 200,
+    "background_color": [0.62, 0.74, 0.86, 1]
+  },
+  "meta": {
+    "description": "A hamlet a generator made, five edits by hand, and the hamlet made again with fewer houses and every edit kept.",
+    "name": "riverside-hamlet"
+  },
+  "next_entity_id": 3,
+  "version": 3
+}

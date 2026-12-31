@@ -87,7 +87,10 @@ for (const file of readdirSync(extensionDir).filter((f) => f.endsWith(".schema.j
     node = resolve(node);
     const mark = node["x-entity-ref"];
     if (mark) {
-      refs.push({ scope: "entity", path: [key, ...trail], kind: mark });
+      // A marked array holds references, one per element, as the core's
+      // `CreationDef.entities` does.
+      const path = node.type === "array" ? [...trail, "*"] : trail;
+      refs.push({ scope: "entity", path: [key, ...path], kind: mark });
       return;
     }
     for (const [field, sub] of Object.entries(node.properties ?? {})) walk(sub, [...trail, field], depth + 1);

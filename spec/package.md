@@ -78,7 +78,7 @@ thing.world/
 | `head_revision` | The revision `manifest.json` holds — the tip of `main`. |
 | `refs` | Named tips of the history (e.g., `"main": "entry-id"`). Refs MUST point to an entry `id`, not a file line number, so they survive compaction and branching. |
 | `forked_from` | When this package began as a fork: which package, at which entry. |
-| `seed` | Reserved for deterministic replay. |
+| `seed` | Reserved for deterministic replay. Not where a generated world's number goes: that is the record of the proposed [`ext-generator`](extensions/generator.md). |
 | `world_sha256` / `log_sha256` | Integrity: SHA-256 of `manifest.json` and of `ops.jsonl` as the authority last wrote them. *Proposed ([rfcs/string-forms.md](rfcs/string-forms.md)):* each SHOULD be written as a digest — 64 lowercase hexadecimal characters, no prefix ("Hash-named files"). |
 
 ## Canonical text

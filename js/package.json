@@ -41,7 +41,8 @@
     "./schema/extensions/ext-h3.schema.json": "./schema/extensions/ext-h3.schema.json",
     "./schema/extensions/ext-atmosphere.schema.json": "./schema/extensions/ext-atmosphere.schema.json",
     "./schema/extensions/ext-crowd.schema.json": "./schema/extensions/ext-crowd.schema.json",
-    "./schema/extensions/ext-cast.schema.json": "./schema/extensions/ext-cast.schema.json"
+    "./schema/extensions/ext-cast.schema.json": "./schema/extensions/ext-cast.schema.json",
+    "./schema/extensions/ext-generator.schema.json": "./schema/extensions/ext-generator.schema.json"
   },
   "files": [
     "README.md",

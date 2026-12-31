@@ -50,6 +50,8 @@ fn the_list_holds_every_field_the_merge_table_rewrites() {
         "entity:ext-cast/relationships/*/to",
         "entity:ext-cinematography/camera/aim_entity",
         "entity:ext-cinematography/camera/focus_entity",
+        "entity:ext-generator/kept/*",
+        "entity:ext-generator/made/*",
         "avatar:model_entity",
         "creation:entities/*",
     ] {

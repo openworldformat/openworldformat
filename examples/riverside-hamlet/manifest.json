@@ -1,0 +1,334 @@
+{
+  "entities": [
+    {
+      "id": 1,
+      "material": {
+        "color": [0.42, 0.52, 0.3, 1],
+        "roughness": 1
+      },
+      "name": "ground",
+      "shape": {
+        "Plane": {
+          "x": 60,
+          "z": 40
+        }
+      }
+    },
+    {
+      "id": 2,
+      "light": {
+        "color": [1, 0.96, 0.88, 1],
+        "direction": [-0.4, -1, -0.5],
+        "intensity": 12000,
+        "light_type": "directional"
+      },
+      "name": "sun"
+    },
+    {
+      "ext-generator": {
+        "generator": "riverside",
+        "kept": [21, 22],
+        "made": [4, 5, 6, 7, 8, 9, 10, 11, null, null, 16, 17, 18, 24, 25],
+        "made_sha256": "6429d60dccc6b9e35183fefa6c8d3a62cb6840d114441937266774d1c3ab85ec",
+        "module_sha256": "681251cbc438b7fb76cd453c33cf69156f57e11a336423f3b6ee03b8fda48057",
+        "params": {
+          "wind": 6
+        },
+        "prefix": "hamlet/",
+        "program": "river -600 500\nbridge 600\nhouses 5 400 900\n",
+        "seed": 1307,
+        "version": 1
+      },
+      "id": 3,
+      "name": "hamlet"
+    },
+    {
+      "audio": {
+        "kind": "ambient",
+        "source": {
+          "Wind": {
+            "gustiness": 0.5,
+            "speed": 0.6
+          }
+        },
+        "volume": 0.15
+      },
+      "id": 4,
+      "name": "hamlet/air",
+      "parent": 3
+    },
+    {
+      "id": 5,
+      "material": {
+        "color": [0.2, 0.42, 0.5, 1],
+        "roughness": 0.2
+      },
+      "name": "hamlet/river",
+      "parent": 3,
+      "shape": {
+        "Cuboid": {
+          "x": 60,
+          "y": 0.1,
+          "z": 5
+        }
+      },
+      "transform": {
+        "position": [0, 0.05, -6]
+      }
+    },
+    {
+      "audio": {
+        "kind": "sfx",
+        "radius": 15,
+        "source": {
+          "Stream": {
+            "flow_rate": 0.6
+          }
+        },
+        "volume": 0.7
+      },
+      "id": 6,
+      "name": "hamlet/river/water",
+      "parent": 5
+    },
+    {
+      "id": 7,
+      "material": {
+        "color": [0.5, 0.42, 0.33, 1]
+      },
+      "name": "hamlet/bridge",
+      "parent": 3,
+      "shape": {
+        "Cuboid": {
+          "x": 3,
+          "y": 0.3,
+          "z": 7
+        }
+      },
+      "transform": {
+        "position": [6, 0.4, -6]
+      }
+    },
+    {
+      "id": 8,
+      "material": {
+        "color": [0.8, 0.76, 0.68, 1]
+      },
+      "name": "hamlet/house-1",
+      "parent": 3,
+      "shape": {
+        "Cuboid": {
+          "x": 4,
+          "y": 3.28,
+          "z": 4
+        }
+      },
+      "transform": {
+        "position": [-18.26, 1.64, 3.9]
+      }
+    },
+    {
+      "id": 9,
+      "material": {
+        "color": [0.35, 0.22, 0.14, 1]
+      },
+      "name": "hamlet/house-1/door",
+      "parent": 8,
+      "shape": {
+        "Cuboid": {
+          "x": 0.9,
+          "y": 2,
+          "z": 0.1
+        }
+      },
+      "transform": {
+        "position": [0, -0.64, 2.05]
+      }
+    },
+    {
+      "id": 10,
+      "material": {
+        "color": [0.8, 0.76, 0.68, 1]
+      },
+      "name": "hamlet/house-2",
+      "parent": 3,
+      "shape": {
+        "Cuboid": {
+          "x": 4,
+          "y": 3.96,
+          "z": 4
+        }
+      },
+      "transform": {
+        "position": [-8.54, 1.98, 3.77]
+      }
+    },
+    {
+      "id": 11,
+      "material": {
+        "color": [0.35, 0.22, 0.14, 1]
+      },
+      "name": "hamlet/house-2/door",
+      "parent": 10,
+      "shape": {
+        "Cuboid": {
+          "x": 0.9,
+          "y": 2,
+          "z": 0.1
+        }
+      },
+      "transform": {
+        "position": [0, -0.98, 2.05]
+      }
+    },
+    {
+      "id": 16,
+      "material": {
+        "color": [0.7, 0.12, 0.1, 1]
+      },
+      "name": "hamlet/inn",
+      "parent": 3,
+      "shape": {
+        "Cuboid": {
+          "x": 4,
+          "y": 2.96,
+          "z": 4
+        }
+      },
+      "transform": {
+        "position": [8.94, 1.48, 4.48]
+      }
+    },
+    {
+      "id": 17,
+      "material": {
+        "color": [0.35, 0.22, 0.14, 1]
+      },
+      "name": "hamlet/inn/door",
+      "parent": 16,
+      "shape": {
+        "Cuboid": {
+          "x": 0.9,
+          "y": 2,
+          "z": 0.1
+        }
+      },
+      "transform": {
+        "position": [0, -0.48, 2.05]
+      }
+    },
+    {
+      "audio": {
+        "kind": "sfx",
+        "radius": 8,
+        "source": {
+          "Fire": {
+            "crackle": 0.6,
+            "intensity": 0.5
+          }
+        },
+        "volume": 0.5
+      },
+      "id": 18,
+      "name": "hamlet/inn/hearth",
+      "parent": 16
+    },
+    {
+      "id": 21,
+      "material": {
+        "color": [0.7, 0.12, 0.1, 1]
+      },
+      "name": "hamlet/house-7",
+      "parent": 3,
+      "shape": {
+        "Cuboid": {
+          "x": 4,
+          "y": 2.57,
+          "z": 4
+        }
+      },
+      "transform": {
+        "position": [20.53, 1.285, 4.48]
+      }
+    },
+    {
+      "id": 22,
+      "material": {
+        "color": [0.35, 0.22, 0.14, 1]
+      },
+      "name": "hamlet/house-7/door",
+      "parent": 21,
+      "shape": {
+        "Cuboid": {
+          "x": 0.9,
+          "y": 2,
+          "z": 0.1
+        }
+      },
+      "transform": {
+        "position": [0, -0.285, 2.05]
+      }
+    },
+    {
+      "id": 23,
+      "name": "bird-house",
+      "parent": 8,
+      "shape": {
+        "Cuboid": {
+          "x": 0.2,
+          "y": 0.3,
+          "z": 0.2
+        }
+      },
+      "transform": {
+        "position": [0, 1, 2.1]
+      }
+    },
+    {
+      "id": 24,
+      "material": {
+        "color": [0.8, 0.76, 0.68, 1]
+      },
+      "name": "hamlet/house-5",
+      "parent": 3,
+      "shape": {
+        "Cuboid": {
+          "x": 4,
+          "y": 3.06,
+          "z": 4
+        }
+      },
+      "transform": {
+        "position": [18.04, 1.53, 4.15]
+      }
+    },
+    {
+      "id": 25,
+      "material": {
+        "color": [0.35, 0.22, 0.14, 1]
+      },
+      "name": "hamlet/house-5/door",
+      "parent": 24,
+      "shape": {
+        "Cuboid": {
+          "x": 0.9,
+          "y": 2,
+          "z": 0.1
+        }
+      },
+      "transform": {
+        "position": [0, -0.53, 2.05]
+      }
+    }
+  ],
+  "environment": {
+    "ambient_intensity": 200,
+    "background_color": [0.62, 0.74, 0.86, 1]
+  },
+  "meta": {
+    "description": "A hamlet a generator made, five edits by hand, and the hamlet made again with fewer houses and every edit kept.",
+    "name": "riverside-hamlet"
+  },
+  "next_entity_id": 26,
+  "version": 3
+}

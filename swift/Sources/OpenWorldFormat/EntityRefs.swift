@@ -42,6 +42,8 @@ public let ENTITY_REFS: [EntityRef] = [
     EntityRef(scope: "entity", path: ["ext-cast", "relationships", "*", "to"], kind: "bindable"),
     EntityRef(scope: "entity", path: ["ext-cinematography", "camera", "aim_entity"], kind: "bindable"),
     EntityRef(scope: "entity", path: ["ext-cinematography", "camera", "focus_entity"], kind: "bindable"),
+    EntityRef(scope: "entity", path: ["ext-generator", "kept", "*"], kind: "bindable"),
+    EntityRef(scope: "entity", path: ["ext-generator", "made", "*"], kind: "bindable"),
     EntityRef(scope: "entity", path: ["parent"], kind: "bindable"),
     EntityRef(scope: "avatar", path: ["model_entity"], kind: "bindable"),
     EntityRef(scope: "creation", path: ["entities", "*"], kind: "id"),

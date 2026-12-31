@@ -1,0 +1,84 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "ExtGenerator",
+  "description": "The ext-generator extension, version 0.1 (proposed): the run that made a part of the world, on the entity the part hangs from — which generator, its version, the seed, the parameters and the program it ran, the entities it made, the digest of what it made, and the things an earlier run made that stayed because a hand had changed them. The entities are the world and the block is a record of where they came from: nothing in it is drawn or heard, and no reader runs a program to open a package. Rules a JSON Schema cannot hold — the program's size in bytes, no block inside a creation's part or an override patch, no id listed twice, a made world's own rules — are the page's. Spec: spec/extensions/generator.md.",
+  "type": "object",
+  "$defs": {
+    "Run": {
+      "description": "The ext-generator block, version 0.1.",
+      "type": "object",
+      "properties": {
+        "generator": {
+          "description": "The generator's name, an opaque string compared byte for byte. Required.",
+          "type": "string",
+          "minLength": 1
+        },
+        "version": {
+          "description": "The generator's version, as its publisher numbers it. A version never changes what it makes: a generator whose output changes for any input takes the next number. Required.",
+          "type": "integer",
+          "minimum": 1
+        },
+        "module_sha256": {
+          "description": "The digest of the WebAssembly module that is this version of the generator, by the page's contract. It pins the exact bytes; the module may ride in the package as assets/<digest>.wasm. Absent when the generator is not published as a module.",
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "seed": {
+          "description": "The number the run started from, an integer in 0..=2^53-1, drawn or chosen. Not package.json's seed. Required.",
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "params": {
+          "description": "The generator's settings, in the shape it defines.",
+          "type": "object",
+          "default": {}
+        },
+        "program": {
+          "description": "The program the run executed, as text in the language this version of the generator defines, at most 65536 bytes of UTF-8. Absent when the generator takes none. Never run to open or draw a world.",
+          "type": "string"
+        },
+        "prefix": {
+          "description": "Put before every made name when the run was placed, so that two parts do not share names: 'hamlet/'.",
+          "type": "string",
+          "default": ""
+        },
+        "made": {
+          "description": "The entities the run made, in the order the made world lists them: an entity reference each (the id in a document, a name at intake; bound at ingestion, rewritten at merge, like `parent`), or null where the thing was removed since and stays removed. Required.",
+          "type": "array",
+          "items": {
+            "oneOf": [
+              { "minimum": 0, "type": "integer" },
+              { "minLength": 1, "type": "string" },
+              { "type": "null" }
+            ]
+          },
+          "x-entity-ref": "bindable"
+        },
+        "made_sha256": {
+          "description": "The digest of the made world's canonical text: 64 lowercase hexadecimal characters. Required.",
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "kept": {
+          "description": "Orphans: entities an earlier run made and this one does not, which stayed because a hand had changed them or built on them, with everything the run had put under them. An entity reference each, like made's.",
+          "type": "array",
+          "items": {
+            "oneOf": [
+              { "minimum": 0, "type": "integer" },
+              { "minLength": 1, "type": "string" }
+            ]
+          },
+          "x-entity-ref": "bindable",
+          "default": []
+        }
+      },
+      "required": ["generator", "version", "seed", "made", "made_sha256"],
+      "additionalProperties": false
+    },
+    "EntityBlock": {
+      "description": "What an entity carries under 'ext-generator'.",
+      "$ref": "#/$defs/Run"
+    }
+  }
+}

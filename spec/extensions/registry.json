@@ -153,6 +153,19 @@
       "rfc": "spec/rfcs/character-records.md",
       "schema": "schema/extensions/ext-cast.schema.json",
       "notes": "Character records: a block on any entity holds what it is in the world (a role, a phrase, and a prominence, lead, supporting or background), a list of short traits a tool lists and filters by, and its relationships to other entities, each directed, with a free-text kind, an optional note and a to, an entity reference marked x-entity-ref, so schema/entity-refs.json carries relationships[*].to and binding at intake, merge rewriting and ingestion validation reach it in every reference. A persona's prose is ext-about's description, and no field here repeats it. An implementing authority refuses a key the page does not name (schedule, version 0.2's key, among them), a missing to or kind, a value of the wrong type, an unlisted prominence, a relationship to the entity itself and a to inside a creation's part or an override patch, with a JSON pointer; one that does not admits the registered name and carries the block. Proposed with the page, the schema and its RFC, whose decisions were taken on 2026-12-11, each as recommended; version 0.1 holds the text records and relationships, and the day schedule the RFC decides enters as version 0.2. It becomes experimental with the round-trip test, the 0.1 authoring cases and the merge case that rewrites a to passing in the five references, and leaves experimental when two implementers sign off and a producer ships a package using it."
+    },
+    "ext-generator": {
+      "version": "0.1.0",
+      "status": "proposed",
+      "spec": "spec/extensions/generator.md",
+      "rfc": "spec/rfcs/ext-generator.md",
+      "schema": "schema/extensions/ext-generator.schema.json",
+      "conformance": [
+        "conformance/generator/cases.json",
+        "conformance/generator/check.mjs",
+        "conformance/generator/check.py"
+      ],
+      "notes": "A run as one unit of change: the entity a generated part hangs from carries a record of the run that made it \u2014 the generator, its version and optionally the digest of its WebAssembly module, the seed, the parameters, the program as text, the prefix of its names, the ids of what it made with the digest of the made world, and the orphans. The one invariant: the entities, sounds included, are the world, always written out, and the record is never needed to show a package; no reader runs a program or a module to open one. Running a part again matches things by their name in the made world, puts the hand's change to each back on top of the new version, and keeps and lists what a hand had changed and the generator no longer makes. made and kept are marked x-entity-ref, so binding at intake and merge rewriting reach them in every reference. Proposed with the page, its RFC, the schema, an example package and cases that three implementations of the example generator agree on; it becomes experimental with a reference implementation and its cases in two references, and leaves experimental when two implementers sign off and a producer ships a package using it."
     }
   }
 }
