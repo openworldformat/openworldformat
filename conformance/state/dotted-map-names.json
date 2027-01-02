@@ -1,0 +1,56 @@
+{
+  "state": {
+    "format_version": 1,
+    "fields": {
+      "game": { "type": "map", "initial": { "position": "outer" } },
+      "game.position": { "type": "map", "initial": { "0": "white" } },
+      "a": { "type": "map", "initial": { "b": "outer" } },
+      "a.b": { "type": "map", "initial": { "c": "initial" } },
+      "inventory": { "type": "map", "initial": {} },
+      "inventory.rope": { "type": "int", "initial": 0 }
+    }
+  },
+  "entries": [
+    {
+      "revision": 1,
+      "author": { "name": "conformance" },
+      "ops": [{ "state": { "game.position.40": "black" } }],
+      "timestamp_ms": 0
+    },
+    {
+      "revision": 2,
+      "author": { "name": "conformance" },
+      "ops": [{ "state": { "game.position.0": null } }],
+      "timestamp_ms": 1
+    },
+    {
+      "revision": 3,
+      "author": { "name": "conformance" },
+      "ops": [{ "state": { "a.b.c": "nested" } }],
+      "timestamp_ms": 2
+    },
+    {
+      "revision": 4,
+      "author": { "name": "conformance" },
+      "ops": [{ "state": { "inventory.rope": 5 } }],
+      "timestamp_ms": 3
+    },
+    {
+      "revision": 5,
+      "author": { "name": "conformance" },
+      "ops": [{ "state": { "inventory.lantern": 1 } }],
+      "timestamp_ms": 4
+    }
+  ],
+  "expected": {
+    "values": {
+      "game": { "position": "outer" },
+      "game.position": { "40": "black" },
+      "a": { "b": "outer" },
+      "a.b": { "c": "nested" },
+      "inventory": { "lantern": 1 },
+      "inventory.rope": 5
+    },
+    "undeclared": []
+  }
+}

@@ -129,6 +129,25 @@ fn the_speedrun_fork_folds_each_tip_with_its_own_state() {
 }
 
 #[test]
+fn dotted_map_names_use_the_longest_declared_prefix() {
+    let fixture: serde_json::Value = serde_json::from_str(
+        &std::fs::read_to_string(repo("conformance/state/dotted-map-names.json")).unwrap(),
+    )
+    .unwrap();
+    let state_doc: openworldformat::StateDoc =
+        serde_json::from_value(fixture["state"].clone()).unwrap();
+    let entries: Vec<openworldformat::OpLogEntry> =
+        serde_json::from_value(fixture["entries"].clone()).unwrap();
+    let folded = fold_state(&state_doc, &entries);
+    let expected: std::collections::BTreeMap<String, serde_json::Value> =
+        serde_json::from_value(fixture["expected"]["values"].clone()).unwrap();
+    let undeclared: Vec<String> =
+        serde_json::from_value(fixture["expected"]["undeclared"].clone()).unwrap();
+    assert_eq!(folded.values, expected);
+    assert_eq!(folded.undeclared, undeclared);
+}
+
+#[test]
 fn the_physics_conformance_outcomes_pass_under_this_solver() {
     let manifest: Manifest =
         serde_json::from_str(&std::fs::read_to_string(repo("conformance/physics.json")).unwrap())

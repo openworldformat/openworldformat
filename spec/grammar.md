@@ -189,9 +189,12 @@ From [the state document](state.md), "Rules", *proposed*
 ([rfcs/string-forms.md](rfcs/string-forms.md)): a field's name, and a key
 of a `state` op, is one or more segments joined by single dots, none of
 them empty (`score`, `score.tour`, `game.position.40`). Which dot
-separates a map field's name from the key under it is open, and no rule
-here answers it; whether a key names a declared field is the fold's
-question.
+separates a map field's name from the key under it is the state page's
+rule, not the grammar's, decided on 2026-12-24: a key that exactly names
+a declared field sets it, and otherwise the longest declared non-empty
+`map` name followed by a dot claims the key, the rest of the key naming
+the entry ([the state document](state.md), "Rules";
+[rfcs/string-forms.md](rfcs/string-forms.md)).
 
 ```abnf
 state-key   = key-segment *( "." key-segment )
@@ -273,11 +276,13 @@ Two rules keep this page short ([CONTRIBUTING](../CONTRIBUTING.md)):
 These strings have a syntax the pages leave open, in whole or in part,
 and the grammar does not settle it by writing a rule;
 [rfcs/string-forms.md](rfcs/string-forms.md) records each question and a
-recommendation: which dot of a state key separates a map field's name
-from the key under it (the form of a key has a rule above); the case
-rule for op kinds; an entry id's characters and the snapshot named after
-it; a tool op's `result_hash`; ref and branch names; entity names. A
-name is free text unless a page gives it a form.
+recommendation: the case rule for op kinds; an entry id's characters and
+the snapshot named after it; a tool op's `result_hash`; ref and branch
+names; entity names. A name is free text unless a page gives it a form.
+Which dot of a state key separates a map field's name from the key under
+it was one of them until 2026-12-24; the state page now rules it, an
+exactly declared field first and then the longest declared non-empty
+`map` name followed by a dot ("The state document", above).
 
 These strings are written in notations other standards define, which
 the pages defer to; no reference of this format parses them, so they

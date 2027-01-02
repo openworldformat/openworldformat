@@ -284,6 +284,16 @@ Beyond rendering, two rules hold for the documents themselves
 - **Merges agree.** Every merge case in `merge/cases/` merges to the
   same rewritten entries and the same head, in every reference.
 
+## State fold cases
+
+`state/dotted-map-names.json` pins the state key resolution rule in
+[spec/state.md](../spec/state.md): an exactly declared field wins, then the
+longest declared map name followed by a dot claims the write. Its entries
+cover `game.position.40`, deletion through that dotted map, overlapping maps
+`a` and `a.b`, exact-field precedence and an ordinary map entry. Every
+reference runs the case in its own test suite and compares all folded values
+and the undeclared-key list.
+
 ## Merge cases
 
 `merge/` holds the shared merge corpus ([spec/session.md](../spec/session.md),

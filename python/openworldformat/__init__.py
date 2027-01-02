@@ -401,7 +401,8 @@ def fold_state(state_doc: dict | None, entries: list) -> dict:
     """Fold a session log's ``state`` ops over a state document: the values at
     the last entry. Separate from the document fold — state ops never
     touch entities — and equally tolerant: keys nothing declares are
-    carried, not refused (spec/state.md).
+    carried, not refused (spec/state.md). An exactly declared field wins;
+    otherwise the longest declared map name followed by a dot claims a sub-key.
 
     :param state_doc: parsed ``state.json`` (``{format_version, fields}``)
     :param entries: parsed log entries, in order
@@ -414,6 +415,11 @@ def fold_state(state_doc: dict | None, entries: list) -> dict:
     for key, field in fields.items():
         values[key] = copy.deepcopy(_coalesce(field.get("initial"), None))
     undeclared: dict = {}  # insertion-ordered set
+    map_names = sorted(
+        (name for name, field in fields.items() if name and field.get("type") == "map"),
+        key=len,
+        reverse=True,
+    )
 
     for entry in entries:
         classified = entry.get("classified")
@@ -430,21 +436,19 @@ def fold_state(state_doc: dict | None, entries: list) -> dict:
                     else:
                         values[key] = copy.deepcopy(value)
                     continue
-                # Maybe a subkey of a declared map field: "inventory.rope" under
-                # the declared map "inventory".
-                dot = key.find(".")
-                if dot > 0:
-                    base, inner = key[:dot], key[dot + 1:]
-                    if base in fields and fields[base].get("type") == "map":
-                        m = values.get(base)
-                        if not isinstance(m, dict):
-                            m = {}
-                        if value is None:
-                            m.pop(inner, None)
-                        else:
-                            m[inner] = copy.deepcopy(value)
-                        values[base] = m
-                        continue
+                # The longest declared map name followed by a dot claims the key.
+                base = next((name for name in map_names if key.startswith(name + ".")), None)
+                if base is not None:
+                    inner = key[len(base) + 1:]
+                    m = values.get(base)
+                    if not isinstance(m, dict):
+                        m = {}
+                    if value is None:
+                        m.pop(inner, None)
+                    else:
+                        m[inner] = copy.deepcopy(value)
+                    values[base] = m
+                    continue
                 # Declared by no one: carry it, and say so.
                 if value is None:
                     values.pop(key, None)

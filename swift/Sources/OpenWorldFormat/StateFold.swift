@@ -47,10 +47,9 @@ public struct StateFoldResult: Equatable, Sendable {
 /// at the last entry.
 ///
 /// A declared field is set by its value, or reset to its initial by
-/// null. A dotted key under a declared map field ("inventory.rope"
-/// under the map "inventory") sets or removes that entry. A key
-/// declared by no one is carried — null removes it — and named in
-/// `undeclared`.
+/// null. Otherwise the longest declared map name followed by a dot claims
+/// the key, and the rest sets or removes that entry. A key declared by no
+/// one is carried — null removes it — and named in `undeclared`.
 public func foldState(_ stateDoc: StateDocument?, _ entries: [LogEntry]) -> StateFoldResult {
     let fields = stateDoc?.fields ?? [:]
     var values: [String: JSONValue] = [:]
@@ -58,6 +57,10 @@ public func foldState(_ stateDoc: StateDocument?, _ entries: [LogEntry]) -> Stat
         values[key] = field.initial ?? .null
     }
     var undeclared: [String] = []
+    let mapNames = fields
+        .filter { !$0.key.isEmpty && $0.value.type == "map" }
+        .map(\.key)
+        .sorted { $0.count > $1.count }
 
     for entry in entries {
         let classified = entry.classified.isEmpty && !entry.ops.isEmpty
@@ -71,17 +74,14 @@ public func foldState(_ stateDoc: StateDocument?, _ entries: [LogEntry]) -> Stat
                     values[key] = value == .null ? (field.initial ?? .null) : value
                     continue
                 }
-                // Maybe a subkey of a declared map field.
-                if let dot = key.firstIndex(of: "."), dot > key.startIndex {
-                    let base = String(key[key.startIndex..<dot])
-                    let inner = String(key[key.index(after: dot)...])
-                    if let field = fields[base], field.type == "map" {
-                        var map = values[base]?.object ?? [:]
-                        if value == .null { map.removeValue(forKey: inner) }
-                        else { map[inner] = value }
-                        values[base] = .object(map)
-                        continue
-                    }
+                // The longest declared map name followed by a dot claims the key.
+                if let base = mapNames.first(where: { key.hasPrefix($0 + ".") }) {
+                    let inner = String(key.dropFirst(base.count + 1))
+                    var map = values[base]?.object ?? [:]
+                    if value == .null { map.removeValue(forKey: inner) }
+                    else { map[inner] = value }
+                    values[base] = .object(map)
+                    continue
                 }
                 // Declared by no one: carry it, and say so.
                 if value == .null { values.removeValue(forKey: key) }

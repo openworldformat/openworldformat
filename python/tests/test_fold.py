@@ -149,6 +149,15 @@ class FoldTest(unittest.TestCase):
         self.assertNotIn("unknown.key", folded["values"])  # set, carried, then removed
         self.assertEqual(folded["undeclared"], ["unknown.key"])
 
+    def test_state_conformance_dotted_map_names_use_the_longest_declared_prefix(self):
+        fixture = json.loads(
+            (ROOT / "conformance" / "state" / "dotted-map-names.json").read_text()
+        )
+        entries_ = [parse_log_line(json.dumps(entry)) for entry in fixture["entries"]]
+        folded = fold_state(fixture["state"], entries_)
+        self.assertEqual(folded["values"], fixture["expected"]["values"])
+        self.assertEqual(folded["undeclared"], fixture["expected"]["undeclared"])
+
     def test_a_forked_history_folds_per_tip_same_prefix_different_worlds(self):
         forked = ROOT / "examples" / "forked-exploration"
         manifest = parse_manifest((forked / "snapshots" / "base.json").read_text())
